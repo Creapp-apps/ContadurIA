@@ -15,3 +15,12 @@ export type Modo = "lateral" | "inferior";
 export type Ancho = "expandido" | "colapsado";
 export const modoStore = crearStore<Modo>("nav-modo", "lateral", ["lateral", "inferior"]);
 export const anchoStore = crearStore<Ancho>("nav-ancho", "expandido", ["expandido", "colapsado"]);
+
+// Ritmo de la transición entre secciones. Se guarda por navegador, no por empresa.
+export type Animacion = "completa" | "agil" | "sin";
+export const animStore = crearStore<Animacion>("nav-animacion", "completa", ["completa", "agil", "sin"]);
+export const RITMOS: Record<Animacion, { carga: number; despliegue: number; revela: number } | null> = {
+  completa: { carga: 1300, despliegue: 650, revela: 450 },
+  agil: { carga: 450, despliegue: 450, revela: 300 },
+  sin: null,
+};

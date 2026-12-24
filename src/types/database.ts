@@ -404,20 +404,35 @@ export type Database = {
       }
       organizations: {
         Row: {
+          condicion_iva: string | null
           created_at: string
+          cuit: string | null
+          domicilio: string | null
           id: string
           nombre: string
+          razon_social: string | null
+          telefono: string | null
         }
         ComputedFields: never
         Insert: {
+          condicion_iva?: string | null
           created_at?: string
+          cuit?: string | null
+          domicilio?: string | null
           id?: string
           nombre: string
+          razon_social?: string | null
+          telefono?: string | null
         }
         Update: {
+          condicion_iva?: string | null
           created_at?: string
+          cuit?: string | null
+          domicilio?: string | null
           id?: string
           nombre?: string
+          razon_social?: string | null
+          telefono?: string | null
         }
         Relationships: []
       }

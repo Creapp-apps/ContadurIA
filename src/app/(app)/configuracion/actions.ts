@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getContext } from "@/lib/auth";
 import { FIJOS_PROVEEDOR, normalizarGrupo, parseOpciones } from "@/lib/campos";
+import { cuitValido, formatoCuit } from "@/lib/proveedor-schema";
 
 export type Res = { ok: true } | { ok: false; error: string };
 const sinPermiso = { ok: false, error: "Solo los administradores pueden cambiar la configuración." } as const;
@@ -14,7 +15,7 @@ export async function agregarMiembro(email: string, rol: string): Promise<Res> {
   if (!e.success) return { ok: false, error: e.error.issues[0].message };
   const { error } = await ctx.supabase.rpc("agregar_miembro", { p_org: ctx.orgId, p_email: e.data, p_rol: rol });
   if (error) return { ok: false, error: error.message.length < 140 ? error.message : "No pudimos agregar al miembro." };
-  revalidatePath("/configuracion");
+  revalidatePath("/configuracion", "layout");
   return { ok: true };
 }
 
@@ -24,7 +25,7 @@ export async function quitarMiembro(userId: string): Promise<Res> {
   if (userId === ctx.user.id) return { ok: false, error: "No podés quitarte a vos mismo." };
   const { error, count } = await ctx.supabase.from("memberships").delete({ count: "exact" }).eq("org_id", ctx.orgId).eq("user_id", userId).neq("rol", "owner");
   if (error || !count) return { ok: false, error: "No pudimos quitar al miembro (el dueño no se puede quitar)." };
-  revalidatePath("/configuracion");
+  revalidatePath("/configuracion", "layout");
   return { ok: true };
 }
 
@@ -45,7 +46,7 @@ function validarOpciones(tipo: string, opciones: string[] | undefined): { ok: tr
   return { ok: true, opciones: o };
 }
 
-const refrescar = () => { revalidatePath("/configuracion"); revalidatePath("/proveedores"); };
+const refrescar = () => { revalidatePath("/configuracion", "layout"); revalidatePath("/proveedores"); };
 
 export async function crearCampo(payload: unknown): Promise<Res> {
   const ctx = await getContext();
@@ -126,5 +127,25 @@ export async function configurarFijo(clave: string, etiqueta: string | null, ocu
   );
   if (error) return { ok: false, error: "No pudimos guardar el cambio." };
   refrescar();
+  return { ok: true };
+}
+
+const empresaSchema = z.object({
+  nombre: z.string().trim().min(1, "Poné el nombre de la empresa.").max(80, "El nombre es muy largo."),
+  razon_social: z.string().trim().max(120).transform((v) => v || null),
+  cuit: z.string().trim().transform((v) => v || null).refine((v) => v === null || cuitValido(v), "El CUIT no es válido.").transform((v) => (v ? formatoCuit(v) : null)),
+  condicion_iva: z.enum(["responsable_inscripto", "monotributo", "exento", "consumidor_final", ""]).transform((v) => v || null),
+  domicilio: z.string().trim().max(160).transform((v) => v || null),
+  telefono: z.string().trim().max(40).transform((v) => v || null),
+});
+
+export async function guardarEmpresa(payload: unknown): Promise<Res> {
+  const ctx = await getContext();
+  if (!["owner", "admin"].includes(ctx.rol)) return sinPermiso;
+  const p = empresaSchema.safeParse(payload);
+  if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  const { error } = await ctx.supabase.from("organizations").update(p.data).eq("id", ctx.orgId);
+  if (error) return { ok: false, error: "No pudimos guardar los datos de la empresa." };
+  revalidatePath("/", "layout");
   return { ok: true };
 }

@@ -4,6 +4,7 @@ import { Eye, EyeOff, GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { actualizarCampo, alternarCampo, configurarFijo, crearCampo, eliminarCampo, reordenarCampos } from "@/app/(app)/configuracion/actions";
 import { Drawer } from "@/components/ui/drawer";
+import { useAccion } from "./use-accion";
 import { Field, SelectField, TextArea } from "@/components/ui/fields";
 import { Badge, btnGhost, btnPrimary } from "@/components/ui/page";
 import { FIJOS_PROVEEDOR, SECCIONES_FIJAS, normalizarGrupo, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
@@ -155,6 +156,21 @@ export function CamposProveedor({ campos, fijos, esAdmin, pending, run }: { camp
           <button type="button" disabled={pending} onClick={() => quitar && run(() => eliminarCampo(quitar.id), "Campo quitado.", () => setQuitar(null))} className="h-10 rounded-lg bg-[#c0392b] px-5 font-medium text-white disabled:opacity-60">Quitar para siempre</button>
         </div>
       </Drawer>
+    </>
+  );
+}
+
+// Sección completa con su aviso de resultado y un título; la usa /configuracion/proveedores.
+export function CamposProveedorSection({ campos, fijos, esAdmin }: { campos: CampoCfg[]; fijos: FijoCfg[]; esAdmin: boolean }) {
+  const { pending, run, aviso } = useAccion();
+  return (
+    <>
+      {aviso}
+      <div>
+        <h2 className="text-lg font-semibold">Formulario de proveedores</h2>
+        <p className="text-ink-40">Elegí qué datos se piden y cómo se llaman. Los cambios se ven al instante en la ficha del proveedor.</p>
+      </div>
+      <CamposProveedor campos={campos} fijos={fijos} esAdmin={esAdmin} pending={pending} run={run} />
     </>
   );
 }
