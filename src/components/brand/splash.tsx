@@ -1,6 +1,6 @@
 "use client";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { ACCENT, ARCO, BASE, ESCALA, GLIFOS, INK, TILDE } from "./glifos";
 
 // Se muestra una vez por sesión del navegador. Click o Esc la saltean.
@@ -11,26 +11,21 @@ const suscribir = (f: () => void) => { oyentes.add(f); return () => void oyentes
 const cerrar = () => { try { sessionStorage.setItem(CLAVE, "1"); } catch {} oyentes.forEach((f) => f()); };
 
 const ESLOGAN = ["Es", "hora", "de", "ordenar", "tus", "números"];
-const MEZCLADOS = [4, 1, 5, 2, 3];
-const ORDENADOS = [1, 2, 3, 4, 5];
 const EASE = [0.16, 1, 0.3, 1] as const;
 
 export function Splash() {
   const yaVisto = useSyncExternalStore(suscribir, visto, () => false);
   const reducido = !!useReducedMotion();
-  const [orden, setOrden] = useState(MEZCLADOS);
   const t = (s: number) => (reducido ? 0 : s);
 
   useEffect(() => {
     if (yaVisto) return;
-    const timers = [setTimeout(() => setOrden(ORDENADOS), t(3300)), setTimeout(cerrar, reducido ? 1400 : 5200)];
+    const timers = [setTimeout(cerrar, reducido ? 1400 : 4300)];
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && cerrar();
     window.addEventListener("keydown", onKey);
     return () => { timers.forEach(clearTimeout); window.removeEventListener("keydown", onKey); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [yaVisto, reducido]);
-
-  const ordenado = orden === ORDENADOS;
 
   return (
     <AnimatePresence>
@@ -74,14 +69,6 @@ export function Splash() {
                   className={p === "números" ? "font-semibold text-[#c2410c]" : undefined}>{p}</motion.span>
               ))}
             </p>
-
-            <motion.div initial={reducido ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: t(2.8), duration: 0.5 }} className="mt-5 flex gap-2" aria-hidden>
-              {orden.map((n) => (
-                <motion.span key={n} layout animate={{ backgroundColor: ordenado ? "#ffedd5" : "#f5f5f4", color: ordenado ? "#9a3412" : "#1c1917" }}
-                  transition={{ layout: { type: "spring", stiffness: 260, damping: 24 }, backgroundColor: { delay: 0.3 }, color: { delay: 0.3 } }}
-                  className="grid size-10 place-items-center rounded-lg text-sm font-semibold tabular-nums">{n}</motion.span>
-              ))}
-            </motion.div>
           </div>
           <span className="absolute bottom-6 text-xs text-ink-40">Tocá para continuar</span>
         </motion.div>

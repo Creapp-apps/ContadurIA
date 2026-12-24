@@ -1,6 +1,6 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { Pencil, Plus, Power, Search, Truck, Upload, X } from "lucide-react";
+import { Pencil, Plus, Power, Search, Truck, Upload } from "lucide-react";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { cambiarEstado } from "@/app/(app)/proveedores/actions";
 import { formatARS } from "@/lib/format";
@@ -136,23 +136,9 @@ export function ProveedoresView({ filas, campos, puedeEscribir }: { filas: Fila[
         </div>
       )}
 
-      <AnimatePresence>
-        {panel.abierto && (
-          <>
-            <motion.div key="fondo" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={cerrar} className="fixed inset-0 z-30 bg-ink/20" />
-            <motion.aside key="panel" role="dialog" aria-modal="true" aria-label={panel.proveedor ? "Editar proveedor" : "Nuevo proveedor"}
-              initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }} transition={{ type: "spring", stiffness: 380, damping: 40 }}
-              className="fixed inset-y-0 right-0 z-40 flex w-full max-w-[560px] flex-col bg-white shadow-2xl">
-              <div className="flex items-center gap-3 px-6 py-5">
-                <h2 className="text-lg font-semibold">{panel.proveedor ? panel.proveedor.nombre : "Nuevo proveedor"}</h2>
-                {panel.proveedor && <span className="text-ink-40 tabular-nums">#{String(panel.proveedor.codigo).padStart(5, "0")}</span>}
-                <button onClick={cerrar} aria-label="Cerrar" className="ml-auto grid size-8 place-items-center rounded-lg hover:bg-wash"><X className="size-4" /></button>
-              </div>
-              <ProveedorForm key={panel.proveedor?.id ?? "nuevo"} proveedor={panel.proveedor} campos={campos} onDone={cerrar} onCancel={cerrar} />
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
+      <Drawer open={panel.abierto} onClose={cerrar} title={panel.proveedor ? panel.proveedor.nombre : "Nuevo proveedor"} subtitle={panel.proveedor ? `#${String(panel.proveedor.codigo).padStart(5, "0")}` : undefined} width={620}>
+        {panel.abierto && <ProveedorForm key={panel.proveedor?.id ?? "nuevo"} proveedor={panel.proveedor} campos={campos} onDone={cerrar} onCancel={cerrar} />}
+      </Drawer>
       <Drawer open={importando} onClose={() => setImportando(false)} title="Importar proveedores" width={640}>
         {importando && <Importar onDone={() => setImportando(false)} />}
       </Drawer>
