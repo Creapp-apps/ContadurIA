@@ -1,0 +1,1236 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "17.2"
+  }
+  public: {
+    Tables: {
+      auditoria: {
+        Row: {
+          anterior: Json | null
+          cambios: Json | null
+          created_at: string
+          id: number
+          operacion: string
+          org_id: string
+          posterior: Json | null
+          registro_id: string | null
+          tabla: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          anterior?: Json | null
+          cambios?: Json | null
+          created_at?: string
+          id?: never
+          operacion: string
+          org_id: string
+          posterior?: Json | null
+          registro_id?: string | null
+          tabla: string
+          user_id?: string | null
+        }
+        Update: {
+          anterior?: Json | null
+          cambios?: Json | null
+          created_at?: string
+          id?: never
+          operacion?: string
+          org_id?: string
+          posterior?: Json | null
+          registro_id?: string | null
+          tabla?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "auditoria_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campos_personalizados: {
+        Row: {
+          activo: boolean
+          clave: string
+          created_at: string
+          entidad: string
+          etiqueta: string
+          grupo: string
+          id: string
+          obligatorio: boolean
+          orden: number
+          org_id: string
+          tipo_dato: string
+        }
+        ComputedFields: never
+        Insert: {
+          activo?: boolean
+          clave: string
+          created_at?: string
+          entidad?: string
+          etiqueta: string
+          grupo?: string
+          id?: string
+          obligatorio?: boolean
+          orden?: number
+          org_id: string
+          tipo_dato?: string
+        }
+        Update: {
+          activo?: boolean
+          clave?: string
+          created_at?: string
+          entidad?: string
+          etiqueta?: string
+          grupo?: string
+          id?: string
+          obligatorio?: boolean
+          orden?: number
+          org_id?: string
+          tipo_dato?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campos_personalizados_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      impuestos_pedido: {
+        Row: {
+          alicuota: number | null
+          base: number | null
+          descripcion: string | null
+          id: string
+          incluido_en_precio: boolean
+          monto: number
+          org_id: string
+          pedido_id: string
+          recuperable: boolean
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          alicuota?: number | null
+          base?: number | null
+          descripcion?: string | null
+          id?: string
+          incluido_en_precio?: boolean
+          monto: number
+          org_id: string
+          pedido_id: string
+          recuperable?: boolean
+          tipo: string
+        }
+        Update: {
+          alicuota?: number | null
+          base?: number | null
+          descripcion?: string | null
+          id?: string
+          incluido_en_precio?: boolean
+          monto?: number
+          org_id?: string
+          pedido_id?: string
+          recuperable?: boolean
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "impuestos_pedido_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "impuestos_pedido_pedido_id_fkey"
+            columns: ["pedido_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_compra"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      memberships: {
+        Row: {
+          created_at: string
+          org_id: string
+          rol: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          org_id: string
+          rol?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          org_id?: string
+          rol?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "memberships_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      movimientos_stock: {
+        Row: {
+          cantidad: number
+          costo_unitario: number | null
+          created_by: string | null
+          fecha: string
+          id: string
+          nota: string | null
+          orden_produccion_id: string | null
+          org_id: string
+          pedido_item_id: string | null
+          producto_id: string
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          cantidad: number
+          costo_unitario?: number | null
+          created_by?: string | null
+          fecha?: string
+          id?: string
+          nota?: string | null
+          orden_produccion_id?: string | null
+          org_id: string
+          pedido_item_id?: string | null
+          producto_id: string
+          tipo: string
+        }
+        Update: {
+          cantidad?: number
+          costo_unitario?: number | null
+          created_by?: string | null
+          fecha?: string
+          id?: string
+          nota?: string | null
+          orden_produccion_id?: string | null
+          org_id?: string
+          pedido_item_id?: string | null
+          producto_id?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "movimientos_stock_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "movimientos_stock_pedido_item_id_fkey"
+            columns: ["pedido_item_id"]
+            isOneToOne: false
+            referencedRelation: "pedido_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "movimientos_stock_pedido_item_id_fkey"
+            columns: ["pedido_item_id"]
+            isOneToOne: false
+            referencedRelation: "v_pedido_items_costo_real"
+            referencedColumns: ["item_id"]
+          },
+          {
+            foreignKeyName: "movimientos_stock_producto_id_fkey"
+            columns: ["producto_id"]
+            isOneToOne: false
+            referencedRelation: "productos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "movimientos_stock_producto_id_fkey"
+            columns: ["producto_id"]
+            isOneToOne: false
+            referencedRelation: "v_stock_actual"
+            referencedColumns: ["producto_id"]
+          },
+        ]
+      }
+      ordenes_produccion: {
+        Row: {
+          cantidad: number
+          costo_total: number | null
+          costo_unitario: number | null
+          created_at: string
+          estado: string
+          fecha: string
+          id: string
+          org_id: string
+          receta_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          cantidad: number
+          costo_total?: number | null
+          costo_unitario?: number | null
+          created_at?: string
+          estado?: string
+          fecha?: string
+          id?: string
+          org_id: string
+          receta_id: string
+        }
+        Update: {
+          cantidad?: number
+          costo_total?: number | null
+          costo_unitario?: number | null
+          created_at?: string
+          estado?: string
+          fecha?: string
+          id?: string
+          org_id?: string
+          receta_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ordenes_produccion_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordenes_produccion_receta_id_fkey"
+            columns: ["receta_id"]
+            isOneToOne: false
+            referencedRelation: "recetas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordenes_produccion_receta_id_fkey"
+            columns: ["receta_id"]
+            isOneToOne: false
+            referencedRelation: "v_costo_receta"
+            referencedColumns: ["receta_id"]
+          },
+        ]
+      }
+      org_counters: {
+        Row: {
+          clave: string
+          org_id: string
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          clave: string
+          org_id: string
+          valor?: number
+        }
+        Update: {
+          clave?: string
+          org_id?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "org_counters_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organizations: {
+        Row: {
+          created_at: string
+          id: string
+          nombre: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          nombre: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          nombre?: string
+        }
+        Relationships: []
+      }
+      pagos: {
+        Row: {
+          comprobante: string | null
+          created_at: string
+          estado: string
+          fecha_pago: string | null
+          fecha_vencimiento: string
+          id: string
+          medio: string | null
+          monto: number
+          observaciones: string | null
+          org_id: string
+          pedido_id: string | null
+          proveedor_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          comprobante?: string | null
+          created_at?: string
+          estado?: string
+          fecha_pago?: string | null
+          fecha_vencimiento: string
+          id?: string
+          medio?: string | null
+          monto: number
+          observaciones?: string | null
+          org_id: string
+          pedido_id?: string | null
+          proveedor_id: string
+          updated_at?: string
+        }
+        Update: {
+          comprobante?: string | null
+          created_at?: string
+          estado?: string
+          fecha_pago?: string | null
+          fecha_vencimiento?: string
+          id?: string
+          medio?: string | null
+          monto?: number
+          observaciones?: string | null
+          org_id?: string
+          pedido_id?: string | null
+          proveedor_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pagos_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pagos_pedido_id_fkey"
+            columns: ["pedido_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_compra"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pagos_proveedor_id_fkey"
+            columns: ["proveedor_id"]
+            isOneToOne: false
+            referencedRelation: "proveedores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pagos_proveedor_id_fkey"
+            columns: ["proveedor_id"]
+            isOneToOne: false
+            referencedRelation: "v_deuda_proveedores"
+            referencedColumns: ["proveedor_id"]
+          },
+        ]
+      }
+      pedido_items: {
+        Row: {
+          cantidad: number
+          codigo_proveedor: string | null
+          color: string | null
+          costo_neto_unitario: number | null
+          descripcion: string
+          id: string
+          iva_alicuota: number
+          iva_recuperable: boolean
+          org_id: string
+          pedido_id: string
+          precio_unitario: number
+          producto_id: string | null
+          subtotal: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          cantidad: number
+          codigo_proveedor?: string | null
+          color?: string | null
+          costo_neto_unitario?: never
+          descripcion: string
+          id?: string
+          iva_alicuota?: number
+          iva_recuperable?: boolean
+          org_id: string
+          pedido_id: string
+          precio_unitario: number
+          producto_id?: string | null
+          subtotal?: never
+        }
+        Update: {
+          cantidad?: number
+          codigo_proveedor?: string | null
+          color?: string | null
+          costo_neto_unitario?: never
+          descripcion?: string
+          id?: string
+          iva_alicuota?: number
+          iva_recuperable?: boolean
+          org_id?: string
+          pedido_id?: string
+          precio_unitario?: number
+          producto_id?: string | null
+          subtotal?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pedido_items_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pedido_items_pedido_id_fkey"
+            columns: ["pedido_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_compra"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pedido_items_producto_id_fkey"
+            columns: ["producto_id"]
+            isOneToOne: false
+            referencedRelation: "productos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pedido_items_producto_id_fkey"
+            columns: ["producto_id"]
+            isOneToOne: false
+            referencedRelation: "v_stock_actual"
+            referencedColumns: ["producto_id"]
+          },
+        ]
+      }
+      pedidos_compra: {
+        Row: {
+          condicion_iva: string | null
+          created_at: string
+          created_by: string | null
+          envio_proveedor: number
+          estado: string
+          fecha: string
+          fecha_recepcion: string | null
+          id: string
+          impuestos_adicionales: number
+          numero: number
+          observaciones: string | null
+          org_id: string
+          otros_cargos: number
+          proveedor_id: string
+          subtotal_mercaderia: number
+          total: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          condicion_iva?: string | null
+          created_at?: string
+          created_by?: string | null
+          envio_proveedor?: number
+          estado?: string
+          fecha?: string
+          fecha_recepcion?: string | null
+          id?: string
+          impuestos_adicionales?: number
+          numero?: number
+          observaciones?: string | null
+          org_id: string
+          otros_cargos?: number
+          proveedor_id: string
+          subtotal_mercaderia?: number
+          total?: number
+          updated_at?: string
+        }
+        Update: {
+          condicion_iva?: string | null
+          created_at?: string
+          created_by?: string | null
+          envio_proveedor?: number
+          estado?: string
+          fecha?: string
+          fecha_recepcion?: string | null
+          id?: string
+          impuestos_adicionales?: number
+          numero?: number
+          observaciones?: string | null
+          org_id?: string
+          otros_cargos?: number
+          proveedor_id?: string
+          subtotal_mercaderia?: number
+          total?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pedidos_compra_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pedidos_compra_proveedor_id_fkey"
+            columns: ["proveedor_id"]
+            isOneToOne: false
+            referencedRelation: "proveedores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pedidos_compra_proveedor_id_fkey"
+            columns: ["proveedor_id"]
+            isOneToOne: false
+            referencedRelation: "v_deuda_proveedores"
+            referencedColumns: ["proveedor_id"]
+          },
+        ]
+      }
+      productos: {
+        Row: {
+          activo: boolean
+          campos_extra: NonNullable<Json>
+          color: string | null
+          costo_actual: number
+          created_at: string
+          id: string
+          nombre: string
+          org_id: string
+          precio_venta: number | null
+          sku: string
+          stock_minimo: number
+          tipo: string
+          unidad: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          activo?: boolean
+          campos_extra?: NonNullable<Json>
+          color?: string | null
+          costo_actual?: number
+          created_at?: string
+          id?: string
+          nombre: string
+          org_id: string
+          precio_venta?: number | null
+          sku: string
+          stock_minimo?: number
+          tipo?: string
+          unidad?: string
+          updated_at?: string
+        }
+        Update: {
+          activo?: boolean
+          campos_extra?: NonNullable<Json>
+          color?: string | null
+          costo_actual?: number
+          created_at?: string
+          id?: string
+          nombre?: string
+          org_id?: string
+          precio_venta?: number | null
+          sku?: string
+          stock_minimo?: number
+          tipo?: string
+          unidad?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "productos_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          id: string
+          nombre_completo: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id: string
+          nombre_completo?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          nombre_completo?: string | null
+        }
+        Relationships: []
+      }
+      proveedores: {
+        Row: {
+          campos_extra: NonNullable<Json>
+          ciudad: string | null
+          codigo: number
+          codigo_postal: string | null
+          compra_minima: number | null
+          condicion_iva: string | null
+          condicion_pago: string | null
+          condiciones_envio: string | null
+          created_at: string
+          cuit: string | null
+          direccion: string | null
+          email: string | null
+          estado: string
+          id: string
+          medio_pago: string | null
+          nombre: string
+          nombre_contacto: string | null
+          observaciones: string | null
+          org_id: string
+          pagina_web: string | null
+          plazo_entrega_dias: number | null
+          plazo_pago_dias: number | null
+          provincia: string | null
+          rubro: string | null
+          telefono: string | null
+          tipo: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          campos_extra?: NonNullable<Json>
+          ciudad?: string | null
+          codigo?: number
+          codigo_postal?: string | null
+          compra_minima?: number | null
+          condicion_iva?: string | null
+          condicion_pago?: string | null
+          condiciones_envio?: string | null
+          created_at?: string
+          cuit?: string | null
+          direccion?: string | null
+          email?: string | null
+          estado?: string
+          id?: string
+          medio_pago?: string | null
+          nombre: string
+          nombre_contacto?: string | null
+          observaciones?: string | null
+          org_id: string
+          pagina_web?: string | null
+          plazo_entrega_dias?: number | null
+          plazo_pago_dias?: number | null
+          provincia?: string | null
+          rubro?: string | null
+          telefono?: string | null
+          tipo?: string | null
+          updated_at?: string
+        }
+        Update: {
+          campos_extra?: NonNullable<Json>
+          ciudad?: string | null
+          codigo?: number
+          codigo_postal?: string | null
+          compra_minima?: number | null
+          condicion_iva?: string | null
+          condicion_pago?: string | null
+          condiciones_envio?: string | null
+          created_at?: string
+          cuit?: string | null
+          direccion?: string | null
+          email?: string | null
+          estado?: string
+          id?: string
+          medio_pago?: string | null
+          nombre?: string
+          nombre_contacto?: string | null
+          observaciones?: string | null
+          org_id?: string
+          pagina_web?: string | null
+          plazo_entrega_dias?: number | null
+          plazo_pago_dias?: number | null
+          provincia?: string | null
+          rubro?: string | null
+          telefono?: string | null
+          tipo?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "proveedores_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      receta_costos: {
+        Row: {
+          descripcion: string | null
+          id: string
+          monto_por_unidad: number
+          org_id: string
+          receta_id: string
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          descripcion?: string | null
+          id?: string
+          monto_por_unidad: number
+          org_id: string
+          receta_id: string
+          tipo: string
+        }
+        Update: {
+          descripcion?: string | null
+          id?: string
+          monto_por_unidad?: number
+          org_id?: string
+          receta_id?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "receta_costos_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "receta_costos_receta_id_fkey"
+            columns: ["receta_id"]
+            isOneToOne: false
+            referencedRelation: "recetas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "receta_costos_receta_id_fkey"
+            columns: ["receta_id"]
+            isOneToOne: false
+            referencedRelation: "v_costo_receta"
+            referencedColumns: ["receta_id"]
+          },
+        ]
+      }
+      receta_items: {
+        Row: {
+          cantidad_por_unidad: number
+          id: string
+          insumo_id: string
+          merma_pct: number
+          org_id: string
+          receta_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          cantidad_por_unidad: number
+          id?: string
+          insumo_id: string
+          merma_pct?: number
+          org_id: string
+          receta_id: string
+        }
+        Update: {
+          cantidad_por_unidad?: number
+          id?: string
+          insumo_id?: string
+          merma_pct?: number
+          org_id?: string
+          receta_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "receta_items_insumo_id_fkey"
+            columns: ["insumo_id"]
+            isOneToOne: false
+            referencedRelation: "productos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "receta_items_insumo_id_fkey"
+            columns: ["insumo_id"]
+            isOneToOne: false
+            referencedRelation: "v_stock_actual"
+            referencedColumns: ["producto_id"]
+          },
+          {
+            foreignKeyName: "receta_items_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "receta_items_receta_id_fkey"
+            columns: ["receta_id"]
+            isOneToOne: false
+            referencedRelation: "recetas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "receta_items_receta_id_fkey"
+            columns: ["receta_id"]
+            isOneToOne: false
+            referencedRelation: "v_costo_receta"
+            referencedColumns: ["receta_id"]
+          },
+        ]
+      }
+      recetas: {
+        Row: {
+          activa: boolean
+          created_at: string
+          id: string
+          nombre: string
+          org_id: string
+          producto_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          activa?: boolean
+          created_at?: string
+          id?: string
+          nombre: string
+          org_id: string
+          producto_id: string
+          updated_at?: string
+        }
+        Update: {
+          activa?: boolean
+          created_at?: string
+          id?: string
+          nombre?: string
+          org_id?: string
+          producto_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recetas_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recetas_producto_id_fkey"
+            columns: ["producto_id"]
+            isOneToOne: false
+            referencedRelation: "productos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recetas_producto_id_fkey"
+            columns: ["producto_id"]
+            isOneToOne: false
+            referencedRelation: "v_stock_actual"
+            referencedColumns: ["producto_id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      v_costo_receta: {
+        Row: {
+          costo_adicional: number | null
+          costo_insumos: number | null
+          costo_unitario: number | null
+          nombre: string | null
+          org_id: string | null
+          producto_id: string | null
+          receta_id: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "recetas_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recetas_producto_id_fkey"
+            columns: ["producto_id"]
+            isOneToOne: false
+            referencedRelation: "productos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recetas_producto_id_fkey"
+            columns: ["producto_id"]
+            isOneToOne: false
+            referencedRelation: "v_stock_actual"
+            referencedColumns: ["producto_id"]
+          },
+        ]
+      }
+      v_deuda_proveedores: {
+        Row: {
+          codigo: number | null
+          deuda: number | null
+          nombre: string | null
+          org_id: string | null
+          proveedor_id: string | null
+          proximo_vencimiento: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "proveedores_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      v_pedido_items_costo_real: {
+        Row: {
+          cantidad: number | null
+          costo_neto_unitario: number | null
+          costo_unitario_real: number | null
+          item_id: string | null
+          org_id: string | null
+          pedido_id: string | null
+          producto_id: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "pedido_items_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pedido_items_pedido_id_fkey"
+            columns: ["pedido_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_compra"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pedido_items_producto_id_fkey"
+            columns: ["producto_id"]
+            isOneToOne: false
+            referencedRelation: "productos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pedido_items_producto_id_fkey"
+            columns: ["producto_id"]
+            isOneToOne: false
+            referencedRelation: "v_stock_actual"
+            referencedColumns: ["producto_id"]
+          },
+        ]
+      }
+      v_stock_actual: {
+        Row: {
+          bajo_minimo: boolean | null
+          costo_actual: number | null
+          nombre: string | null
+          org_id: string | null
+          producto_id: string | null
+          sku: string | null
+          stock: number | null
+          stock_minimo: number | null
+          unidad: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "productos_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Functions: {
+      crear_organizacion: { Args: { p_nombre: string }; Returns: string }
+      es_admin: { Args: { p_org: string }; Returns: boolean }
+      es_cuit_valido: { Args: { c: string }; Returns: boolean }
+      puede_escribir: { Args: { p_org: string }; Returns: boolean }
+      puede_leer: { Args: { p_org: string }; Returns: boolean }
+      recalcular_pedido: { Args: { p_pedido: string }; Returns: undefined }
+      recibir_pedido: { Args: { p_pedido: string }; Returns: undefined }
+      siguiente_numero: {
+        Args: { p_clave: string; p_org: string }
+        Returns: number
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {},
+  },
+} as const
+
