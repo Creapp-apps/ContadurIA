@@ -2,35 +2,40 @@
 import { AnimatePresence, motion } from "motion/react";
 import {
   Boxes, Calculator, ClipboardList, LayoutDashboard, PanelLeftClose, PanelLeftOpen,
-  Percent, ScrollText, Settings, Truck, Wallet, type LucideIcon,
+  LogOut, Percent, ScrollText, Settings, Truck, Wallet, type LucideIcon,
 } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { salir } from "@/app/login/actions";
 import { cn } from "@/lib/utils";
 
-type Item = { label: string; icon: LucideIcon; on?: boolean; badge?: string };
+type Item = { label: string; href: string; icon: LucideIcon; badge?: string };
 const grupos: { titulo: string; items: Item[] }[] = [
   { titulo: "Paneles", items: [
-    { label: "Resumen", icon: LayoutDashboard, on: true },
-    { label: "Proveedores", icon: Truck },
-    { label: "Pedidos de compra", icon: ClipboardList, badge: "3" },
-    { label: "Stock y reposición", icon: Boxes },
-    { label: "Costo de producción", icon: Calculator },
-    { label: "Impuestos", icon: Percent },
-    { label: "Pagos y cheques", icon: Wallet },
+    { label: "Resumen", href: "/", icon: LayoutDashboard },
+    { label: "Proveedores", href: "/proveedores", icon: Truck },
+    { label: "Pedidos de compra", href: "/pedidos", icon: ClipboardList },
+    { label: "Stock y reposición", href: "/stock", icon: Boxes },
+    { label: "Costo de producción", href: "/costos", icon: Calculator },
+    { label: "Impuestos", href: "/impuestos", icon: Percent },
+    { label: "Pagos y cheques", href: "/pagos", icon: Wallet },
   ] },
   { titulo: "Sistema", items: [
-    { label: "Auditoría", icon: ScrollText },
-    { label: "Configuración", icon: Settings },
+    { label: "Auditoría", href: "/auditoria", icon: ScrollText },
+    { label: "Configuración", href: "/configuracion", icon: Settings },
   ] },
 ];
 
+const MotionLink = motion.create(Link);
 const KEY = "sidebar-colapsado";
 const listeners = new Set<() => void>();
 const subscribe = (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; };
 const leer = () => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } };
 const escribir = (v: boolean) => { try { localStorage.setItem(KEY, v ? "1" : "0"); } catch {} listeners.forEach((l) => l()); };
 
-export function Sidebar() {
+export function Sidebar({ empresa, email }: { empresa: string; email: string }) {
+  const pathname = usePathname();
   const colapsado = useSyncExternalStore(subscribe, leer, () => false);
   const alternar = useCallback(() => escribir(!leer()), []);
 
@@ -78,23 +83,25 @@ export function Sidebar() {
           ) : (
             <div className="px-2 pb-1 pt-3 text-ink-40">{g.titulo}</div>
           )}
-          {g.items.map((it) => (
-            <motion.a
+          {g.items.map((it) => {
+            const on = it.href === "/" ? pathname === "/" : pathname.startsWith(it.href);
+            return (
+            <MotionLink
               key={it.label}
-              href="#"
+              href={it.href}
               aria-label={it.label}
-              aria-current={it.on ? "page" : undefined}
+              aria-current={on ? "page" : undefined}
               whileHover={{ x: colapsado ? 0 : 2 }}
               className={cn(
                 "group relative flex h-9 items-center rounded-lg text-ink outline-none transition-colors hover:bg-wash focus-visible:ring-2 focus-visible:ring-ink/30",
                 colapsado ? "justify-center" : "gap-3 px-2",
-                it.on && "bg-wash font-medium",
+                on && "bg-wash font-medium",
               )}
             >
-              {it.on && (
+              {on && (
                 <motion.span layoutId="nav-activo" className="absolute -left-3 top-2 h-5 w-1 rounded-r bg-ink" />
               )}
-              <it.icon className={cn("size-4 flex-none", it.on ? "text-ink" : "text-ink-60 group-hover:text-ink")} strokeWidth={1.75} />
+              <it.icon className={cn("size-4 flex-none", on ? "text-ink" : "text-ink-60 group-hover:text-ink")} strokeWidth={1.75} />
               <AnimatePresence initial={false}>
                 {!colapsado && (
                   <motion.span
@@ -115,10 +122,26 @@ export function Sidebar() {
                   {it.label}{it.badge ? ` · ${it.badge}` : ""}
                 </span>
               )}
-            </motion.a>
-          ))}
+            </MotionLink>
+            );
+          })}
         </nav>
       ))}
+      <div className="mt-auto flex flex-col gap-1 border-t border-line pt-3">
+        {!colapsado && (
+          <div className="min-w-0 px-2 pb-1">
+            <div className="truncate font-medium">{empresa}</div>
+            <div className="truncate text-xs text-ink-40">{email}</div>
+          </div>
+        )}
+        <form action={salir}>
+          <button type="submit" aria-label="Cerrar sesión" title="Cerrar sesión"
+            className={cn("flex h-9 w-full items-center rounded-lg text-ink-60 outline-none transition-colors hover:bg-wash hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/30", colapsado ? "justify-center" : "gap-3 px-2")}>
+            <LogOut className="size-4" strokeWidth={1.75} />
+            {!colapsado && "Cerrar sesión"}
+          </button>
+        </form>
+      </div>
     </motion.aside>
   );
 }

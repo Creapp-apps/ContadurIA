@@ -1,4 +1,3 @@
-import { Sidebar } from "@/components/shell/sidebar";
 import { RightPanel } from "@/components/shell/right-panel";
 import { KpiTile } from "@/components/dashboard/kpi-tile";
 import { Card, CardHead } from "@/components/dashboard/card";
@@ -9,8 +8,7 @@ import { compras, kpis, pagos } from "@/lib/mock-data";
 
 export default function Resumen() {
   return (
-    <div className="flex h-full">
-      <Sidebar />
+    <>
       <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6">
         <div className="flex items-center gap-4 text-ink-40">
           <span>Paneles</span><span>/</span><b className="font-normal text-ink">Resumen</b>
@@ -38,6 +36,6 @@ export default function Resumen() {
         </div>
       </main>
       <RightPanel />
-    </div>
+    </>
   );
 }
