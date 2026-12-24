@@ -1,11 +1,13 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { Pencil, Plus, Power, Search, Truck, X } from "lucide-react";
+import { Pencil, Plus, Power, Search, Truck, Upload, X } from "lucide-react";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { cambiarEstado } from "@/app/(app)/proveedores/actions";
 import { formatARS } from "@/lib/format";
 import type { Database } from "@/types/database";
 import { cn } from "@/lib/utils";
+import { Drawer } from "@/components/ui/drawer";
+import { Importar } from "./importar";
 import { ProveedorForm } from "./proveedor-form";
 
 export type Fila = Database["public"]["Tables"]["proveedores"]["Row"] & { deuda: number; proximo_vencimiento: string | null };
@@ -20,6 +22,7 @@ export function ProveedoresView({ filas, campos, puedeEscribir }: { filas: Fila[
   const [q, setQ] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [panel, setPanel] = useState<{ abierto: boolean; proveedor: Fila | null }>({ abierto: false, proveedor: null });
+  const [importando, setImportando] = useState(false);
   const [, start] = useTransition();
 
   const visibles = useMemo(() => {
@@ -48,10 +51,15 @@ export function ProveedoresView({ filas, campos, puedeEscribir }: { filas: Fila[
           <p className="text-ink-40">{filas.length} en total · {activos} activos · deuda {formatARS(deudaTotal)}</p>
         </div>
         {puedeEscribir && (
-          <motion.button whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }} onClick={() => setPanel({ abierto: true, proveedor: null })}
-            className="ml-auto flex h-10 items-center gap-2 rounded-lg bg-ink px-4 font-medium text-white">
-            <Plus className="size-4" /> Nuevo proveedor
-          </motion.button>
+          <div className="ml-auto flex items-center gap-2">
+            <button onClick={() => setImportando(true)} className="flex h-10 items-center gap-2 rounded-lg bg-wash px-4 text-ink-60 transition-colors hover:text-ink">
+              <Upload className="size-4" /> Importar
+            </button>
+            <motion.button whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }} onClick={() => setPanel({ abierto: true, proveedor: null })}
+              className="flex h-10 items-center gap-2 rounded-lg bg-ink px-4 font-medium text-white">
+              <Plus className="size-4" /> Nuevo proveedor
+            </motion.button>
+          </div>
         )}
       </div>
 
@@ -145,6 +153,9 @@ export function ProveedoresView({ filas, campos, puedeEscribir }: { filas: Fila[
           </>
         )}
       </AnimatePresence>
+      <Drawer open={importando} onClose={() => setImportando(false)} title="Importar proveedores" width={640}>
+        {importando && <Importar onDone={() => setImportando(false)} />}
+      </Drawer>
     </>
   );
 }
