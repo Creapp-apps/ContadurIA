@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Cargando } from "@/components/shell/cargando";
 import { Card, CardHead } from "@/components/dashboard/card";
 import { CostCard, type Desglose } from "@/components/dashboard/cost-card";
 import { KpiTile } from "@/components/dashboard/kpi-tile";
@@ -82,5 +83,5 @@ async function Datos() {
 }
 
 export default function Resumen() {
-  return <Suspense fallback={<main className="flex-1 p-6 text-ink-40">Cargando resumen…</main>}><Datos /></Suspense>;
+  return <Suspense fallback={<Cargando ruta="/" />}><Datos /></Suspense>;
 }

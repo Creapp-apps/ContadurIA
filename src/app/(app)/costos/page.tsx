@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Cargando } from "@/components/shell/cargando";
 import { getContext } from "@/lib/auth";
 import { CostosView } from "@/components/costos/costos-view";
 
@@ -29,5 +30,5 @@ async function Datos() {
   return <CostosView recetas={lista} productos={productos} historial={hist} puedeEscribir={puedeEscribir} />;
 }
 export default function Page() {
-  return <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6"><Suspense fallback={<div className="text-ink-40">Cargando costos…</div>}><Datos /></Suspense></main>;
+  return <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6"><Suspense fallback={<Cargando ruta="/costos" />}><Datos /></Suspense></main>;
 }

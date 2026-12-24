@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Cargando } from "@/components/shell/cargando";
 import { notFound } from "next/navigation";
 import { getContext } from "@/lib/auth";
 import { cargarEditor } from "@/components/pedidos/cargar";
@@ -16,5 +17,5 @@ async function Datos({ params }: { params: Promise<{ id: string }> }) {
   return <PedidoEditor {...d} pedido={{ ...p, items: items ?? [], impuestos: impuestos ?? [] }} />;
 }
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
-  return <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6"><Suspense fallback={<div className="text-ink-40">Cargando…</div>}><Datos params={params} /></Suspense></main>;
+  return <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6"><Suspense fallback={<Cargando ruta="/pedidos" />}><Datos params={params} /></Suspense></main>;
 }

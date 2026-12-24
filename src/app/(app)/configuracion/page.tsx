@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Cargando } from "@/components/shell/cargando";
 import { getContext } from "@/lib/auth";
 import { ConfigView } from "@/components/config/config-view";
 
@@ -11,5 +12,5 @@ async function Datos() {
   return <ConfigView empresa={orgNombre} rol={rol} yo={user.id} miembros={miembros ?? []} campos={campos ?? []} />;
 }
 export default function Page() {
-  return <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6"><Suspense fallback={<div className="text-ink-40">Cargando…</div>}><Datos /></Suspense></main>;
+  return <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6"><Suspense fallback={<Cargando ruta="/configuracion" />}><Datos /></Suspense></main>;
 }
