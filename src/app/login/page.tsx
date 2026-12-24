@@ -1,21 +1,15 @@
 import { Suspense } from "react";
-import { Logo } from "@/components/brand/logo";
-import { LoginForm } from "./login-form";
+import { LiquidLogin } from "@/components/login/liquid-login";
 
 async function Formulario({ params }: { params: Promise<{ next?: string }> }) {
   const { next } = await params;
-  return <LoginForm next={next} />;
+  return <LiquidLogin next={next} />;
 }
 
 export default function Login({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   return (
-    <main className="grid h-full place-items-center bg-wash p-6">
-      <div className="w-full max-w-md rounded-card bg-white p-8">
-        <Logo width={200} className="mb-8" />
-        <h1 className="mb-1 text-2xl font-semibold">Es hora de ordenar tus números</h1>
-        <p className="mb-6 text-ink-60">Proveedores, impuestos, stock y costo real de producción en un solo lugar.</p>
-        <Suspense fallback={<LoginForm />}><Formulario params={searchParams} /></Suspense>
-      </div>
+    <main className="grid min-h-dvh place-items-center bg-[radial-gradient(60%_40%_at_20%_0%,rgba(251,146,60,.16),transparent_70%),radial-gradient(50%_40%_at_90%_100%,rgba(194,65,12,.10),transparent_70%)] bg-wash p-4">
+      <Suspense fallback={<LiquidLogin />}><Formulario params={searchParams} /></Suspense>
     </main>
   );
 }
