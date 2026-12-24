@@ -1,6 +1,6 @@
 "use client";
 import { motion } from "motion/react";
-import { Building2, Palette, Truck, Users, type LucideIcon } from "lucide-react";
+import { Bot, Building2, Palette, Truck, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,7 @@ const SECCIONES: { href: string; label: string; detalle: string; icon: LucideIco
   { href: "/configuracion/empresa", label: "Empresa", detalle: "Datos fiscales y de contacto", icon: Building2 },
   { href: "/configuracion/equipo", label: "Equipo", detalle: "Personas y permisos", icon: Users },
   { href: "/configuracion/proveedores", label: "Proveedores", detalle: "Campos del formulario", icon: Truck },
+  { href: "/configuracion/mcp", label: "Agentes IA", detalle: "Conectar con MCP", icon: Bot },
   { href: "/configuracion/apariencia", label: "Apariencia", detalle: "Menú y animaciones", icon: Palette },
 ];
 

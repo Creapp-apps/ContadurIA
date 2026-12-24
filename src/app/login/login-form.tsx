@@ -6,7 +6,7 @@ import { crearCuenta, ingresar } from "./actions";
 
 const input = "h-10 w-full rounded-lg border border-line bg-white px-3 outline-none transition-shadow placeholder:text-ink-40 focus:ring-2 focus:ring-ink/20";
 
-export function LoginForm() {
+export function LoginForm({ next }: { next?: string }) {
   const [modo, setModo] = useState<"ingresar" | "crear">("ingresar");
   const [s1, a1, p1] = useActionState(ingresar, undefined);
   const [s2, a2, p2] = useActionState(crearCuenta, undefined);
@@ -26,6 +26,7 @@ export function LoginForm() {
         ))}
       </div>
       <form action={crear ? a2 : a1} className="flex flex-col gap-3">
+        {next && <input type="hidden" name="next" value={next} />}
         <AnimatePresence initial={false}>
           {crear && (
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">

@@ -207,6 +207,148 @@ export type Database = {
           },
         ]
       }
+      mcp_audit: {
+        Row: {
+          args_summary: NonNullable<Json>
+          at: string
+          connection_id: string
+          duration_ms: number
+          id: number
+          ip: string | null
+          org_id: string
+          result: string
+          row_count: number
+          tool: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          args_summary?: NonNullable<Json>
+          at?: string
+          connection_id: string
+          duration_ms?: number
+          id?: never
+          ip?: string | null
+          org_id: string
+          result: string
+          row_count?: number
+          tool: string
+          user_id: string
+        }
+        Update: {
+          args_summary?: NonNullable<Json>
+          at?: string
+          connection_id?: string
+          duration_ms?: number
+          id?: never
+          ip?: string | null
+          org_id?: string
+          result?: string
+          row_count?: number
+          tool?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mcp_audit_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: false
+            referencedRelation: "mcp_connections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mcp_audit_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mcp_connections: {
+        Row: {
+          auth_ip: string | null
+          auth_user_agent: string | null
+          authorized_at: string | null
+          client_name: string | null
+          consent_version: string | null
+          created_at: string
+          end_reason: string | null
+          ended_at: string | null
+          ended_by: string | null
+          expires_at: string | null
+          id: string
+          kind: string
+          label: string
+          last_client: string | null
+          last_used_at: string | null
+          last_used_ip: string | null
+          org_id: string
+          pending_expires_at: string | null
+          request_count: number
+          status: string
+          token_hash: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          auth_ip?: string | null
+          auth_user_agent?: string | null
+          authorized_at?: string | null
+          client_name?: string | null
+          consent_version?: string | null
+          created_at?: string
+          end_reason?: string | null
+          ended_at?: string | null
+          ended_by?: string | null
+          expires_at?: string | null
+          id?: string
+          kind: string
+          label: string
+          last_client?: string | null
+          last_used_at?: string | null
+          last_used_ip?: string | null
+          org_id: string
+          pending_expires_at?: string | null
+          request_count?: number
+          status?: string
+          token_hash: string
+          user_id: string
+        }
+        Update: {
+          auth_ip?: string | null
+          auth_user_agent?: string | null
+          authorized_at?: string | null
+          client_name?: string | null
+          consent_version?: string | null
+          created_at?: string
+          end_reason?: string | null
+          ended_at?: string | null
+          ended_by?: string | null
+          expires_at?: string | null
+          id?: string
+          kind?: string
+          label?: string
+          last_client?: string | null
+          last_used_at?: string | null
+          last_used_ip?: string | null
+          org_id?: string
+          pending_expires_at?: string | null
+          request_count?: number
+          status?: string
+          token_hash?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mcp_connections_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       memberships: {
         Row: {
           created_at: string
@@ -409,6 +551,10 @@ export type Database = {
           cuit: string | null
           domicilio: string | null
           id: string
+          mcp_activado_at: string | null
+          mcp_activado_por: string | null
+          mcp_activo: boolean
+          mcp_aviso_version: string | null
           nombre: string
           razon_social: string | null
           telefono: string | null
@@ -420,6 +566,10 @@ export type Database = {
           cuit?: string | null
           domicilio?: string | null
           id?: string
+          mcp_activado_at?: string | null
+          mcp_activado_por?: string | null
+          mcp_activo?: boolean
+          mcp_aviso_version?: string | null
           nombre: string
           razon_social?: string | null
           telefono?: string | null
@@ -430,6 +580,10 @@ export type Database = {
           cuit?: string | null
           domicilio?: string | null
           id?: string
+          mcp_activado_at?: string | null
+          mcp_activado_por?: string | null
+          mcp_activo?: boolean
+          mcp_aviso_version?: string | null
           nombre?: string
           razon_social?: string | null
           telefono?: string | null
@@ -1235,6 +1389,43 @@ export type Database = {
         Args: { p_fecha: string; p_id: string; p_medio: string }
         Returns: undefined
       }
+      mcp_activar: { Args: { p_token: string }; Returns: Json }
+      mcp_configurar: {
+        Args: { p_activo: boolean; p_aviso: string }
+        Returns: undefined
+      }
+      mcp_crear_conexion: {
+        Args: {
+          p_client_name: string
+          p_consent: string
+          p_ip: string
+          p_label: string
+          p_token_hash: string
+          p_ua: string
+        }
+        Returns: string
+      }
+      mcp_crear_token: {
+        Args: { p_consent: string; p_ip: string; p_label: string; p_ua: string }
+        Returns: Json
+      }
+      mcp_ejecutar: {
+        Args: {
+          p_args?: Json
+          p_client?: string
+          p_ip?: string
+          p_token: string
+          p_tool: string
+        }
+        Returns: Json
+      }
+      mcp_herramienta: {
+        Args: { p_args: Json; p_org: string; p_tool: string }
+        Returns: Json
+      }
+      mcp_org_de: { Args: { p_user: string }; Returns: string }
+      mcp_revocar: { Args: { p_id: string }; Returns: undefined }
+      mcp_revocar_todas: { Args: { p_solo_mias: boolean }; Returns: number }
       miembros_de: {
         Args: { p_org: string }
         Returns: {

@@ -2,8 +2,11 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLICAS = ["/login"];
+// Endpoints para agentes de IA (MCP): se autentican con su propio token, no con la sesión del navegador.
+const ABIERTAS = ["/api/mcp", "/.well-known/"];
 
 export async function updateSession(request: NextRequest) {
+  if (ABIERTAS.some((p) => request.nextUrl.pathname.startsWith(p))) return NextResponse.next({ request });
   let response = NextResponse.next({ request });
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -26,6 +29,8 @@ export async function updateSession(request: NextRequest) {
   if (!user && !publica) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    // Después de ingresar se vuelve a la pantalla de autorización de un agente (solo ahí: nunca a una dirección arbitraria).
+    url.search = path === "/mcp/autorizar" ? `?next=${encodeURIComponent(path + request.nextUrl.search)}` : "";
     return NextResponse.redirect(url);
   }
   if (user && publica) {

@@ -3,6 +3,12 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 
+/** Destino seguro tras ingresar: solo la pantalla de autorización MCP; cualquier otra cosa va al inicio. */
+function destino(fd: FormData, porDefecto: string) {
+  const n = String(fd.get("next") ?? "");
+  return n.startsWith("/mcp/autorizar?") && !n.includes("//") && n.length < 2000 ? n : porDefecto;
+}
+
 export type AuthState = { error?: string } | undefined;
 
 const credenciales = z.object({
@@ -16,7 +22,7 @@ export async function ingresar(_: AuthState, fd: FormData): Promise<AuthState> {
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword(p.data);
   if (error) return { error: "Email o contraseña incorrectos." };
-  redirect("/");
+  redirect(destino(fd, "/"));
 }
 
 export async function crearCuenta(_: AuthState, fd: FormData): Promise<AuthState> {
@@ -27,7 +33,7 @@ export async function crearCuenta(_: AuthState, fd: FormData): Promise<AuthState
   const { data, error } = await supabase.auth.signUp({ ...p.data, options: { data: { full_name: nombre } } });
   if (error) return { error: error.message.includes("registered") ? "Ese email ya tiene una cuenta." : "No pudimos crear la cuenta. Probá de nuevo." };
   if (!data.session) return { error: "Revisá tu email para confirmar la cuenta." };
-  redirect("/onboarding");
+  redirect(destino(fd, "/onboarding"));
 }
 
 export async function salir() {
