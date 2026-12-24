@@ -1023,6 +1023,68 @@ export type Database = {
           },
         ]
       }
+      v_impuestos_mensual: {
+        Row: {
+          mes: string | null
+          monto: number | null
+          org_id: string | null
+          recuperable: boolean | null
+          tipo: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      v_pagos: {
+        Row: {
+          comprobante: string | null
+          created_at: string | null
+          dias: number | null
+          estado: string | null
+          fecha_pago: string | null
+          fecha_vencimiento: string | null
+          id: string | null
+          medio: string | null
+          monto: number | null
+          observaciones: string | null
+          org_id: string | null
+          pedido_id: string | null
+          proveedor_codigo: number | null
+          proveedor_id: string | null
+          proveedor_nombre: string | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "pagos_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pagos_pedido_id_fkey"
+            columns: ["pedido_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_compra"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pagos_proveedor_id_fkey"
+            columns: ["proveedor_id"]
+            isOneToOne: false
+            referencedRelation: "proveedores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pagos_proveedor_id_fkey"
+            columns: ["proveedor_id"]
+            isOneToOne: false
+            referencedRelation: "v_deuda_proveedores"
+            referencedColumns: ["proveedor_id"]
+          },
+        ]
+      }
       v_pedido_items_costo_real: {
         Row: {
           cantidad: number | null
@@ -1090,9 +1152,47 @@ export type Database = {
       }
     }
     Functions: {
+      agregar_miembro: {
+        Args: { p_email: string; p_org: string; p_rol: string }
+        Returns: undefined
+      }
+      auditoria_reciente: {
+        Args: { p_limite?: number; p_org: string; p_tabla?: string }
+        Returns: {
+          anterior: Json
+          autor: string
+          cambios: Json
+          created_at: string
+          id: number
+          operacion: string
+          posterior: Json
+          registro_id: string
+          tabla: string
+        }[]
+      }
       crear_organizacion: { Args: { p_nombre: string }; Returns: string }
+      dashboard_resumen: { Args: { p_org: string }; Returns: Json }
       es_admin: { Args: { p_org: string }; Returns: boolean }
       es_cuit_valido: { Args: { c: string }; Returns: boolean }
+      guardar_pedido: { Args: { p_data: Json; p_id: string }; Returns: string }
+      guardar_receta: { Args: { p_data: Json; p_id: string }; Returns: string }
+      marcar_pago: {
+        Args: { p_fecha: string; p_id: string; p_medio: string }
+        Returns: undefined
+      }
+      miembros_de: {
+        Args: { p_org: string }
+        Returns: {
+          email: string
+          nombre: string
+          rol: string
+          user_id: string
+        }[]
+      }
+      producir: {
+        Args: { p_cantidad: number; p_receta: string }
+        Returns: string
+      }
       puede_escribir: { Args: { p_org: string }; Returns: boolean }
       puede_leer: { Args: { p_org: string }; Returns: boolean }
       recalcular_pedido: { Args: { p_pedido: string }; Returns: undefined }

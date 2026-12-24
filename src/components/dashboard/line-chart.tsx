@@ -1,6 +1,5 @@
 "use client";
 import { motion } from "motion/react";
-import { meses } from "@/lib/mock-data";
 
 const W = 520, H = 165, P = { l: 8, r: 8, t: 10, b: 22 };
 
@@ -15,8 +14,8 @@ function path(vals: number[], max: number) {
   return { d, last: [x(vals.length - 1), y(vals[vals.length - 1])] as const };
 }
 
-export function LineChart({ serieA, serieB }: { serieA: number[]; serieB: number[] }) {
-  const max = Math.max(...serieA, ...serieB) * 1.1;
+export function LineChart({ serieA, serieB, labels }: { serieA: number[]; serieB: number[]; labels: string[] }) {
+  const max = Math.max(...serieA, ...serieB, 1) * 1.1;
   const a = path(serieA, max), b = path(serieB, max);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Compras y pagos de los últimos 12 meses">
@@ -24,8 +23,8 @@ export function LineChart({ serieA, serieB }: { serieA: number[]; serieB: number
         const y = P.t + (g * (H - P.t - P.b)) / 3;
         return <line key={g} x1={P.l} x2={W - P.r} y1={y} y2={y} stroke="rgba(28,28,28,.08)" />;
       })}
-      {meses.map((m, i) => (
-        <text key={m} x={P.l + (i * (W - P.l - P.r)) / 11} y={H - 6} textAnchor="middle" fontSize="11" fill="rgba(28,28,28,.4)">{m}</text>
+      {labels.map((m, i) => (
+        <text key={m} x={P.l + (i * (W - P.l - P.r)) / Math.max(labels.length - 1, 1)} y={H - 6} textAnchor="middle" fontSize="11" fill="rgba(28,28,28,.4)">{m}</text>
       ))}
       <motion.path d={b.d} fill="none" stroke="#a8c5da" strokeWidth={2} strokeLinecap="round"
         initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1.8, delay: 0.5 }} />

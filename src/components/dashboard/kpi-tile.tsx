@@ -4,7 +4,7 @@ import { CountUp } from "@/components/ui/count-up";
 import { cn } from "@/lib/utils";
 
 const bg = { blue: "bg-snow-blue", violet: "bg-snow-violet", gray: "bg-wash" } as const;
-type Kpi = { label: string; value: number; decimals: number; prefix: string; suffix: string; delta: string; up: boolean; tone: keyof typeof bg };
+type Kpi = { label: string; value: number; decimals: number; prefix: string; suffix: string; delta: string; up: boolean | null; tone: keyof typeof bg };
 
 export function KpiTile({ kpi, i }: { kpi: Kpi; i: number }) {
   return (
@@ -16,9 +16,9 @@ export function KpiTile({ kpi, i }: { kpi: Kpi; i: number }) {
       className={cn("flex flex-col gap-2 whitespace-nowrap rounded-card px-5 py-[18px]", bg[kpi.tone])}
     >
       <div className="font-semibold">{kpi.label}</div>
-      <div className="flex items-center justify-between text-2xl font-semibold leading-9">
+      <div className="flex min-w-0 items-center justify-between text-2xl font-semibold leading-9">
         <CountUp value={kpi.value} decimals={kpi.decimals} prefix={kpi.prefix} suffix={kpi.suffix} />
-        <small className="text-xs font-normal">{kpi.delta} {kpi.up ? "↗" : "↘"}</small>
+        <small className="ml-2 truncate text-xs font-normal">{kpi.delta}{kpi.up === null ? "" : kpi.up ? " ↗" : " ↘"}</small>
       </div>
     </motion.div>
   );

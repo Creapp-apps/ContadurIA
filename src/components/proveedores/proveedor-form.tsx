@@ -2,7 +2,7 @@
 import { startTransition, useActionState } from "react";
 import { guardarProveedor, type FormState } from "@/app/(app)/proveedores/actions";
 import { CONDICIONES_IVA, TIPOS } from "@/lib/proveedor-schema";
-import type { Fila } from "./proveedores-view";
+import type { CampoExtra, Fila } from "./proveedores-view";
 
 const base = "h-10 w-full rounded-lg border border-line bg-white px-3 outline-none transition-shadow placeholder:text-ink-40 focus:ring-2 focus:ring-ink/20";
 
@@ -31,7 +31,7 @@ function Selector({ name, label, opciones, defaultValue }: { name: string; label
   );
 }
 
-export function ProveedorForm({ proveedor, onDone, onCancel }: { proveedor: Fila | null; onDone: () => void; onCancel: () => void }) {
+export function ProveedorForm({ proveedor, campos, onDone, onCancel }: { proveedor: Fila | null; campos: CampoExtra[]; onDone: () => void; onCancel: () => void }) {
   const [state, action, pending] = useActionState(async (prev: FormState, fd: FormData) => {
     const r = await guardarProveedor(prev, fd);
     if (r.ok) onDone();
@@ -84,6 +84,23 @@ export function ProveedorForm({ proveedor, onDone, onCancel }: { proveedor: Fila
             <textarea id="observaciones" name="observaciones" rows={3} defaultValue={p?.observaciones ?? ""} className={base + " h-auto py-2"} />
           </div>
         </section>
+        {campos.length > 0 && (
+          <section className="space-y-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">Campos propios</h3>
+            <div className="grid grid-cols-2 gap-3">
+              {campos.map((c) => {
+                const actual = (p?.campos_extra as Record<string, unknown> | null)?.[c.clave];
+                const name = `x_${c.clave}`;
+                return c.tipo_dato === "booleano" ? (
+                  <label key={c.clave} className="flex items-center gap-2 pt-6"><input type="checkbox" name={name} defaultChecked={actual === true} /> {c.etiqueta}</label>
+                ) : (
+                  <Campo key={c.clave} name={name} label={c.etiqueta + (c.obligatorio ? " *" : "")} errors={e} defaultValue={actual == null ? "" : String(actual)}
+                    type={c.tipo_dato === "fecha" ? "date" : "text"} inputMode={c.tipo_dato === "entero" ? "numeric" : c.tipo_dato === "decimal" ? "decimal" : undefined} required={c.obligatorio} />
+                );
+              })}
+            </div>
+          </section>
+        )}
       </div>
       <div className="flex items-center gap-3 border-t border-line px-6 py-4">
         {state.message && <p role="alert" className="mr-auto text-xs text-[#c0392b]">{state.message}</p>}

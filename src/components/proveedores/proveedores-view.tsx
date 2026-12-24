@@ -14,7 +14,9 @@ type Filtro = "todos" | "activo" | "inactivo";
 const sigla = (n: string) => n.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
 const fechaCorta = (iso: string) => new Date(iso + "T00:00:00").toLocaleDateString("es-AR", { day: "2-digit", month: "short" });
 
-export function ProveedoresView({ filas, puedeEscribir }: { filas: Fila[]; puedeEscribir: boolean }) {
+export type CampoExtra = { clave: string; etiqueta: string; tipo_dato: string; obligatorio: boolean };
+
+export function ProveedoresView({ filas, campos, puedeEscribir }: { filas: Fila[]; campos: CampoExtra[]; puedeEscribir: boolean }) {
   const [q, setQ] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [panel, setPanel] = useState<{ abierto: boolean; proveedor: Fila | null }>({ abierto: false, proveedor: null });
@@ -138,7 +140,7 @@ export function ProveedoresView({ filas, puedeEscribir }: { filas: Fila[]; puede
                 {panel.proveedor && <span className="text-ink-40 tabular-nums">#{String(panel.proveedor.codigo).padStart(5, "0")}</span>}
                 <button onClick={cerrar} aria-label="Cerrar" className="ml-auto grid size-8 place-items-center rounded-lg hover:bg-wash"><X className="size-4" /></button>
               </div>
-              <ProveedorForm key={panel.proveedor?.id ?? "nuevo"} proveedor={panel.proveedor} onDone={cerrar} onCancel={cerrar} />
+              <ProveedorForm key={panel.proveedor?.id ?? "nuevo"} proveedor={panel.proveedor} campos={campos} onDone={cerrar} onCancel={cerrar} />
             </motion.aside>
           </>
         )}
