@@ -4,6 +4,7 @@ import { Check, ChevronDown, X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { autorizarMcp } from "@/app/mcp/autorizar/actions";
 import { Conector, MarcaAgente } from "@/components/mcp/conector";
+import { DURACION_FUSION_MS, FusionExito } from "@/components/mcp/fusion-exito";
 import { cn } from "@/lib/utils";
 
 type Item = { id: string; titulo: string; texto: string };
@@ -19,6 +20,7 @@ export function ConsentScreen(p: ConsentProps) {
   const [acepto, setAcepto] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [enviado, setEnviado] = useState(false);
+  const [cine, setCine] = useState(false);
   const [pending, start] = useTransition();
   const ocupado = pending || enviado;
 
@@ -26,7 +28,8 @@ export function ConsentScreen(p: ConsentProps) {
     const r = await autorizarMcp({ params: p.params, version: p.version, acepto, rechazar });
     if (!r.ok) return setError(r.error);
     setEnviado(true);
-    setTimeout(() => window.location.assign(r.redirectTo), rechazar ? 300 : 1700);
+    setCine(!rechazar);
+    setTimeout(() => window.location.assign(r.redirectTo), rechazar ? 300 : DURACION_FUSION_MS);
   });
 
   return (
@@ -83,21 +86,7 @@ export function ConsentScreen(p: ConsentProps) {
         </div>
       </motion.div>
 
-      <AnimatePresence>
-        {enviado && (
-          <motion.div role="status" aria-live="polite" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 grid place-items-center bg-ink/25 px-4 backdrop-blur-sm">
-            <motion.div initial={{ opacity: 0, y: 48, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 300, damping: 22 }}
-              className="w-full max-w-xs rounded-[28px] bg-white px-6 pb-7 pt-8 text-center shadow-[0_30px_80px_-20px_rgba(28,25,23,.5)]">
-              <svg viewBox="0 0 52 52" className="mx-auto size-20" aria-hidden>
-                <motion.circle cx="26" cy="26" r="23" fill="none" stroke="#fb923c" strokeWidth="3" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.6, delay: 0.2 }} />
-                <motion.path d="M15 27l8 8 14-16" fill="none" stroke="#c2410c" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.4, delay: 0.7 }} />
-              </svg>
-              <p className="mt-3 text-2xl font-semibold">¡Conectado!</p>
-              <p className="mt-1 text-sm text-ink-60">Volviendo a {p.cliente}…</p>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {cine && <FusionExito cliente={p.cliente} empresa={p.empresa} />}
     </main>
   );
 }
