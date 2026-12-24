@@ -5,7 +5,7 @@ import "./globals.css";
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Contaduría",
+  title: "ContadurIA",
   description: "Gestión contable interna: proveedores, impuestos, stock y costo real de producción.",
 };
 

@@ -1,5 +1,5 @@
 "use client";
-import { LogoMark } from "@/components/brand/logo-mark";
+import { Logo } from "@/components/brand/logo";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Boxes, Calculator, ClipboardList, LayoutDashboard, PanelLeftClose, PanelLeftOpen,
@@ -59,12 +59,7 @@ export function Sidebar({ empresa, email }: { empresa: string; email: string }) 
       aria-label="Navegación principal"
     >
       <div className={cn("flex h-10 items-center pb-1", colapsado ? "justify-center" : "justify-between pl-1")}>
-        {!colapsado && (
-          <div className="flex items-center gap-2 font-semibold">
-            <LogoMark size={26} />
-            Contaduría
-          </div>
-        )}
+        {!colapsado && <Logo width={148} />}
         <button
           type="button"
           onClick={alternar}
