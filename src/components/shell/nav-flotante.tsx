@@ -80,7 +80,7 @@ export function NavFlotante({ empresa, email }: { empresa: string; email: string
   const Colapsar = colapsado ? PanelLeftOpen : PanelLeftClose;
 
   return (
-    <div className={cn("pointer-events-none fixed inset-0 z-30 flex", inferior ? "items-end justify-center p-4" : "items-stretch justify-start p-3")}>
+    <div className={cn("pointer-events-none fixed inset-0 z-30 flex", inferior ? "items-end justify-center p-4" : "items-start justify-start p-3")}>
       <motion.nav layout initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ layout: MUELLE, opacity: { duration: 0.4 }, scale: { duration: 0.4 } }}
         style={{ borderRadius: 24 }} aria-label="Navegación principal"
         onMouseMove={(e) => inferior && mouseX.set(e.clientX)} onMouseLeave={() => mouseX.set(LEJOS)}
@@ -106,9 +106,9 @@ export function NavFlotante({ empresa, email }: { empresa: string; email: string
           </div>
         ))}
 
-        <div className={cn(inferior ? "mx-1 h-6 w-px flex-none bg-line" : "mt-auto")} />
+        {inferior && <div className="mx-1 h-6 w-px flex-none bg-line" />}
 
-        <motion.div layout="position" transition={MUELLE} className={cn("flex flex-none", inferior ? "flex-row items-center gap-0.5" : "flex-col gap-1 border-t border-line pt-3")}>
+        <motion.div layout="position" transition={MUELLE} className={cn("flex flex-none", inferior ? "flex-row items-center gap-0.5" : "flex-col gap-1 border-t border-line pt-3 mt-2")}>
           {!inferior && !colapsado && (
             <div className="min-w-0 px-3 pb-1"><div className="truncate font-medium">{empresa}</div><div className="truncate text-xs text-ink-40">{email}</div></div>
           )}
