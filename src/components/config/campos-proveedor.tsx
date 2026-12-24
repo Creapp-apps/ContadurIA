@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { actualizarCampo, alternarCampo, configurarFijo, crearCampo, eliminarCampo, reordenarCampos } from "@/app/(app)/configuracion/actions";
 import { Drawer } from "@/components/ui/drawer";
 import { useAccion } from "./use-accion";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Field, SelectField, TextArea } from "@/components/ui/fields";
 import { Badge, btnGhost, btnPrimary } from "@/components/ui/page";
 import { FIJOS_PROVEEDOR, SECCIONES_FIJAS, normalizarGrupo, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
@@ -20,6 +21,7 @@ function FilaCampo({ c, esAdmin, pending, run, onEditar, onQuitar, onSoltar }: {
   const controles = useDragControls();
   return (
     <Reorder.Item value={c.id} dragListener={false} onDragEnd={onSoltar} dragControls={controles} layout transition={{ type: "spring", stiffness: 420, damping: 34 }}
+      initial={{ opacity: 0, x: -40, scale: 0.95 }} animate={{ opacity: 1, x: 0, scale: 1, transition: { type: "spring", stiffness: 420, damping: 20 } }} exit={{ opacity: 0, x: 110, scale: 0.94, transition: { duration: 0.3, ease: [0.4, 0, 0.9, 0.5] } }}
       whileDrag={{ scale: 1.02, boxShadow: "0 14px 36px rgba(28,25,23,.18)", zIndex: 10 }}
       className="flex items-center gap-2 rounded-xl bg-white px-2 py-2 shadow-[0_0_0_1px_rgba(0,0,0,.05)]">
       {esAdmin && <button type="button" aria-label={`Mover ${c.etiqueta}`} onPointerDown={(e) => controles.start(e)} className="grid size-7 flex-none cursor-grab touch-none place-items-center rounded-md text-ink-40 hover:bg-wash active:cursor-grabbing"><GripVertical className="size-4" /></button>}
@@ -31,7 +33,7 @@ function FilaCampo({ c, esAdmin, pending, run, onEditar, onQuitar, onSoltar }: {
       </span>
       {esAdmin && (
         <>
-          <label className="flex items-center gap-1.5 text-xs text-ink-60"><input type="checkbox" checked={c.activo} disabled={pending} onChange={(e) => run(() => alternarCampo(c.id, e.target.checked))} /> Activo</label>
+          <Checkbox className="items-center gap-1.5 text-xs text-ink-60" checked={c.activo} disabled={pending} onChange={(v) => run(() => alternarCampo(c.id, v))} label="Activo" />
           <button type="button" aria-label={`Editar ${c.etiqueta}`} onClick={onEditar} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-wash"><Pencil className="size-4" /></button>
           <button type="button" aria-label={`Quitar ${c.etiqueta}`} onClick={onQuitar} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-snow-red"><Trash2 className="size-4" /></button>
         </>
@@ -52,7 +54,7 @@ function FormularioCampo({ campo, secciones, pending, onSubmit, onCancel }: { ca
     }}>
       <div className="flex-1 space-y-3 overflow-auto px-6 pb-6">
         <Field name="etiqueta" label="Nombre del campo" placeholder="Ej: Entrega lista de precios" defaultValue={campo?.etiqueta} required autoFocus />
-        <SelectField name="tipo_dato" label="Tipo de dato" options={TIPOS} placeholder={null} value={tipo} onChange={(e) => setTipo(e.target.value)} disabled={!!campo} />
+        <SelectField name="tipo_dato" label="Tipo de dato" options={TIPOS} placeholder={null} value={tipo} onChange={setTipo} disabled={!!campo} />
         {campo && <p className="-mt-2 text-xs text-ink-40">El tipo no se puede cambiar una vez creado el campo.</p>}
         <AnimatePresence initial={false}>
           {tipo === "lista" && (
@@ -62,9 +64,9 @@ function FormularioCampo({ campo, secciones, pending, onSubmit, onCancel }: { ca
             </motion.div>
           )}
         </AnimatePresence>
-        <SelectField name="seccion" label="Sección del formulario" options={[...secciones.map((s) => [s, s] as const), [NUEVA, "Crear una sección nueva…"] as const]} placeholder={null} value={seccion} onChange={(e) => setSeccion(e.target.value)} />
+        <SelectField name="seccion" label="Sección del formulario" options={[...secciones.map((s) => [s, s] as const), [NUEVA, "Crear una sección nueva…"] as const]} placeholder={null} value={seccion} onChange={setSeccion} />
         {seccion === NUEVA && <Field name="seccion_nueva" label="Nombre de la sección nueva" placeholder="Ej: Datos bancarios" required />}
-        <label className="flex items-center gap-2 pt-1 text-ink-60"><input type="checkbox" name="obligatorio" defaultChecked={campo?.obligatorio} /> Obligatorio</label>
+        <Checkbox className="items-center pt-1 text-ink-60" name="obligatorio" defaultChecked={campo?.obligatorio} label="Obligatorio" />
       </div>
       <div className="flex items-center gap-3 border-t border-line px-6 py-4">
         <button type="button" onClick={onCancel} className={`${btnGhost} ml-auto`}>Cancelar</button>
@@ -101,7 +103,9 @@ export function CamposProveedor({ campos, fijos, esAdmin, pending, run }: { camp
           <p className="mb-3 text-ink-40">Agregá los datos que tu negocio necesita en la ficha del proveedor. Arrastralos para cambiar el orden.</p>
           {campos.length === 0 && <p className="rounded-xl bg-white px-4 py-6 text-center text-ink-40">Todavía no creaste campos propios.</p>}
           <Reorder.Group axis="y" values={ids} onReorder={setIds} className="space-y-1.5">
+            <AnimatePresence initial={false}>
             {ids.map((id) => { const c = porId.get(id); return c && <FilaCampo key={id} c={c} esAdmin={esAdmin} pending={pending} run={run} onEditar={() => setModal({ abierto: true, campo: c })} onQuitar={() => setQuitar(c)} onSoltar={guardarOrden} />; })}
+            </AnimatePresence>
           </Reorder.Group>
         </section>
 

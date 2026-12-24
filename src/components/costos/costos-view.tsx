@@ -5,6 +5,9 @@ import { useState, useTransition } from "react";
 import { guardarReceta, producir } from "@/app/(app)/costos/actions";
 import { CountUp } from "@/components/ui/count-up";
 import { Drawer } from "@/components/ui/drawer";
+import { Checkbox } from "@/components/ui/checkbox";
+import { FilaAnimada } from "@/components/ui/fila-animada";
+import { Select } from "@/components/ui/select";
 import { Field, inputCls } from "@/components/ui/fields";
 import { Badge, Empty, PageHeader, Stat, btnGhost, btnPrimary, td, th } from "@/components/ui/page";
 import { fechaCorta, formatARS, formatNum } from "@/lib/format";
@@ -153,10 +156,7 @@ function RecetaForm({ r, productos, onDone }: { r: Receta | null; productos: Pro
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label htmlFor="rp" className="mb-1 block text-xs text-ink-60">Producto terminado *</label>
-            <select id="rp" value={producto} onChange={(e) => { setProducto(e.target.value); if (!nombre) setNombre(productos.find((p) => p.id === e.target.value)?.nombre ?? ""); }} className={inputCls}>
-              <option value="">Elegí un producto</option>
-              {terminados.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-            </select>
+            <Select id="rp" value={producto} onChange={(v) => { setProducto(v); if (!nombre) setNombre(productos.find((p) => p.id === v)?.nombre ?? ""); }} placeholder="Elegí un producto" options={terminados.map((p) => [p.id, p.nombre] as const)} />
             {terminados.length === 0 && <p className="mt-1 text-xs text-ink-40">Primero creá el producto terminado en Stock.</p>}
           </div>
           <Field label="Nombre de la receta *" value={nombre} onChange={(e) => setNombre(e.target.value)} />
@@ -167,14 +167,14 @@ function RecetaForm({ r, productos, onDone }: { r: Receta | null; productos: Pro
           <div className="grid grid-cols-[1fr_90px_90px_32px] gap-2 px-1 text-xs text-ink-40"><span>Insumo</span><span className="text-right">Cantidad</span><span className="text-right">Merma %</span><span /></div>
           <AnimatePresence initial={false}>
             {items.map((i) => (
-              <motion.div key={i.key} initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-1 grid grid-cols-[1fr_90px_90px_32px] items-center gap-2">
-                <select aria-label="Insumo" value={i.insumo_id} onChange={(e) => setItems((xs) => xs.map((x) => x.key === i.key ? { ...x, insumo_id: e.target.value } : x))} className={inputCls}>
-                  <option value="">Elegí un insumo</option>{insumos.map((p) => <option key={p.id} value={p.id}>{p.nombre} ({p.unidad})</option>)}
-                </select>
+              <FilaAnimada key={i.key}>
+              <div className="mt-1 grid grid-cols-[1fr_90px_90px_32px] items-center gap-2">
+                <Select aria-label="Insumo" value={i.insumo_id} onChange={(v) => setItems((xs) => xs.map((x) => x.key === i.key ? { ...x, insumo_id: v } : x))} placeholder="Elegí un insumo" options={insumos.map((p) => [p.id, `${p.nombre} (${p.unidad})`] as const)} />
                 <input aria-label="Cantidad" inputMode="decimal" value={i.cantidad} onChange={(e) => setItems((xs) => xs.map((x) => x.key === i.key ? { ...x, cantidad: e.target.value } : x))} className={inputCls + " text-right tabular-nums"} />
                 <input aria-label="Merma porcentual" inputMode="decimal" value={i.merma} onChange={(e) => setItems((xs) => xs.map((x) => x.key === i.key ? { ...x, merma: e.target.value } : x))} className={inputCls + " text-right tabular-nums"} />
-                {items.length > 1 ? <button type="button" aria-label="Quitar insumo" onClick={() => setItems((xs) => xs.filter((x) => x.key !== i.key))} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-wash"><Trash2 className="size-4" /></button> : <span />}
-              </motion.div>
+                {items.length > 1 ? <button type="button" aria-label="Quitar insumo" onClick={() => setItems((xs) => xs.filter((x) => x.key !== i.key))} className="grid size-8 place-items-center rounded-lg text-ink-40 transition-colors hover:bg-snow-red hover:text-[#c0392b]"><Trash2 className="size-4" /></button> : <span />}
+              </div>
+              </FilaAnimada>
             ))}
           </AnimatePresence>
         </section>
@@ -182,16 +182,20 @@ function RecetaForm({ r, productos, onDone }: { r: Receta | null; productos: Pro
           <div className="mb-2 flex items-center"><h3 className="font-semibold">Otros costos por unidad</h3>
             <button type="button" onClick={() => setExtras((x) => [...x, { key: nk(), tipo: "mano_de_obra", descripcion: "", monto: "" }])} className={btnGhost + " ml-auto h-8 px-2"}><Plus className="size-4" /> Agregar</button></div>
           {extras.length === 0 && <p className="text-ink-40">Mano de obra, costos indirectos, flete…</p>}
+          <AnimatePresence initial={false}>
           {extras.map((e) => (
-            <div key={e.key} className="mt-1 grid grid-cols-[150px_1fr_110px_32px] items-center gap-2">
-              <select aria-label="Tipo de costo" value={e.tipo} onChange={(ev) => setExtras((xs) => xs.map((x) => x.key === e.key ? { ...x, tipo: ev.target.value } : x))} className={inputCls}>{TIPOS_EXTRA.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+            <FilaAnimada key={e.key}>
+            <div className="mt-1 grid grid-cols-[150px_1fr_110px_32px] items-center gap-2">
+              <Select aria-label="Tipo de costo" value={e.tipo} onChange={(v) => setExtras((xs) => xs.map((x) => x.key === e.key ? { ...x, tipo: v } : x))} placeholder={null} options={TIPOS_EXTRA} />
               <input aria-label="Descripción" placeholder="Descripción" value={e.descripcion} onChange={(ev) => setExtras((xs) => xs.map((x) => x.key === e.key ? { ...x, descripcion: ev.target.value } : x))} className={inputCls} />
               <input aria-label="Monto por unidad" inputMode="decimal" placeholder="$ / unidad" value={e.monto} onChange={(ev) => setExtras((xs) => xs.map((x) => x.key === e.key ? { ...x, monto: ev.target.value } : x))} className={inputCls + " text-right tabular-nums"} />
-              <button type="button" aria-label="Quitar costo" onClick={() => setExtras((xs) => xs.filter((x) => x.key !== e.key))} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-wash"><Trash2 className="size-4" /></button>
+              <button type="button" aria-label="Quitar costo" onClick={() => setExtras((xs) => xs.filter((x) => x.key !== e.key))} className="grid size-8 place-items-center rounded-lg text-ink-40 transition-colors hover:bg-snow-red hover:text-[#c0392b]"><Trash2 className="size-4" /></button>
             </div>
+            </FilaAnimada>
           ))}
+          </AnimatePresence>
         </section>
-        {r && <label className="flex items-center gap-2"><input type="checkbox" checked={activa} onChange={(e) => setActiva(e.target.checked)} /> Receta activa</label>}
+        {r && <Checkbox className="items-center" checked={activa} onChange={setActiva} label="Receta activa" />}
       </div>
       <div className="flex items-center gap-3 border-t border-line px-6 py-4">
         {err && <p role="alert" className="mr-auto text-xs text-[#c0392b]">{err}</p>}

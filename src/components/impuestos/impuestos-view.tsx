@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "@/components/ui/select";
 import { motion } from "motion/react";
 import { Percent } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -31,7 +32,7 @@ export function ImpuestosView({ filas }: { filas: Fila[] }) {
       <PageHeader title="Impuestos" subtitle="IVA crédito fiscal y percepciones de tus compras confirmadas"
         action={<div className="flex items-center gap-2">
           <Segmented id="vista-imp" value={vista} onChange={setVista} options={[["mes", "Por mes"], ["todo", "Acumulado"]]} />
-          {vista === "mes" && <select aria-label="Mes" value={mes} onChange={(e) => setMes(e.target.value)} className="h-10 rounded-lg border border-line bg-white px-3">{[...meses].reverse().map((m) => <option key={m} value={m}>{mesLabel(m)}</option>)}</select>}
+          {vista === "mes" && <Select aria-label="Mes" value={mes} onChange={setMes} placeholder={null} className="w-[170px]" options={[...meses].reverse().map((m) => [m, mesLabel(m)] as const)} />}
         </div>} />
       <div className="grid grid-cols-3 gap-4">
         <Stat i={0} tone="green" label="A favor (recuperable)" value={<CountUp value={credito} prefix="$" />} hint="Crédito fiscal y percepciones a computar" />

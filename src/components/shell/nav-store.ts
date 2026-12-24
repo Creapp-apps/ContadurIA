@@ -20,7 +20,7 @@ export const anchoStore = crearStore<Ancho>("nav-ancho", "expandido", ["expandid
 export type Animacion = "completa" | "agil" | "sin";
 export const animStore = crearStore<Animacion>("nav-animacion", "completa", ["completa", "agil", "sin"]);
 export const RITMOS: Record<Animacion, { carga: number; despliegue: number; revela: number } | null> = {
-  completa: { carga: 1300, despliegue: 650, revela: 450 },
-  agil: { carga: 450, despliegue: 450, revela: 300 },
+  completa: { carga: 1300, despliegue: 1050, revela: 600 },
+  agil: { carga: 450, despliegue: 650, revela: 350 },
   sin: null,
 };

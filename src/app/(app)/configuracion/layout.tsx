@@ -1,3 +1,4 @@
+import { ConfigContenido } from "@/components/config/config-contenido";
 import { ConfigNav } from "@/components/config/config-nav";
 
 export default function ConfigLayout({ children }: { children: React.ReactNode }) {
@@ -9,7 +10,7 @@ export default function ConfigLayout({ children }: { children: React.ReactNode }
       </div>
       <div className="flex flex-col gap-5 md:flex-row md:items-start">
         <ConfigNav />
-        <div className="flex min-w-0 flex-1 flex-col gap-4">{children}</div>
+        <ConfigContenido>{children}</ConfigContenido>
       </div>
     </main>
   );

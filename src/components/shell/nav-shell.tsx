@@ -47,7 +47,7 @@ export function NavShell({ empresa, email, children }: { empresa: string; email:
       <motion.div aria-hidden initial={false} animate={{ width: lateral ? (ancho === "colapsado" ? 92 : 256) : 0 }} transition={{ type: "spring", stiffness: 260, damping: 30 }} className="shrink-0" />
       <motion.div initial={false} animate={{ paddingBottom: lateral ? 0 : 96 }} transition={{ type: "spring", stiffness: 260, damping: 30 }} className="relative flex min-w-0 flex-1">
         {mostrarPagina && (
-          <motion.div key={claveRuta(pathname)} initial={{ opacity: 0, y: 16, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }} className="flex min-w-0 flex-1">
+          <motion.div key={claveRuta(pathname)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35, ease: "easeOut" }} className="despliega-pantalla flex min-w-0 flex-1">
             {children}
           </motion.div>
         )}

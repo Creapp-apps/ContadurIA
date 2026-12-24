@@ -36,8 +36,10 @@ export function Segmented<T extends string>({ id, value, onChange, options }: { 
   return (
     <div className="flex rounded-lg bg-wash p-1">
       {options.map(([v, l]) => (
-        <button key={v} type="button" onClick={() => onChange(v)} className={cn("relative h-8 rounded-md px-3 text-sm transition-colors", value === v ? "text-ink" : "text-ink-60")}>
-          {value === v && <motion.span layoutId={id} className="absolute inset-0 rounded-md bg-white shadow-sm" />}
+        <button key={v} type="button" onClick={() => onChange(v)} className={cn("group relative h-8 rounded-md px-3 text-sm outline-none transition-[color,transform] duration-200 focus-visible:ring-2 focus-visible:ring-[#c2410c]/40 active:scale-95", value === v ? "text-ink" : "text-ink-60 hover:text-[#c2410c]")}>
+          {value === v
+            ? <motion.span layoutId={id} transition={{ type: "spring", stiffness: 420, damping: 32 }} className="absolute inset-0 rounded-md bg-white shadow-sm transition-shadow duration-200 group-hover:shadow-[0_0_0_1px_rgba(194,65,12,.35),0_6px_14px_rgba(28,25,23,.12)]" />
+            : <span aria-hidden className="absolute inset-0 rounded-md bg-[#c2410c]/0 transition-colors duration-200 group-hover:bg-[#c2410c]/[.07]" />}
           <span className="relative">{l}</span>
         </button>
       ))}
@@ -58,7 +60,7 @@ export function Empty({ icon: Icon, title, text, children }: { icon: React.Compo
   );
 }
 
-export const btnPrimary = "flex h-10 items-center justify-center gap-2 rounded-lg bg-ink px-4 font-medium text-white transition-opacity disabled:opacity-60";
-export const btnGhost = "flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-ink-60 transition-colors hover:bg-wash";
+export const btnPrimary = "flex h-10 items-center justify-center gap-2 rounded-lg bg-ink px-4 font-medium text-white transition-[opacity,transform,box-shadow] duration-200 hover:-translate-y-px hover:shadow-[0_8px_18px_rgba(28,25,23,.25)] active:translate-y-0 active:scale-[.97] disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none";
+export const btnGhost = "flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-ink-60 transition-[color,background-color,transform] duration-200 hover:bg-wash hover:text-ink active:scale-[.97]";
 export const th = "px-3 py-2 text-left text-xs font-normal text-ink-40";
 export const td = "px-3 py-3";

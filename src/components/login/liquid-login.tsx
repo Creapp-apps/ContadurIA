@@ -38,13 +38,15 @@ export function LiquidLogin({ next }: { next?: string }) {
 
   useEffect(() => {
     reducido.current = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    bienvenida.listo(); // si venimos de cerrar sesión, la despedida puede retirarse
     const x = new Float32Array(N + 1).fill(REPOSO), v = new Float32Array(N + 1), ti = new Float32Array(N + 1).fill(REPOSO), arma = new Float32Array(N + 1);
     const gotas: Gota[] = [];
     let fase: Fase = "reposo", tipo: "cambiar" | "enviar" = "cambiar", objetivo = REPOSO, t = 0, sosten = 0, W = 0, H = 0, acc = 0, last = performance.now(), raf = 0;
     const ctx = cv.current!.getContext("2d")!;
 
     const medir = () => {
-      const r = card.current!.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
+      if (!card.current || !cv.current) return;
+      const r = card.current.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
       W = r.width; H = r.height; cv.current!.width = W * dpr; cv.current!.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     const lanzar = (nuevo: number) => {
@@ -91,6 +93,7 @@ export function LiquidLogin({ next }: { next?: string }) {
     };
 
     const dibujar = () => {
+      if (!verde.current || !vCol.current || !fCol.current || !e1.current || !e2.current) return;
       const izq = ladoRef.current === "izq", sg = izq ? 1 : -1;
       const px = (i: number) => (izq ? x[i] : 1 - x[i]) * W, py = (i: number) => (i / N) * H, ancla = izq ? 0 : W;
       let p = `M${ancla},0 L${px(0).toFixed(1)},0`;

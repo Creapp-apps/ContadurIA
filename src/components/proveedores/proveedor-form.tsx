@@ -1,5 +1,7 @@
 "use client";
 import { startTransition, useActionState } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select } from "@/components/ui/select";
 import { guardarProveedor, type FormState } from "@/app/(app)/proveedores/actions";
 import { FIJOS_PROVEEDOR, GRUPO_DEFECTO, SECCIONES_FIJAS, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
 import { CONDICIONES_IVA, TIPOS } from "@/lib/proveedor-schema";
@@ -25,10 +27,7 @@ function Selector({ name, label, opciones, defaultValue, errors, requerido }: { 
   return (
     <div>
       <label htmlFor={name} className="mb-1 block text-xs text-ink-60">{label}</label>
-      <select id={name} name={name} defaultValue={defaultValue ?? ""} required={requerido} aria-invalid={!!err} className={base + (err ? " border-[#c0392b]" : "")}>
-        <option value="">Sin definir</option>
-        {opciones.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
+      <Select id={name} name={name} defaultValue={defaultValue ?? ""} required={requerido} aria-invalid={!!err} options={opciones} className={err ? "border-[#c0392b]" : undefined} />
       {err && <p className="mt-1 text-xs text-[#c0392b]">{err}</p>}
     </div>
   );
@@ -74,7 +73,7 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
     const actual = (p?.campos_extra as Record<string, unknown> | null)?.[c.clave];
     const name = `x_${c.clave}`;
     const etiqueta = c.etiqueta + (c.obligatorio ? " *" : "");
-    if (c.tipo_dato === "booleano") return <label key={c.clave} className="flex items-center gap-2 pt-6"><input type="checkbox" name={name} defaultChecked={actual === true} /> {c.etiqueta}</label>;
+    if (c.tipo_dato === "booleano") return <Checkbox key={c.clave} className="items-center pt-6" name={name} defaultChecked={actual === true} label={c.etiqueta} />;
     if (c.tipo_dato === "lista") {
       const opciones = c.opciones.map((o) => [o, o] as const);
       // Si el valor guardado ya no está entre las opciones, se muestra igual para no perderlo en silencio.

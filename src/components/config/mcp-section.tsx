@@ -1,4 +1,5 @@
 "use client";
+import { Checkbox } from "@/components/ui/checkbox";
 import { AnimatePresence, motion } from "motion/react";
 import { Bot, Check, ChevronDown, Copy, KeyRound, Plug, ShieldCheck, Unplug } from "lucide-react";
 import { useState } from "react";
@@ -88,10 +89,7 @@ function TokenModal({ open, onClose }: { open: boolean; onClose: () => void }) {
               ) : !leyo && <p className="mt-1 text-xs text-ink-40">Abrilas y leelas para poder aceptar.</p>}
             </AnimatePresence>
           </fieldset>
-          <label className={cn("flex items-start gap-2 text-sm", !leyo && "opacity-50")}>
-            <input type="checkbox" disabled={!leyo} checked={acepto} onChange={(e) => setAcepto(e.target.checked)} className="mt-1 size-4 accent-[#c2410c]" />
-            Leí las consideraciones y acepto que los datos que consulte el agente salen de ContadurIA hacia su proveedor.
-          </label>
+          <Checkbox className={cn("text-sm", !leyo && "opacity-50")} disabled={!leyo} checked={acepto} onChange={setAcepto} label="Leí las consideraciones y acepto que los datos que consulte el agente salen de ContadurIA hacia su proveedor." />
           {aviso}
           <button disabled={pending || !acepto} className={btnPrimary}>{pending ? "Creando…" : "Crear token"}</button>
         </form>
@@ -135,7 +133,7 @@ export function McpSection({ url, activo, esAdmin, conexiones, actividad }: { ur
           {esAdmin ? (
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => configurarMcp(true, aceptoEmpresa), "Función activada.", () => setAceptoEmpresa(false)); }}>
               <p className="rounded-lg bg-snow-yellow px-4 py-3 text-sm">{AVISO_EMPRESA}</p>
-              <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={aceptoEmpresa} onChange={(e) => setAceptoEmpresa(e.target.checked)} className="mt-1 size-4 accent-[#c2410c]" />Leí el aviso y acepto activar la conexión de agentes para esta empresa.</label>
+              <Checkbox className="text-sm" checked={aceptoEmpresa} onChange={setAceptoEmpresa} label="Leí el aviso y acepto activar la conexión de agentes para esta empresa." />
               <button disabled={pending || !aceptoEmpresa} className={btnPrimary}><Plug className="size-4" /> Activar MCP</button>
             </form>
           ) : <p className="text-ink-60">Está apagada. Pedile a un administrador de tu empresa que la active.</p>}

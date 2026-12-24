@@ -5,7 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { cambiarEstadoPedido, guardarPedido, recibirPedido } from "@/app/(app)/pedidos/actions";
+import { Checkbox } from "@/components/ui/checkbox";
 import { CountUp } from "@/components/ui/count-up";
+import { DatePicker } from "@/components/ui/date-picker";
+import { FilaAnimada } from "@/components/ui/fila-animada";
+import { Select } from "@/components/ui/select";
 import { inputCls } from "@/components/ui/fields";
 import { Badge, btnGhost, btnPrimary } from "@/components/ui/page";
 import { formatARS } from "@/lib/format";
@@ -127,27 +131,20 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
         <section className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-3 rounded-card bg-wash p-5">
           <div>
             <label htmlFor="proveedor" className="mb-1 block text-xs text-ink-60">Proveedor *</label>
-            <select id="proveedor" value={proveedorId} onChange={(e) => elegirProveedor(e.target.value)} className={inputCls}>
-              <option value="">Elegí un proveedor</option>
-              {proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-            </select>
+            <Select id="proveedor" value={proveedorId} onChange={elegirProveedor} placeholder="Elegí un proveedor" options={proveedores.map((p) => [p.id, p.nombre] as const)} />
           </div>
           <div>
             <label htmlFor="fecha" className="mb-1 block text-xs text-ink-60">Fecha del pedido</label>
-            <input id="fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className={inputCls} />
+            <DatePicker id="fecha" value={fecha} onChange={setFecha} />
             {!fecha && !pedido && <p className="mt-1 text-xs text-ink-40">Si la dejás vacía, se usa la de hoy.</p>}
           </div>
           <div>
             <label htmlFor="cond" className="mb-1 block text-xs text-ink-60">Condición IVA del proveedor</label>
-            <select id="cond" value={condicion} onChange={(e) => setCondicion(e.target.value)} className={inputCls}>
-              <option value="">Sin definir</option>
-              <option value="responsable_inscripto">Responsable inscripto</option><option value="monotributo">Monotributo</option>
-              <option value="exento">Exento</option><option value="consumidor_final">Consumidor final</option>
-            </select>
+            <Select id="cond" value={condicion} onChange={setCondicion} options={[["responsable_inscripto", "Responsable inscripto"], ["monotributo", "Monotributo"], ["exento", "Exento"], ["consumidor_final", "Consumidor final"]]} />
           </div>
         </section>
 
-        <section className="overflow-x-auto rounded-card bg-wash p-2">
+        <section className="shrink-0 overflow-x-auto rounded-card bg-wash p-2">
           <table className="w-full min-w-[1040px]">
             <thead>
               <tr className="bg-ink text-left text-xs font-medium text-white">
@@ -159,23 +156,18 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
             <tbody>
               <AnimatePresence initial={false}>
                 {items.map((it, idx) => (
-                  <motion.tr key={it.key} initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 20 }} className="border-b border-line align-top">
+                  <motion.tr key={it.key} layout="position" initial={{ opacity: 0, x: -36, scale: 0.97 }} animate={{ opacity: 1, x: 0, scale: 1, transition: { type: "spring", stiffness: 420, damping: 20 } }} exit={{ opacity: 0, x: 110, scale: 0.95, transition: { duration: 0.3, ease: [0.4, 0, 0.9, 0.5] } }} className="border-b border-line align-top">
                     <td className="p-1"><input aria-label="Código del proveedor" value={it.codigo_proveedor} onChange={(e) => setItem(it.key, { codigo_proveedor: e.target.value })} className={celda} /></td>
                     <td className="p-1" style={{ minWidth: 220 }}>
-                      <select aria-label="Producto de stock" value={it.producto_id} onChange={(e) => elegirProducto(it.key, e.target.value)} className={celda}>
-                        <option value="">Otro (sin stock)</option>
-                        {productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-                      </select>
+                      <Select aria-label="Producto de stock" value={it.producto_id} onChange={(v) => elegirProducto(it.key, v)} placeholder="Otro (sin stock)" options={productos.map((p) => [p.id, p.nombre] as const)} className={celda} />
                       {!it.producto_id && <input aria-label="Descripción" placeholder="Descripción" value={it.descripcion} onChange={(e) => setItem(it.key, { descripcion: e.target.value })} className={celda + " mt-1"} />}
                     </td>
                     <td className="p-1"><input aria-label="Color" value={it.color} onChange={(e) => setItem(it.key, { color: e.target.value })} className={celda} /></td>
                     <td className="p-1"><input aria-label="Precio unitario final" inputMode="decimal" value={it.precio} onChange={(e) => setItem(it.key, { precio: e.target.value })} className={celda + " text-right tabular-nums"} /></td>
                     <td className="p-1" style={{ width: 84 }}><input aria-label="Cantidad" inputMode="decimal" value={it.cantidad} onChange={(e) => setItem(it.key, { cantidad: e.target.value })} className={celda + " text-right tabular-nums"} /></td>
                     <td className="p-1" style={{ width: 118 }}>
-                      <select aria-label="Alícuota de IVA" value={it.iva} onChange={(e) => setItem(it.key, { iva: e.target.value })} className={celda + " text-right"}>
-                        {IVAS.map((v) => <option key={v} value={v}>{v.replace(".", ",")}%</option>)}
-                      </select>
-                      <label className="flex items-center justify-end gap-1 px-2 text-[11px] text-ink-40"><input type="checkbox" checked={it.recuperable} onChange={(e) => setItem(it.key, { recuperable: e.target.checked })} /> recuperable</label>
+                      <Select aria-label="Alícuota de IVA" value={it.iva} onChange={(v) => setItem(it.key, { iva: v })} placeholder={null} right options={IVAS.map((v) => [v, `${v.replace(".", ",")}%`] as const)} className={celda} />
+                      <Checkbox className="mt-1 items-center justify-end gap-1.5 px-2 text-[11px] text-ink-40" checked={it.recuperable} onChange={(v) => setItem(it.key, { recuperable: v })} label="recuperable" />
                     </td>
                     <td className="px-2 py-2.5 text-right tabular-nums">{formatARS(calc.filas[idx].sub)}</td>
                     <td className="px-2 py-2.5 text-right tabular-nums text-ink-60">{formatARS(calc.real[idx])}</td>
@@ -199,16 +191,18 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
                 {editable && <button type="button" onClick={() => setImps((x) => [...x, { key: nuevaKey(), tipo: "percepcion_iibb", descripcion: "", monto: "", recuperable: false }])} className={btnGhost + " ml-auto h-8 px-2"}><Plus className="size-4" /> Agregar</button>}
               </div>
               {imps.length === 0 && <p className="text-ink-40">Sin impuestos adicionales.</p>}
+              <AnimatePresence initial={false}>
               {imps.map((im) => (
-                <motion.div key={im.key} initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="mb-2 grid grid-cols-[1.3fr_1fr_auto_auto] items-center gap-2">
-                  <select aria-label="Tipo de impuesto" value={im.tipo} onChange={(e) => setImps((xs) => xs.map((x) => x.key === im.key ? { ...x, tipo: e.target.value } : x))} className={inputCls}>
-                    {TIPOS_IMP.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                  </select>
+                <FilaAnimada key={im.key}>
+                <div className="mb-2 grid grid-cols-[1.3fr_1fr_auto_auto] items-center gap-2">
+                  <Select aria-label="Tipo de impuesto" value={im.tipo} onChange={(v) => setImps((xs) => xs.map((x) => x.key === im.key ? { ...x, tipo: v } : x))} placeholder={null} options={TIPOS_IMP} />
                   <input aria-label="Monto" inputMode="decimal" placeholder="Monto" value={im.monto} onChange={(e) => setImps((xs) => xs.map((x) => x.key === im.key ? { ...x, monto: e.target.value } : x))} className={inputCls + " text-right tabular-nums"} />
-                  <label className="flex items-center gap-1 whitespace-nowrap text-xs text-ink-60"><input type="checkbox" checked={im.recuperable} onChange={(e) => setImps((xs) => xs.map((x) => x.key === im.key ? { ...x, recuperable: e.target.checked } : x))} /> recuperable</label>
-                  {editable && <button type="button" aria-label="Quitar impuesto" onClick={() => setImps((xs) => xs.filter((x) => x.key !== im.key))} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5"><Trash2 className="size-4" /></button>}
-                </motion.div>
+                  <Checkbox className="items-center gap-1.5 whitespace-nowrap text-xs text-ink-60" checked={im.recuperable} onChange={(v) => setImps((xs) => xs.map((x) => x.key === im.key ? { ...x, recuperable: v } : x))} label="recuperable" />
+                  {editable && <button type="button" aria-label="Quitar impuesto" onClick={() => setImps((xs) => xs.filter((x) => x.key !== im.key))} className="grid size-8 place-items-center rounded-lg text-ink-40 transition-colors hover:bg-snow-red hover:text-[#c0392b]"><Trash2 className="size-4" /></button>}
+                </div>
+                </FilaAnimada>
               ))}
+              </AnimatePresence>
             </section>
             <section className="rounded-card bg-wash p-5">
               <label htmlFor="obs" className="mb-1 block font-semibold">Observaciones, condición de pago, disponibilidad y plazo de despacho</label>

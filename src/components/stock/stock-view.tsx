@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Boxes, Pencil, Plus, SlidersHorizontal } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { ajustarStock, guardarProducto } from "@/app/(app)/stock/actions";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Drawer } from "@/components/ui/drawer";
 import { Field, SelectField } from "@/components/ui/fields";
 import { Badge, Empty, PageHeader, Segmented, Stat, btnGhost, btnPrimary, td, th } from "@/components/ui/page";
@@ -122,7 +123,7 @@ function ProductoForm({ p, puedeEscribir, onDone }: { p: FilaStock | null; puede
           <Field name="stock_minimo" label="Stock mínimo" inputMode="decimal" defaultValue={p?.stock_minimo ?? 0} />
           {!p && <Field name="stock_inicial" label="Stock inicial" inputMode="decimal" defaultValue="" hint="Opcional." />}
         </div>
-        {p && <label className="flex items-center gap-2 pt-2"><input type="checkbox" name="activo" defaultChecked={p.activo} /> Producto activo</label>}
+        {p && <Checkbox className="items-center pt-2" name="activo" defaultChecked={p.activo} label="Producto activo" />}
         {!p && <input type="hidden" name="activo" value="on" />}
       </fieldset>
       <div className="flex items-center gap-3 border-t border-line px-6 py-4">

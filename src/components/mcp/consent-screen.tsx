@@ -1,4 +1,5 @@
 "use client";
+import { Checkbox } from "@/components/ui/checkbox";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, ChevronDown, X } from "lucide-react";
 import { useState, useTransition } from "react";
@@ -73,10 +74,7 @@ export function ConsentScreen(p: ConsentProps) {
           </AnimatePresence>
         </section>
 
-        <label className={cn("mt-4 flex items-start gap-2.5 text-sm transition-opacity", !leyo && "opacity-45")}>
-          <input type="checkbox" disabled={!leyo || ocupado} checked={acepto} onChange={(e) => setAcepto(e.target.checked)} className="mt-0.5 size-4 accent-[#c2410c]" />
-          Leí las consideraciones y acepto que los datos que consulte el agente salen de ContadurIA hacia su proveedor.
-        </label>
+        <Checkbox className={cn("mt-4 gap-2.5 text-sm transition-opacity", !leyo && "opacity-45")} disabled={!leyo || ocupado} checked={acepto} onChange={setAcepto} label="Leí las consideraciones y acepto que los datos que consulte el agente salen de ContadurIA hacia su proveedor." />
         {error && <p role="alert" className="mt-3 text-sm text-[#c0392b]">{error}</p>}
 
         <div className="mt-6 flex flex-col gap-2">

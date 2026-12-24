@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "@/components/ui/select";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronRight, ScrollText } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -28,10 +29,7 @@ export function AuditoriaView({ filas }: { filas: Fila[] }) {
       <PageHeader title="Auditoría" subtitle="Quién cambió qué y cuándo. No se puede editar ni borrar." />
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-ink-60">{visibles.length} movimientos</span>
-        <select aria-label="Filtrar por tipo de registro" value={tabla} onChange={(e) => setTabla(e.target.value)} className="h-10 rounded-lg border border-line bg-white px-3">
-          <option value="todas">Todos los registros</option>
-          {tablas.map((t) => <option key={t} value={t}>{TABLAS[t] ?? t}</option>)}
-        </select>
+        <Select aria-label="Filtrar por tipo de registro" value={tabla} onChange={setTabla} placeholder={null} className="w-[230px]" options={[["todas", "Todos los registros"], ...tablas.map((t) => [t, TABLAS[t] ?? t] as const)]} />
       </div>
       {filas.length === 0 ? <Empty icon={ScrollText} title="Sin movimientos" text="Cada alta, cambio y baja queda registrada acá." /> : (
         <div className="space-y-1 rounded-card bg-wash p-2">
