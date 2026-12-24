@@ -62,6 +62,42 @@ export type Database = {
           },
         ]
       }
+      campos_fijos_config: {
+        Row: {
+          clave: string
+          entidad: string
+          etiqueta: string | null
+          id: string
+          oculto: boolean
+          org_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          clave: string
+          entidad?: string
+          etiqueta?: string | null
+          id?: string
+          oculto?: boolean
+          org_id: string
+        }
+        Update: {
+          clave?: string
+          entidad?: string
+          etiqueta?: string | null
+          id?: string
+          oculto?: boolean
+          org_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campos_fijos_config_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       campos_personalizados: {
         Row: {
           activo: boolean
@@ -72,6 +108,7 @@ export type Database = {
           grupo: string
           id: string
           obligatorio: boolean
+          opciones: NonNullable<Json>
           orden: number
           org_id: string
           tipo_dato: string
@@ -86,6 +123,7 @@ export type Database = {
           grupo?: string
           id?: string
           obligatorio?: boolean
+          opciones?: NonNullable<Json>
           orden?: number
           org_id: string
           tipo_dato?: string
@@ -99,6 +137,7 @@ export type Database = {
           grupo?: string
           id?: string
           obligatorio?: boolean
+          opciones?: NonNullable<Json>
           orden?: number
           org_id?: string
           tipo_dato?: string
@@ -1172,6 +1211,7 @@ export type Database = {
       }
       crear_organizacion: { Args: { p_nombre: string }; Returns: string }
       dashboard_resumen: { Args: { p_org: string }; Returns: Json }
+      eliminar_campo: { Args: { p_id: string }; Returns: undefined }
       es_admin: { Args: { p_org: string }; Returns: boolean }
       es_cuit_valido: { Args: { c: string }; Returns: boolean }
       guardar_pedido: { Args: { p_data: Json; p_id: string }; Returns: string }
@@ -1197,6 +1237,8 @@ export type Database = {
       puede_leer: { Args: { p_org: string }; Returns: boolean }
       recalcular_pedido: { Args: { p_pedido: string }; Returns: undefined }
       recibir_pedido: { Args: { p_pedido: string }; Returns: undefined }
+      reordenar_campos: { Args: { p_ids: string[] }; Returns: undefined }
+      sembrar_campos_proveedor: { Args: { p_org: string }; Returns: undefined }
       siguiente_numero: {
         Args: { p_clave: string; p_org: string }
         Returns: number

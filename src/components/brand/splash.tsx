@@ -24,7 +24,6 @@ export function Splash() {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && cerrar();
     window.addEventListener("keydown", onKey);
     return () => { timers.forEach(clearTimeout); window.removeEventListener("keydown", onKey); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [yaVisto, reducido]);
 
   return (

@@ -1,16 +1,17 @@
 "use client";
 import { startTransition, useActionState } from "react";
 import { guardarProveedor, type FormState } from "@/app/(app)/proveedores/actions";
+import { FIJOS_PROVEEDOR, GRUPO_DEFECTO, SECCIONES_FIJAS, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
 import { CONDICIONES_IVA, TIPOS } from "@/lib/proveedor-schema";
-import type { CampoExtra, Fila } from "./proveedores-view";
+import type { Fila } from "./proveedores-view";
 
 const base = "h-10 w-full rounded-lg border border-line bg-white px-3 outline-none transition-shadow placeholder:text-ink-40 focus:ring-2 focus:ring-ink/20";
 
-function Campo({ name, label, errors, defaultValue, ...rest }:
+function Campo({ name, label, errors, defaultValue, className, ...rest }:
   { name: string; label: string; errors?: Record<string, string>; defaultValue?: string | number | null } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "defaultValue" | "name">) {
   const err = errors?.[name];
   return (
-    <div>
+    <div className={className}>
       <label htmlFor={name} className="mb-1 block text-xs text-ink-60">{label}</label>
       <input id={name} name={name} defaultValue={defaultValue ?? ""} aria-invalid={!!err} aria-describedby={err ? `${name}-err` : undefined}
         className={base + (err ? " border-[#c0392b]" : "")} {...rest} />
@@ -19,25 +20,82 @@ function Campo({ name, label, errors, defaultValue, ...rest }:
   );
 }
 
-function Selector({ name, label, opciones, defaultValue }: { name: string; label: string; opciones: readonly (readonly [string, string])[]; defaultValue?: string | null }) {
+function Selector({ name, label, opciones, defaultValue, errors, requerido }: { name: string; label: string; opciones: readonly (readonly [string, string])[]; defaultValue?: string | null; errors?: Record<string, string>; requerido?: boolean }) {
+  const err = errors?.[name];
   return (
     <div>
       <label htmlFor={name} className="mb-1 block text-xs text-ink-60">{label}</label>
-      <select id={name} name={name} defaultValue={defaultValue ?? ""} className={base}>
+      <select id={name} name={name} defaultValue={defaultValue ?? ""} required={requerido} aria-invalid={!!err} className={base + (err ? " border-[#c0392b]" : "")}>
         <option value="">Sin definir</option>
         {opciones.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
+      {err && <p className="mt-1 text-xs text-[#c0392b]">{err}</p>}
     </div>
   );
 }
 
-export function ProveedorForm({ proveedor, campos, onDone, onCancel }: { proveedor: Fila | null; campos: CampoExtra[]; onDone: () => void; onCancel: () => void }) {
+export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { proveedor: Fila | null; campos: CampoDef[]; fijos: FijoCfg[]; onDone: () => void; onCancel: () => void }) {
   const [state, action, pending] = useActionState(async (prev: FormState, fd: FormData) => {
     const r = await guardarProveedor(prev, fd);
     if (r.ok) onDone();
     return r;
   }, {});
   const e = state.errors, p = proveedor;
+  const cfg = new Map(fijos.map((f) => [f.clave, f]));
+  const oculto = (k: string) => cfg.get(k)?.oculto === true;
+  const L = (k: string) => cfg.get(k)?.etiqueta || FIJOS_PROVEEDOR.find((f) => f.clave === k)?.etiqueta || k;
+  const val = (k: string) => (p as unknown as Record<string, string | number | null> | null)?.[k];
+
+  // Cada campo del sistema, con su control. Los ocultos no se dibujan.
+  const fijo = (k: string): React.ReactNode => {
+    switch (k) {
+      case "nombre": return <Campo key={k} name={k} label={L(k) + " *"} errors={e} defaultValue={p?.nombre} required autoFocus className="col-span-2" />;
+      case "cuit": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.cuit} placeholder="30-12345678-9" inputMode="numeric" />;
+      case "tipo": return <Selector key={k} name={k} label={L(k)} opciones={TIPOS} defaultValue={p?.tipo} />;
+      case "condicion_iva": return <Selector key={k} name={k} label={L(k)} opciones={CONDICIONES_IVA} defaultValue={p?.condicion_iva} />;
+      case "telefono": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.telefono} placeholder="11 5555-1234" />;
+      case "email": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.email} type="email" />;
+      case "compra_minima": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.compra_minima} inputMode="decimal" />;
+      case "plazo_entrega_dias": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.plazo_entrega_dias} inputMode="numeric" />;
+      case "plazo_pago_dias": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.plazo_pago_dias} inputMode="numeric" />;
+      case "condicion_pago": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.condicion_pago} placeholder="Contado, 30 días…" />;
+      case "observaciones": return (
+        <div key={k} className="col-span-2">
+          <label htmlFor={k} className="mb-1 block text-xs text-ink-60">{L(k)}</label>
+          <textarea id={k} name={k} rows={3} defaultValue={p?.observaciones ?? ""} className={base + " h-auto py-2"} />
+        </div>
+      );
+      default: return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={val(k)} />;
+    }
+  };
+
+  // Campos propios: cada uno va a su sección (o a "Campos propios" si no eligieron ninguna).
+  const propio = (c: CampoDef): React.ReactNode => {
+    const actual = (p?.campos_extra as Record<string, unknown> | null)?.[c.clave];
+    const name = `x_${c.clave}`;
+    const etiqueta = c.etiqueta + (c.obligatorio ? " *" : "");
+    if (c.tipo_dato === "booleano") return <label key={c.clave} className="flex items-center gap-2 pt-6"><input type="checkbox" name={name} defaultChecked={actual === true} /> {c.etiqueta}</label>;
+    if (c.tipo_dato === "lista") {
+      const opciones = c.opciones.map((o) => [o, o] as const);
+      // Si el valor guardado ya no está entre las opciones, se muestra igual para no perderlo en silencio.
+      const huerfano = typeof actual === "string" && actual && !c.opciones.includes(actual) ? [[actual, `${actual} (ya no está en la lista)`] as const] : [];
+      return <Selector key={c.clave} name={name} label={etiqueta} opciones={[...opciones, ...huerfano]} defaultValue={actual == null ? "" : String(actual)} errors={e} requerido={c.obligatorio} />;
+    }
+    return <Campo key={c.clave} name={name} label={etiqueta} errors={e} defaultValue={actual == null ? "" : String(actual)}
+      type={c.tipo_dato === "fecha" ? "date" : "text"} inputMode={c.tipo_dato === "entero" ? "numeric" : c.tipo_dato === "decimal" ? "decimal" : undefined} required={c.obligatorio} />;
+  };
+
+  const extras = [...new Set(campos.map((c) => seccionDeGrupo(c.grupo)))].filter((g) => !(SECCIONES_FIJAS as readonly string[]).includes(g));
+  extras.sort((a, b) => (a === GRUPO_DEFECTO ? 1 : 0) - (b === GRUPO_DEFECTO ? 1 : 0));
+  const secciones = [...SECCIONES_FIJAS, ...extras].map((titulo) => ({
+    titulo,
+    items: [
+      ...FIJOS_PROVEEDOR.filter((f) => f.seccion === titulo && f.clave !== "observaciones" && !oculto(f.clave)).map((f) => fijo(f.clave)),
+      ...campos.filter((c) => seccionDeGrupo(c.grupo) === titulo).map(propio),
+      // Observaciones va siempre al final de su sección, después de los campos propios.
+      ...(titulo === "Condiciones comerciales" && !oculto("observaciones") ? [fijo("observaciones")] : []),
+    ],
+  })).filter((s) => s.items.length > 0);
 
   return (
     <form
@@ -51,56 +109,12 @@ export function ProveedorForm({ proveedor, campos, onDone, onCancel }: { proveed
     >
       {p && <input type="hidden" name="id" value={p.id} />}
       <div className="flex-1 space-y-6 overflow-auto px-6 pb-6">
-        <section className="space-y-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">Datos generales</h3>
-          <Campo name="nombre" label="Proveedor *" errors={e} defaultValue={p?.nombre} required autoFocus />
-          <div className="grid grid-cols-2 gap-3">
-            <Campo name="nombre_contacto" label="Nombre del contacto" errors={e} defaultValue={p?.nombre_contacto} />
-            <Campo name="cuit" label="CUIT" errors={e} defaultValue={p?.cuit} placeholder="30-12345678-9" inputMode="numeric" />
-            <Selector name="tipo" label="Tipo de proveedor" opciones={TIPOS} defaultValue={p?.tipo} />
-            <Selector name="condicion_iva" label="Condición frente al IVA" opciones={CONDICIONES_IVA} defaultValue={p?.condicion_iva} />
-            <Campo name="rubro" label="Rubro" errors={e} defaultValue={p?.rubro} />
-            <Campo name="telefono" label="Teléfono" errors={e} defaultValue={p?.telefono} placeholder="11 5555-1234" />
-            <Campo name="email" label="Correo electrónico" errors={e} defaultValue={p?.email} type="email" />
-            <Campo name="pagina_web" label="Página web" errors={e} defaultValue={p?.pagina_web} />
-            <Campo name="direccion" label="Dirección" errors={e} defaultValue={p?.direccion} />
-            <Campo name="ciudad" label="Ciudad" errors={e} defaultValue={p?.ciudad} />
-            <Campo name="provincia" label="Provincia" errors={e} defaultValue={p?.provincia} />
-            <Campo name="codigo_postal" label="Código postal" errors={e} defaultValue={p?.codigo_postal} />
-          </div>
-        </section>
-        <section className="space-y-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">Condiciones comerciales</h3>
-          <div className="grid grid-cols-2 gap-3">
-            <Campo name="compra_minima" label="Compra mínima ($)" errors={e} defaultValue={p?.compra_minima} inputMode="decimal" />
-            <Campo name="plazo_entrega_dias" label="Plazo de entrega (días)" errors={e} defaultValue={p?.plazo_entrega_dias} inputMode="numeric" />
-            <Campo name="condicion_pago" label="Condición de pago" errors={e} defaultValue={p?.condicion_pago} placeholder="Contado, 30 días…" />
-            <Campo name="plazo_pago_dias" label="Plazo de pago (días)" errors={e} defaultValue={p?.plazo_pago_dias} inputMode="numeric" />
-            <Campo name="medio_pago" label="Medio de pago" errors={e} defaultValue={p?.medio_pago} />
-            <Campo name="condiciones_envio" label="Condiciones de envío" errors={e} defaultValue={p?.condiciones_envio} />
-          </div>
-          <div>
-            <label htmlFor="observaciones" className="mb-1 block text-xs text-ink-60">Observaciones</label>
-            <textarea id="observaciones" name="observaciones" rows={3} defaultValue={p?.observaciones ?? ""} className={base + " h-auto py-2"} />
-          </div>
-        </section>
-        {campos.length > 0 && (
-          <section className="space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">Campos propios</h3>
-            <div className="grid grid-cols-2 gap-3">
-              {campos.map((c) => {
-                const actual = (p?.campos_extra as Record<string, unknown> | null)?.[c.clave];
-                const name = `x_${c.clave}`;
-                return c.tipo_dato === "booleano" ? (
-                  <label key={c.clave} className="flex items-center gap-2 pt-6"><input type="checkbox" name={name} defaultChecked={actual === true} /> {c.etiqueta}</label>
-                ) : (
-                  <Campo key={c.clave} name={name} label={c.etiqueta + (c.obligatorio ? " *" : "")} errors={e} defaultValue={actual == null ? "" : String(actual)}
-                    type={c.tipo_dato === "fecha" ? "date" : "text"} inputMode={c.tipo_dato === "entero" ? "numeric" : c.tipo_dato === "decimal" ? "decimal" : undefined} required={c.obligatorio} />
-                );
-              })}
-            </div>
+        {secciones.map((s) => (
+          <section key={s.titulo} className="space-y-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">{s.titulo}</h3>
+            <div className="grid grid-cols-2 gap-3">{s.items}</div>
           </section>
-        )}
+        ))}
       </div>
       <div className="flex items-center gap-3 border-t border-line px-6 py-4">
         {state.message && <p role="alert" className="mr-auto text-xs text-[#c0392b]">{state.message}</p>}

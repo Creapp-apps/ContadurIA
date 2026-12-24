@@ -1,20 +1,18 @@
 "use client";
 import { motion } from "motion/react";
-import { Plus, UserMinus } from "lucide-react";
+import { UserMinus } from "lucide-react";
 import { useState, useTransition } from "react";
-import { agregarMiembro, alternarCampo, crearCampo, quitarMiembro } from "@/app/(app)/configuracion/actions";
+import { agregarMiembro, quitarMiembro } from "@/app/(app)/configuracion/actions";
 import { SelectField, Field } from "@/components/ui/fields";
 import { Badge, PageHeader, btnPrimary, type Tono } from "@/components/ui/page";
-import type { Database } from "@/types/database";
+import type { FijoCfg } from "@/lib/campos";
+import { CamposProveedor, type CampoCfg } from "./campos-proveedor";
 
 type Miembro = { user_id: string; email: string; nombre: string | null; rol: string };
-type Campo = Database["public"]["Tables"]["campos_personalizados"]["Row"];
 const ROLES = [["admin", "Administrador"], ["operator", "Operador"], ["viewer", "Solo lectura"]] as const;
 const ROL_LABEL: Record<string, [string, Tono]> = { owner: ["Dueño", "violet"], admin: ["Administrador", "blue"], operator: ["Operador", "green"], viewer: ["Solo lectura", "gray"] };
-const TIPOS = [["texto", "Texto"], ["entero", "Número entero"], ["decimal", "Número decimal"], ["fecha", "Fecha"], ["booleano", "Sí / No"]] as const;
-const ENTIDADES = [["proveedor", "Proveedores"], ["producto", "Productos"]] as const;
 
-export function ConfigView({ empresa, rol, yo, miembros, campos }: { empresa: string; rol: string; yo: string; miembros: Miembro[]; campos: Campo[] }) {
+export function ConfigView({ empresa, rol, yo, miembros, campos, fijos }: { empresa: string; rol: string; yo: string; miembros: Miembro[]; campos: CampoCfg[]; fijos: FijoCfg[] }) {
   const esAdmin = rol === "owner" || rol === "admin";
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
@@ -29,7 +27,7 @@ export function ConfigView({ empresa, rol, yo, miembros, campos }: { empresa: st
     <>
       <PageHeader title="Configuración" subtitle={empresa} />
       {(err || okMsg) && <p role={err ? "alert" : "status"} className={`rounded-lg px-4 py-2 text-sm ${err ? "bg-snow-red" : "bg-snow-green"}`}>{err ?? okMsg}</p>}
-      <div className="grid grid-cols-2 items-start gap-4">
+      <div className="grid grid-cols-1 items-start gap-4">
         <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className={card}>
           <h2 className="mb-3 font-semibold">Equipo</h2>
           <ul className="space-y-1">
@@ -52,29 +50,11 @@ export function ConfigView({ empresa, rol, yo, miembros, campos }: { empresa: st
           ) : <p className="mt-3 text-xs text-ink-40">Solo los administradores pueden gestionar el equipo.</p>}
         </motion.section>
 
-        <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }} className={card}>
-          <h2 className="mb-1 font-semibold">Campos personalizados</h2>
-          <p className="mb-3 text-ink-40">Datos propios de tu negocio que aparecen en el formulario de proveedores.</p>
-          {campos.length === 0 && <p className="text-ink-40">Todavía no creaste campos.</p>}
-          <ul className="space-y-1">
-            {campos.map((c) => (
-              <li key={c.id} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-black/[.03]">
-                <span className="min-w-0 flex-1"><b className={`block truncate font-medium ${c.activo ? "" : "text-ink-40 line-through"}`}>{c.etiqueta}</b><span className="text-xs text-ink-40">{ENTIDADES.find(([k]) => k === c.entidad)?.[1]} · {TIPOS.find(([k]) => k === c.tipo_dato)?.[1]}{c.obligatorio ? " · obligatorio" : ""}</span></span>
-                {esAdmin && <label className="flex items-center gap-1.5 text-xs text-ink-60"><input type="checkbox" checked={c.activo} disabled={pending} onChange={(e) => run(() => alternarCampo(c.id, e.target.checked))} /> Activo</label>}
-              </li>
-            ))}
-          </ul>
-          {esAdmin && (
-            <form className="mt-4 grid grid-cols-2 items-end gap-2 border-t border-line pt-4" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; const f = new FormData(form); run(() => crearCampo({ etiqueta: String(f.get("etiqueta")), entidad: String(f.get("entidad")), tipo_dato: String(f.get("tipo_dato")), obligatorio: f.get("obligatorio") === "on" }), "Campo creado.", () => form.reset()); }}>
-              <Field name="etiqueta" label="Nombre del campo" placeholder="Ej: Número de cliente" required className="col-span-2" />
-              <SelectField name="entidad" label="Se usa en" options={ENTIDADES} placeholder={null} defaultValue="proveedor" />
-              <SelectField name="tipo_dato" label="Tipo de dato" options={TIPOS} placeholder={null} defaultValue="texto" />
-              <label className="flex items-center gap-2 text-ink-60"><input type="checkbox" name="obligatorio" /> Obligatorio</label>
-              <button disabled={pending} className={btnPrimary}><Plus className="size-4" /> Crear campo</button>
-            </form>
-          )}
-        </motion.section>
       </div>
+      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }} className="space-y-3">
+        <div><h2 className="text-lg font-semibold">Formulario de proveedores</h2><p className="text-ink-40">Elegí qué datos se piden y cómo se llaman. Los cambios se ven al instante en la ficha del proveedor.</p></div>
+        <CamposProveedor campos={campos} fijos={fijos} esAdmin={esAdmin} pending={pending} run={run} />
+      </motion.div>
     </>
   );
 }

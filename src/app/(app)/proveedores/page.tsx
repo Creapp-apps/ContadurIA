@@ -1,14 +1,16 @@
 import { Suspense } from "react";
 import { Cargando } from "@/components/shell/cargando";
 import { getContext } from "@/lib/auth";
+import { opcionesDe } from "@/lib/campos";
 import { ProveedoresView } from "@/components/proveedores/proveedores-view";
 
 async function Datos() {
   const { supabase, puedeEscribir } = await getContext();
-  const [{ data: proveedores }, { data: deudas }, { data: campos }] = await Promise.all([
+  const [{ data: proveedores }, { data: deudas }, { data: campos }, { data: fijos }] = await Promise.all([
     supabase.from("proveedores").select("*").order("codigo"),
     supabase.from("v_deuda_proveedores").select("proveedor_id, deuda, proximo_vencimiento"),
-    supabase.from("campos_personalizados").select("clave, etiqueta, tipo_dato, obligatorio").eq("entidad", "proveedor").eq("activo", true).order("orden"),
+    supabase.from("campos_personalizados").select("clave, etiqueta, tipo_dato, obligatorio, grupo, opciones").eq("entidad", "proveedor").eq("activo", true).order("orden"),
+    supabase.from("campos_fijos_config").select("clave, etiqueta, oculto").eq("entidad", "proveedor"),
   ]);
   const deudaDe = new Map((deudas ?? []).map((d) => [d.proveedor_id, d]));
   const filas = (proveedores ?? []).map((p) => ({
@@ -16,7 +18,7 @@ async function Datos() {
     deuda: Number(deudaDe.get(p.id)?.deuda ?? 0),
     proximo_vencimiento: deudaDe.get(p.id)?.proximo_vencimiento ?? null,
   }));
-  return <ProveedoresView filas={filas} campos={campos ?? []} puedeEscribir={puedeEscribir} />;
+  return <ProveedoresView filas={filas} campos={(campos ?? []).map((c) => ({ ...c, opciones: opcionesDe(c.opciones) }))} fijos={fijos ?? []} puedeEscribir={puedeEscribir} />;
 }
 
 export default function Page() {

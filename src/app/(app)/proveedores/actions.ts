@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { getContext } from "@/lib/auth";
+import { opcionesDe } from "@/lib/campos";
 import { proveedorSchema } from "@/lib/proveedor-schema";
 
 export type FormState = { ok?: boolean; errors?: Record<string, string>; message?: string };
@@ -20,7 +21,7 @@ export async function guardarProveedor(_: FormState, fd: FormData): Promise<Form
   }
 
   // Campos propios definidos en Configuración: llegan como x_<clave> y se validan según su tipo.
-  const { data: defs } = await ctx.supabase.from("campos_personalizados").select("clave, etiqueta, tipo_dato, obligatorio").eq("entidad", "proveedor").eq("activo", true);
+  const { data: defs } = await ctx.supabase.from("campos_personalizados").select("clave, etiqueta, tipo_dato, obligatorio, opciones").eq("entidad", "proveedor").eq("activo", true);
   const extra: Record<string, string | number | boolean | null> = {};
   const errExtra: Record<string, string> = {};
   for (const d of defs ?? []) {
@@ -28,7 +29,10 @@ export async function guardarProveedor(_: FormState, fd: FormData): Promise<Form
     if (d.tipo_dato === "booleano") { extra[d.clave] = fd.get(name) === "on"; continue; }
     const v = String(fd.get(name) ?? "").trim();
     if (!v) { if (d.obligatorio) errExtra[name] = `${d.etiqueta} es obligatorio.`; extra[d.clave] = null; continue; }
-    if (d.tipo_dato === "entero" || d.tipo_dato === "decimal") {
+    if (d.tipo_dato === "lista") {
+      if (!opcionesDe(d.opciones).includes(v)) { errExtra[name] = `Elegí una opción válida para ${d.etiqueta}.`; continue; }
+      extra[d.clave] = v;
+    } else if (d.tipo_dato === "entero" || d.tipo_dato === "decimal") {
       const n = Number(v.replace(",", "."));
       if (!Number.isFinite(n) || (d.tipo_dato === "entero" && !Number.isInteger(n))) { errExtra[name] = `${d.etiqueta} debe ser un número${d.tipo_dato === "entero" ? " entero" : ""}.`; continue; }
       extra[d.clave] = n;
@@ -36,8 +40,19 @@ export async function guardarProveedor(_: FormState, fd: FormData): Promise<Form
   }
   if (Object.keys(errExtra).length) return { errors: errExtra, message: "Revisá los campos marcados." };
 
+  // Los campos que la empresa ocultó no vienen en el formulario: se dejan como están para no borrar datos.
+  const { data: cfg } = await ctx.supabase.from("campos_fijos_config").select("clave").eq("entidad", "proveedor").eq("oculto", true);
+  const datos: Record<string, unknown> = { ...parsed.data };
+  for (const c of cfg ?? []) if (c.clave !== "nombre") delete datos[c.clave];
+
   const id = String(fd.get("id") ?? "");
-  const fila = { ...parsed.data, campos_extra: extra };
+  // Se conservan los valores de campos desactivados: solo se pisan los que están activos.
+  let previo: Record<string, string | number | boolean | null> = {};
+  if (id) {
+    const { data: actual } = await ctx.supabase.from("proveedores").select("campos_extra").eq("id", id).single();
+    if (actual?.campos_extra && typeof actual.campos_extra === "object" && !Array.isArray(actual.campos_extra)) previo = actual.campos_extra as typeof previo;
+  }
+  const fila = { ...datos, campos_extra: { ...previo, ...extra } } as typeof parsed.data & { campos_extra: typeof extra };
   const { error } = id
     ? await ctx.supabase.from("proveedores").update(fila).eq("id", id)
     : await ctx.supabase.from("proveedores").insert({ ...fila, org_id: ctx.orgId });

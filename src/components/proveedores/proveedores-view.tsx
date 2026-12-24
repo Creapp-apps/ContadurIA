@@ -4,6 +4,7 @@ import { Pencil, Plus, Power, Search, Truck, Upload } from "lucide-react";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { cambiarEstado } from "@/app/(app)/proveedores/actions";
 import { formatARS } from "@/lib/format";
+import type { CampoDef, FijoCfg } from "@/lib/campos";
 import type { Database } from "@/types/database";
 import { cn } from "@/lib/utils";
 import { Drawer } from "@/components/ui/drawer";
@@ -16,9 +17,9 @@ type Filtro = "todos" | "activo" | "inactivo";
 const sigla = (n: string) => n.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
 const fechaCorta = (iso: string) => new Date(iso + "T00:00:00").toLocaleDateString("es-AR", { day: "2-digit", month: "short" });
 
-export type CampoExtra = { clave: string; etiqueta: string; tipo_dato: string; obligatorio: boolean };
+export type CampoExtra = CampoDef;
 
-export function ProveedoresView({ filas, campos, puedeEscribir }: { filas: Fila[]; campos: CampoExtra[]; puedeEscribir: boolean }) {
+export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas: Fila[]; campos: CampoExtra[]; fijos: FijoCfg[]; puedeEscribir: boolean }) {
   const [q, setQ] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [panel, setPanel] = useState<{ abierto: boolean; proveedor: Fila | null }>({ abierto: false, proveedor: null });
@@ -137,7 +138,7 @@ export function ProveedoresView({ filas, campos, puedeEscribir }: { filas: Fila[
       )}
 
       <Drawer open={panel.abierto} onClose={cerrar} title={panel.proveedor ? panel.proveedor.nombre : "Nuevo proveedor"} subtitle={panel.proveedor ? `#${String(panel.proveedor.codigo).padStart(5, "0")}` : undefined} width={620}>
-        {panel.abierto && <ProveedorForm key={panel.proveedor?.id ?? "nuevo"} proveedor={panel.proveedor} campos={campos} onDone={cerrar} onCancel={cerrar} />}
+        {panel.abierto && <ProveedorForm key={panel.proveedor?.id ?? "nuevo"} proveedor={panel.proveedor} campos={campos} fijos={fijos} onDone={cerrar} onCancel={cerrar} />}
       </Drawer>
       <Drawer open={importando} onClose={() => setImportando(false)} title="Importar proveedores" width={640}>
         {importando && <Importar onDone={() => setImportando(false)} />}
