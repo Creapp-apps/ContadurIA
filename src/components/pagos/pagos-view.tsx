@@ -6,6 +6,7 @@ import { anularPago, crearPago, registrarPago } from "@/app/(app)/pagos/actions"
 import { Drawer } from "@/components/ui/drawer";
 import { Field, SelectField } from "@/components/ui/fields";
 import { Badge, Empty, PageHeader, Segmented, Stat, btnGhost, btnPrimary, td, th, type Tono } from "@/components/ui/page";
+import { avisar, confirmar } from "@/lib/confirmar";
 import { fechaCorta, formatARS } from "@/lib/format";
 import { parseNum } from "@/lib/num";
 
@@ -71,7 +72,7 @@ export function PagosView({ filas, proveedores, puedeEscribir }: { filas: FilaPa
                         {puedeEscribir && f.estado === "pendiente" && (
                           <span className="inline-flex gap-1">
                             <button aria-label="Registrar pago" title="Registrar pago" onClick={() => { setErr(null); setPagar(f); }} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><Check className="size-4" /></button>
-                            <button aria-label="Anular pago" title="Anular" disabled={pending} onClick={() => { if (confirm("¿Anular este pago?")) start(async () => { const r = await anularPago(f.id); if (!r.ok) alert(r.error); }); }} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><X className="size-4" /></button>
+                            <button aria-label="Anular pago" title="Anular" disabled={pending} onClick={async () => { if (await confirmar({ titulo: "¿Anular este pago?", mensaje: "Queda registrado como anulado y deja de contar en la deuda.", confirmar: "Anular pago", peligro: true })) start(async () => { const r = await anularPago(f.id); if (!r.ok) await avisar("No se pudo anular el pago", r.error); }); }} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><X className="size-4" /></button>
                           </span>
                         )}
                       </td>

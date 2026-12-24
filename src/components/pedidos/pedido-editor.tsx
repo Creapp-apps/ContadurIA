@@ -12,6 +12,7 @@ import { FilaAnimada } from "@/components/ui/fila-animada";
 import { Select } from "@/components/ui/select";
 import { inputCls } from "@/components/ui/fields";
 import { Badge, btnGhost, btnPrimary } from "@/components/ui/page";
+import { confirmar } from "@/lib/confirmar";
 import { formatARS } from "@/lib/format";
 import { parseNum } from "@/lib/num";
 import type { Database } from "@/types/database";
@@ -237,7 +238,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
           {pedido && puedeEscribir && estado === "borrador" && <button className={btnPrimary} disabled={pending} onClick={() => transicion(() => cambiarEstadoPedido(pedido.id, "confirmado"))}>Confirmar pedido</button>}
           {pedido && puedeEscribir && estado === "confirmado" && <button className={btnPrimary} disabled={pending} onClick={() => transicion(() => cambiarEstadoPedido(pedido.id, "en_camino"))}>Marcar en camino</button>}
           {pedido && puedeEscribir && ["confirmado", "en_camino"].includes(estado) && <button className={btnPrimary} disabled={pending} onClick={() => transicion(() => recibirPedido(pedido.id))}>Recibir y cargar stock</button>}
-          {pedido && puedeEscribir && ["borrador", "confirmado", "en_camino"].includes(estado) && <button className={btnGhost} disabled={pending} onClick={() => { if (confirm("¿Anular este pedido? También se anulan sus pagos pendientes.")) transicion(() => cambiarEstadoPedido(pedido.id, "anulado")); }}>Anular</button>}
+          {pedido && puedeEscribir && ["borrador", "confirmado", "en_camino"].includes(estado) && <button className={btnGhost} disabled={pending} onClick={async () => { if (await confirmar({ titulo: "¿Anular este pedido?", mensaje: "También se anulan sus pagos pendientes. No se puede deshacer.", confirmar: "Anular pedido", peligro: true })) transicion(() => cambiarEstadoPedido(pedido.id, "anulado")); }}>Anular</button>}
           {editable && <button className={pedido ? btnGhost + " bg-wash" : btnPrimary} disabled={pending} onClick={guardar}>{pending ? "Guardando…" : pedido ? "Guardar cambios" : "Guardar borrador"}</button>}
         </div>
       </div>

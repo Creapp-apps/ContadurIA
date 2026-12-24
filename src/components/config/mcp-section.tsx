@@ -1,4 +1,5 @@
 "use client";
+import { confirmar } from "@/lib/confirmar";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AnimatePresence, motion } from "motion/react";
 import { Bot, Check, ChevronDown, Copy, KeyRound, Plug, ShieldCheck, Unplug } from "lucide-react";
@@ -119,7 +120,7 @@ export function McpSection({ url, activo, esAdmin, conexiones, actividad }: { ur
             </div>
             <p className="text-ink-60">Conectá Claude, ChatGPT, Cursor, Codex o cualquier agente compatible con MCP para consultar tus proveedores, stock, costos, impuestos y pagos en lenguaje natural. Solo lectura.</p>
             {activo && esAdmin && (
-              <button disabled={pending} onClick={() => confirm("Se cortan todas las conexiones y nadie podrá conectar agentes hasta que lo vuelvas a activar. ¿Apagar?") && run(() => configurarMcp(false, false), "Función apagada.")} className={cn(btnGhost, "-ml-4 mt-2 h-8 text-sm")}><Unplug className="size-4" /> Apagar para toda la empresa</button>
+              <button disabled={pending} onClick={async () => { if (await confirmar({ titulo: "¿Apagar la conexión de agentes?", mensaje: "Se cortan todas las conexiones y nadie podrá conectar agentes hasta que la vuelvas a activar.", confirmar: "Apagar", peligro: true })) run(() => configurarMcp(false, false), "Función apagada."); }} className={cn(btnGhost, "-ml-4 mt-2 h-8 text-sm")}><Unplug className="size-4" /> Apagar para toda la empresa</button>
             )}
           </div>
         </div>
@@ -167,7 +168,7 @@ export function McpSection({ url, activo, esAdmin, conexiones, actividad }: { ur
             <div className="mb-3 flex items-center gap-2">
               <h2 className="font-semibold">{esAdmin ? "Conexiones de la empresa" : "Tus conexiones"}</h2>
               {vivas.length > 0 && <Badge tone="green">{vivas.length} activa{vivas.length === 1 ? "" : "s"}</Badge>}
-              {vivas.length > 0 && <button disabled={pending} onClick={() => confirm(esAdmin ? "¿Revocar TODAS las conexiones de la empresa?" : "¿Revocar todas tus conexiones?") && run(() => revocarTodasMcp(!esAdmin), "Conexiones revocadas.")} className="ml-auto text-xs text-[#c0392b] hover:underline">Revocar todas</button>}
+              {vivas.length > 0 && <button disabled={pending} onClick={async () => { if (await confirmar({ titulo: esAdmin ? "¿Revocar todas las conexiones de la empresa?" : "¿Revocar todas tus conexiones?", mensaje: "Los agentes dejan de tener acceso ahora mismo. Para volver a usarlos hay que conectarlos de nuevo.", confirmar: "Revocar todas", peligro: true })) run(() => revocarTodasMcp(!esAdmin), "Conexiones revocadas."); }} className="ml-auto text-xs text-[#c0392b] hover:underline">Revocar todas</button>}
             </div>
             {conexiones.length === 0 ? <Empty icon={Plug} title="Todavía no hay conexiones" text="Cuando conectes un agente, aparece acá." /> : (
               <ul className="space-y-1">

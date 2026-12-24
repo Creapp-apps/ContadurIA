@@ -1,4 +1,5 @@
 "use client";
+import { confirmar } from "@/lib/confirmar";
 import { AnimatePresence, motion } from "motion/react";
 import { UserMinus } from "lucide-react";
 import { agregarMiembro, quitarMiembro } from "@/app/(app)/configuracion/actions";
@@ -28,7 +29,7 @@ export function EquipoSection({ rol, yo, miembros }: { rol: string; yo: string; 
               <span className="grid size-8 flex-none place-items-center rounded-full bg-snow-violet text-xs font-semibold">{(m.nombre ?? m.email)[0].toUpperCase()}</span>
               <span className="min-w-0 flex-1"><b className="block truncate font-medium">{m.nombre ?? m.email}{m.user_id === yo && <span className="font-normal text-ink-40"> (vos)</span>}</b><span className="block truncate text-xs text-ink-40">{m.email}</span></span>
               <Badge tone={ROL_LABEL[m.rol]?.[1]}>{ROL_LABEL[m.rol]?.[0] ?? m.rol}</Badge>
-              {esAdmin && m.rol !== "owner" && m.user_id !== yo && <button aria-label={`Quitar a ${m.nombre ?? m.email}`} disabled={pending} onClick={() => confirm("¿Quitar a esta persona de la empresa?") && run(() => quitarMiembro(m.user_id), "Miembro quitado.")} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5"><UserMinus className="size-4" /></button>}
+              {esAdmin && m.rol !== "owner" && m.user_id !== yo && <button aria-label={`Quitar a ${m.nombre ?? m.email}`} disabled={pending} onClick={async () => { if (await confirmar({ titulo: `¿Quitar a ${m.nombre ?? m.email}?`, mensaje: "Pierde el acceso a la empresa de inmediato. Podés volver a agregarla cuando quieras.", confirmar: "Quitar", peligro: true })) run(() => quitarMiembro(m.user_id), "Miembro quitado."); }} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5"><UserMinus className="size-4" /></button>}
             </motion.li>
           ))}
           </AnimatePresence>
