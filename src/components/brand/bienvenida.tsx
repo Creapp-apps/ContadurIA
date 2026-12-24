@@ -2,6 +2,7 @@
 import { motion } from "motion/react";
 import { useEffect, useEffectEvent } from "react";
 import { bienvenida, useBienvenida } from "@/lib/bienvenida";
+import { FondoLiquido } from "./fondo-liquido";
 import { ARCO, TILDE } from "./glifos";
 
 const MIN = { bienvenida: 3400, despedida: 2800 };   // tiempo mínimo en pantalla: que se lea y se sienta
@@ -34,7 +35,7 @@ export function Bienvenida() {
 
   if (e.fase === "off" || !e.rect) return null;
   const sale = e.fase === "saliendo";
-  const r = e.rect, W = window.innerWidth, H = window.innerHeight;
+  const r = e.rect;
   const des = e.variante === "despedida";
   const titulo = des ? "Hasta pronto" : "Bienvenido";
   const letras = Array.from(titulo);
@@ -48,12 +49,7 @@ export function Bienvenida() {
       transition={{ duration: 1.1, ease: [0.65, 0, 0.2, 1] }}
     >
       {/* La tarjeta del login, ya cubierta de naranja, se expande hasta llenar toda la pantalla. */}
-      <motion.div
-        className={`absolute overflow-hidden bg-gradient-to-b ${des ? "from-[#2e2420] to-[#0f0c0b]" : "from-[#fb923c] to-[#c2410c]"}`}
-        initial={{ top: r.top, left: r.left, width: r.width, height: r.height, borderRadius: 22 }}
-        animate={{ top: 0, left: 0, width: W, height: H, borderRadius: 0 }}
-        transition={{ duration: 0.95, ease: EASE }}
-      />
+      <FondoLiquido rect={r} className={`bg-gradient-to-b ${des ? "from-[#2e2420] to-[#0f0c0b]" : "from-[#fb923c] to-[#c2410c]"}`} />
 
       <motion.div className="absolute inset-0 grid place-items-center overflow-hidden text-white" initial={{ opacity: 0 }} animate={{ opacity: sale ? 0 : 1 }} transition={{ duration: sale ? 0.35 : 0.5, delay: sale ? 0 : 0.55 }}>
         {[0.2, 0.55, 0.9].map((d, i) => (
@@ -81,7 +77,7 @@ export function Bienvenida() {
             </motion.p>
           )}
           <motion.p className="mt-3 text-[clamp(14px,1.6vw,20px)] opacity-90" initial={{ y: 14, opacity: 0 }} animate={{ y: 0, opacity: 0.9 }} transition={{ duration: 0.7, delay: 2.0, ease: EASE }}>
-            {des ? <>Tus <span className="font-bold underline decoration-[#fb923c] decoration-2 underline-offset-4">números</span> quedan en orden.</> : <>Es hora de ordenar tus <span className="font-bold underline decoration-white/60 decoration-2 underline-offset-4">números</span>.</>}
+            {des ? <>Tus <span className="rounded-md bg-[#fb923c]/25 px-1.5 font-bold">números</span> quedan en orden.</> : <>Es hora de ordenar tus <span className="rounded-md bg-white/20 px-1.5 font-bold">números</span>.</>}
           </motion.p>
 
           <div className="mt-10 h-[3px] w-[220px] overflow-hidden rounded-full bg-white/25" aria-hidden>

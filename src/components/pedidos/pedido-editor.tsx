@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { CountUp } from "@/components/ui/count-up";
 import { DatePicker } from "@/components/ui/date-picker";
 import { FilaAnimada } from "@/components/ui/fila-animada";
+import { InputMask } from "@/components/ui/input-mask";
 import { Select } from "@/components/ui/select";
 import { inputCls } from "@/components/ui/fields";
 import { Badge, btnGhost, btnPrimary } from "@/components/ui/page";
@@ -164,8 +165,8 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
                       {!it.producto_id && <input aria-label="Descripción" placeholder="Descripción" value={it.descripcion} onChange={(e) => setItem(it.key, { descripcion: e.target.value })} className={celda + " mt-1"} />}
                     </td>
                     <td className="p-1"><input aria-label="Color" value={it.color} onChange={(e) => setItem(it.key, { color: e.target.value })} className={celda} /></td>
-                    <td className="p-1"><input aria-label="Precio unitario final" inputMode="decimal" value={it.precio} onChange={(e) => setItem(it.key, { precio: e.target.value })} className={celda + " text-right tabular-nums"} /></td>
-                    <td className="p-1" style={{ width: 84 }}><input aria-label="Cantidad" inputMode="decimal" value={it.cantidad} onChange={(e) => setItem(it.key, { cantidad: e.target.value })} className={celda + " text-right tabular-nums"} /></td>
+                    <td className="p-1"><InputMask mascara="importe" aria-label="Precio unitario final" value={it.precio} onChange={(e) => setItem(it.key, { precio: e.target.value })} className={celda + " text-right tabular-nums"} /></td>
+                    <td className="p-1" style={{ width: 84 }}><InputMask mascara="cantidad" aria-label="Cantidad" value={it.cantidad} onChange={(e) => setItem(it.key, { cantidad: e.target.value })} className={celda + " text-right tabular-nums"} /></td>
                     <td className="p-1" style={{ width: 118 }}>
                       <Select aria-label="Alícuota de IVA" value={it.iva} onChange={(v) => setItem(it.key, { iva: v })} placeholder={null} right options={IVAS.map((v) => [v, `${v.replace(".", ",")}%`] as const)} className={celda} />
                       <Checkbox className="mt-1 items-center justify-end gap-1.5 px-2 text-[11px] text-ink-40" checked={it.recuperable} onChange={(v) => setItem(it.key, { recuperable: v })} label="recuperable" />
@@ -197,7 +198,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
                 <FilaAnimada key={im.key}>
                 <div className="mb-2 grid grid-cols-[1.3fr_1fr_auto_auto] items-center gap-2">
                   <Select aria-label="Tipo de impuesto" value={im.tipo} onChange={(v) => setImps((xs) => xs.map((x) => x.key === im.key ? { ...x, tipo: v } : x))} placeholder={null} options={TIPOS_IMP} />
-                  <input aria-label="Monto" inputMode="decimal" placeholder="Monto" value={im.monto} onChange={(e) => setImps((xs) => xs.map((x) => x.key === im.key ? { ...x, monto: e.target.value } : x))} className={inputCls + " text-right tabular-nums"} />
+                  <InputMask mascara="importe" aria-label="Monto" placeholder="Monto" value={im.monto} onChange={(e) => setImps((xs) => xs.map((x) => x.key === im.key ? { ...x, monto: e.target.value } : x))} className={inputCls + " text-right tabular-nums"} />
                   <Checkbox className="items-center gap-1.5 whitespace-nowrap text-xs text-ink-60" checked={im.recuperable} onChange={(v) => setImps((xs) => xs.map((x) => x.key === im.key ? { ...x, recuperable: v } : x))} label="recuperable" />
                   {editable && <button type="button" aria-label="Quitar impuesto" onClick={() => setImps((xs) => xs.filter((x) => x.key !== im.key))} className="grid size-8 place-items-center rounded-lg text-ink-40 transition-colors hover:bg-snow-red hover:text-[#c0392b]"><Trash2 className="size-4" /></button>}
                 </div>
@@ -215,9 +216,9 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
             <dl className="space-y-2">
               <div className="flex justify-between"><dt>Total mercadería</dt><dd className="tabular-nums">{formatARS(calc.subtotal)}</dd></div>
               <div className="flex items-center justify-between gap-3"><dt>Envío informado por proveedor</dt>
-                <dd><input aria-label="Envío" inputMode="decimal" value={envio} onChange={(e) => setEnvio(e.target.value)} placeholder="0" className={inputCls + " h-8 w-32 text-right tabular-nums"} /></dd></div>
+                <dd><InputMask mascara="importe" aria-label="Envío" value={envio} onChange={(e) => setEnvio(e.target.value)} placeholder="0" className={inputCls + " h-8 w-32 text-right tabular-nums"} /></dd></div>
               <div className="flex items-center justify-between gap-3"><dt>Otros cargos (si corresponde)</dt>
-                <dd><input aria-label="Otros cargos" inputMode="decimal" value={otros} onChange={(e) => setOtros(e.target.value)} placeholder="0" className={inputCls + " h-8 w-32 text-right tabular-nums"} /></dd></div>
+                <dd><InputMask mascara="importe" aria-label="Otros cargos" value={otros} onChange={(e) => setOtros(e.target.value)} placeholder="0" className={inputCls + " h-8 w-32 text-right tabular-nums"} /></dd></div>
               <div className="flex justify-between"><dt>Impuestos adicionales</dt><dd className="tabular-nums">{formatARS(calc.impTotal)}</dd></div>
             </dl>
             <div className="mt-3 flex items-center justify-between rounded-lg bg-ink px-4 py-3 text-white">

@@ -1,6 +1,6 @@
 "use client";
 import { motion } from "motion/react";
-import Link from "next/link";
+import { BotonLink } from "@/components/ui/boton-link";
 import { CountUp } from "@/components/ui/count-up";
 import { formatARS } from "@/lib/format";
 import { Card, CardHead } from "./card";
@@ -13,8 +13,8 @@ export function CostCard({ receta }: { receta: { nombre: string; producto: strin
     return (
       <Card>
         <CardHead title="Costo real de producción" />
-        <p className="py-8 text-center text-ink-40">Armá la receta de tu primer producto para ver cuánto cuesta fabricarlo.<br />
-          <Link href="/costos" className="mt-3 inline-block rounded-lg bg-ink px-4 py-2 text-white">Ir a costos</Link></p>
+        <div className="flex flex-col items-center gap-3 py-8 text-center text-ink-40"><p>Armá la receta de tu primer producto para ver cuánto cuesta fabricarlo.</p>
+          <BotonLink href="/costos" variante="primario" flecha>Ir a costos</BotonLink></div>
       </Card>
     );
   }

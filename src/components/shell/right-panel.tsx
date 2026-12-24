@@ -1,5 +1,6 @@
 "use client";
 import { motion } from "motion/react";
+import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { fechaCorta, formatARS } from "@/lib/format";
 
@@ -28,7 +29,7 @@ function Item({ icon, tone, title, sub, vivo, i }: { icon: string; tone: string;
 function Bloque({ titulo, href, children }: { titulo: string; href: string; children: React.ReactNode }) {
   return (
     <section>
-      <h2 className="px-2 pb-2 text-sm font-semibold"><Link href={href} className="hover:underline">{titulo}</Link></h2>
+      <h2 className="pb-2 text-sm font-semibold"><Link href={href} className="group inline-flex items-center gap-1 rounded-lg px-2 py-1 outline-none transition-colors duration-200 hover:bg-[#c2410c]/[.08] hover:text-[#c2410c] focus-visible:ring-2 focus-visible:ring-[#c2410c]/40">{titulo}<ArrowUpRight className="size-3.5 -translate-x-1 opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100" /></Link></h2>
       {children}
     </section>
   );

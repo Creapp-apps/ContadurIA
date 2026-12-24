@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getContext } from "@/lib/auth";
 import { FIJOS_PROVEEDOR, normalizarGrupo, parseOpciones } from "@/lib/campos";
 import { cuitValido, formatoCuit } from "@/lib/proveedor-schema";
+import { telefonoValido } from "@/lib/validaciones";
 
 export type Res = { ok: true } | { ok: false; error: string };
 const sinPermiso = { ok: false, error: "Solo los administradores pueden cambiar la configuración." } as const;
@@ -136,7 +137,7 @@ const empresaSchema = z.object({
   cuit: z.string().trim().transform((v) => v || null).refine((v) => v === null || cuitValido(v), "El CUIT no es válido.").transform((v) => (v ? formatoCuit(v) : null)),
   condicion_iva: z.enum(["responsable_inscripto", "monotributo", "exento", "consumidor_final", ""]).transform((v) => v || null),
   domicilio: z.string().trim().max(160).transform((v) => v || null),
-  telefono: z.string().trim().max(40).transform((v) => v || null),
+  telefono: z.string().trim().transform((v) => v || null).refine((v) => v === null || telefonoValido(v), "Un teléfono tiene entre 8 y 13 dígitos, con código de área."),
 });
 
 export async function guardarEmpresa(payload: unknown): Promise<Res> {

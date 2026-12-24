@@ -24,9 +24,9 @@ export function EmpresaSection({ datos, esAdmin }: { datos: DatosEmpresa; esAdmi
           <fieldset disabled={!esAdmin} className="contents">
             <Field name="nombre" label="Nombre comercial *" defaultValue={datos.nombre} required className="col-span-2" />
             <Field name="razon_social" label="Razón social" defaultValue={datos.razon_social ?? ""} />
-            <Field name="cuit" label="CUIT" defaultValue={datos.cuit ?? ""} placeholder="30-12345678-9" inputMode="numeric" />
+            <Field name="cuit" label="CUIT" defaultValue={datos.cuit ?? ""} mascara="cuit" />
             <SelectField name="condicion_iva" label="Condición frente al IVA" options={CONDICIONES_IVA} defaultValue={datos.condicion_iva ?? ""} />
-            <Field name="telefono" label="Teléfono" defaultValue={datos.telefono ?? ""} />
+            <Field name="telefono" label="Teléfono" defaultValue={datos.telefono ?? ""} mascara="telefono" />
             <Field name="domicilio" label="Domicilio fiscal" defaultValue={datos.domicilio ?? ""} className="col-span-2" />
           </fieldset>
           {esAdmin ? <div className="col-span-2 flex justify-end"><button disabled={pending} className={btnPrimary}>{pending ? "Guardando…" : "Guardar cambios"}</button></div>

@@ -109,7 +109,7 @@ export function PagosView({ filas, proveedores, puedeEscribir }: { filas: FilaPa
           <div className="flex-1 space-y-3 px-6">
             <SelectField name="proveedor_id" label="Proveedor *" options={proveedores.map((p) => [p.id, p.nombre] as const)} placeholder="Elegí un proveedor" required />
             <div className="grid grid-cols-2 gap-3">
-              <Field name="monto" label="Monto ($) *" inputMode="decimal" required />
+              <Field name="monto" label="Monto ($) *" mascara="importe" required />
               <Field name="fecha_vencimiento" type="date" label="Vencimiento *" required />
               <Field name="comprobante" label="Comprobante" placeholder="Factura A 0001-00001234" className="col-span-2" />
               <SelectField name="medio" label="Medio previsto" options={MEDIOS} className="col-span-2" />

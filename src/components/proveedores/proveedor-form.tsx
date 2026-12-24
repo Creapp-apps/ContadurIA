@@ -1,7 +1,9 @@
 "use client";
-import { startTransition, useActionState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { InputMask } from "@/components/ui/input-mask";
 import { Select } from "@/components/ui/select";
+import { MASCARAS, type Mascara } from "@/lib/mascaras";
 import { guardarProveedor, type FormState } from "@/app/(app)/proveedores/actions";
 import { FIJOS_PROVEEDOR, GRUPO_DEFECTO, SECCIONES_FIJAS, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
 import { CONDICIONES_IVA, TIPOS } from "@/lib/proveedor-schema";
@@ -9,15 +11,25 @@ import type { Fila } from "./proveedores-view";
 
 const base = "h-10 w-full rounded-lg border border-line bg-white px-3 outline-none transition-shadow placeholder:text-ink-40 focus:ring-2 focus:ring-ink/20";
 
-function Campo({ name, label, errors, defaultValue, className, ...rest }:
-  { name: string; label: string; errors?: Record<string, string>; defaultValue?: string | number | null } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "defaultValue" | "name">) {
+function Campo({ name, label, errors, defaultValue, className, mascara, ...rest }:
+  { name: string; label: string; errors?: Record<string, string>; defaultValue?: string | number | null; mascara?: Mascara } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "defaultValue" | "name">) {
   const err = errors?.[name];
+  const def = mascara ? MASCARAS[mascara] : null;
+  const [local, setLocal] = useState<string | null>(null);
+  const mensaje = err ?? local;
   return (
     <div className={className}>
       <label htmlFor={name} className="mb-1 block text-xs text-ink-60">{label}</label>
-      <input id={name} name={name} defaultValue={defaultValue ?? ""} aria-invalid={!!err} aria-describedby={err ? `${name}-err` : undefined}
-        className={base + (err ? " border-[#c0392b]" : "")} {...rest} />
-      {err && <p id={`${name}-err`} className="mt-1 text-xs text-[#c0392b]">{err}</p>}
+      {mascara ? (
+        <InputMask mascara={mascara} id={name} name={name} defaultValue={defaultValue ?? ""} aria-invalid={!!mensaje} aria-describedby={mensaje ? `${name}-err` : undefined}
+          className={base + (mensaje ? " border-[#c0392b]" : "")} {...rest}
+          onChange={(e) => { const v = e.currentTarget.value; setLocal(def?.completo?.(v) ? def.validar?.(v) ?? null : null); rest.onChange?.(e); }}
+          onBlur={(e) => { setLocal(def?.validar?.(e.currentTarget.value) ?? null); rest.onBlur?.(e); }} />
+      ) : (
+        <input id={name} name={name} defaultValue={defaultValue ?? ""} aria-invalid={!!err} aria-describedby={err ? `${name}-err` : undefined}
+          className={base + (err ? " border-[#c0392b]" : "")} {...rest} />
+      )}
+      {mensaje && <p id={`${name}-err`} className="mt-1 text-xs text-[#c0392b]">{mensaje}</p>}
     </div>
   );
 }
@@ -49,14 +61,16 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
   const fijo = (k: string): React.ReactNode => {
     switch (k) {
       case "nombre": return <Campo key={k} name={k} label={L(k) + " *"} errors={e} defaultValue={p?.nombre} required autoFocus className="col-span-2" />;
-      case "cuit": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.cuit} placeholder="30-12345678-9" inputMode="numeric" />;
+      case "cuit": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.cuit} mascara="cuit" />;
       case "tipo": return <Selector key={k} name={k} label={L(k)} opciones={TIPOS} defaultValue={p?.tipo} />;
       case "condicion_iva": return <Selector key={k} name={k} label={L(k)} opciones={CONDICIONES_IVA} defaultValue={p?.condicion_iva} />;
-      case "telefono": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.telefono} placeholder="11 5555-1234" />;
-      case "email": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.email} type="email" />;
-      case "compra_minima": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.compra_minima} inputMode="decimal" />;
-      case "plazo_entrega_dias": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.plazo_entrega_dias} inputMode="numeric" />;
-      case "plazo_pago_dias": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.plazo_pago_dias} inputMode="numeric" />;
+      case "telefono": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.telefono} mascara="telefono" />;
+      case "email": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.email} mascara="email" />;
+      case "compra_minima": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.compra_minima} mascara="importe" />;
+      case "plazo_entrega_dias": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.plazo_entrega_dias} mascara="entero" />;
+      case "plazo_pago_dias": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.plazo_pago_dias} mascara="entero" />;
+      case "codigo_postal": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.codigo_postal} mascara="cp" />;
+      case "pagina_web": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.pagina_web} mascara="url" />;
       case "condicion_pago": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.condicion_pago} placeholder="Contado, 30 días…" />;
       case "observaciones": return (
         <div key={k} className="col-span-2">
@@ -81,7 +95,7 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
       return <Selector key={c.clave} name={name} label={etiqueta} opciones={[...opciones, ...huerfano]} defaultValue={actual == null ? "" : String(actual)} errors={e} requerido={c.obligatorio} />;
     }
     return <Campo key={c.clave} name={name} label={etiqueta} errors={e} defaultValue={actual == null ? "" : String(actual)}
-      type={c.tipo_dato === "fecha" ? "date" : "text"} inputMode={c.tipo_dato === "entero" ? "numeric" : c.tipo_dato === "decimal" ? "decimal" : undefined} required={c.obligatorio} />;
+      type={c.tipo_dato === "fecha" ? "date" : "text"} mascara={c.tipo_dato === "entero" ? "entero" : c.tipo_dato === "decimal" ? "cantidad" : undefined} required={c.obligatorio} />;
   };
 
   const extras = [...new Set(campos.map((c) => seccionDeGrupo(c.grupo)))].filter((g) => !(SECCIONES_FIJAS as readonly string[]).includes(g));

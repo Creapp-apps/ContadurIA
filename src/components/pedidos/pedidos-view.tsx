@@ -44,7 +44,7 @@ export function PedidosView({ filas, puedeEscribir }: { filas: FilaPedido[]; pue
                   return (
                     <motion.tr key={f.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ delay: Math.min(i, 12) * 0.03 }}
                       className="border-t border-line transition-colors hover:bg-black/[.03]">
-                      <td className={td + " tabular-nums"}><Link href={`/pedidos/${f.id}`} className="font-medium after:absolute after:inset-0">{String(f.numero).padStart(5, "0")}</Link></td>
+                      <td className={td + " tabular-nums"}><Link href={`/pedidos/${f.id}`} className="inline-flex rounded-md bg-wash px-2 py-0.5 font-medium transition-colors duration-200 after:absolute after:inset-0 hover:bg-[#c2410c] hover:text-white">{String(f.numero).padStart(5, "0")}</Link></td>
                       <td className={td}>{fechaCorta(f.fecha)}</td>
                       <td className={td}>{f.proveedor}</td>
                       <td className={td}><Badge tone={tone}>{label}</Badge></td>

@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { crearCuenta, ingresar } from "@/app/login/actions";
 import { bienvenida } from "@/lib/bienvenida";
+import { emailValido } from "@/lib/validaciones";
 import { cn } from "@/lib/utils";
 
 // Login líquido. El panel naranja es una superficie de resortes amortiguados: 31 nodos a lo largo del borde, cada uno
@@ -33,7 +34,7 @@ export function LiquidLogin({ next }: { next?: string }) {
   const router = useRouter();
   const modoRef = useRef<Modo>("ingresar"), ladoRef = useRef<Lado>("izq"), api = useRef<Api | null>(null), reducido = useRef(false);
   const card = useRef<HTMLDivElement>(null), verde = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null);
-  const vCol = useRef<HTMLDivElement>(null), fCol = useRef<HTMLDivElement>(null), e1 = useRef<HTMLDivElement>(null), e2 = useRef<HTMLDivElement>(null), ok = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null), vCol = useRef<HTMLDivElement>(null), fCol = useRef<HTMLDivElement>(null), e1 = useRef<HTMLDivElement>(null), e2 = useRef<HTMLDivElement>(null), ok = useRef<HTMLDivElement>(null);
   const d = TXT[modo];
 
   useEffect(() => {
@@ -43,6 +44,12 @@ export function LiquidLogin({ next }: { next?: string }) {
     const gotas: Gota[] = [];
     let fase: Fase = "reposo", tipo: "cambiar" | "enviar" = "cambiar", objetivo = REPOSO, t = 0, sosten = 0, W = 0, H = 0, acc = 0, last = performance.now(), raf = 0;
     const ctx = cv.current!.getContext("2d")!;
+    // Next conserva en memoria la página de login al salir (Activity): al volver hay que apagar lo que quedó encendido
+    // de la sesión anterior (capa «Ingresando…») y vaciar lo que se escribió, sobre todo la contraseña.
+    const okEl = ok.current, formEl = formRef.current;
+    const limpiar = () => { okEl?.classList.remove("on"); formEl?.reset(); };
+    limpiar();
+    const alIniciar = setTimeout(() => setError(null), 0);
 
     const medir = () => {
       if (!card.current || !cv.current) return;
@@ -122,7 +129,7 @@ export function LiquidLogin({ next }: { next?: string }) {
     medir();
     const ro = new ResizeObserver(medir); ro.observe(card.current!);
     raf = requestAnimationFrame(bucle);
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); api.current = null; };
+    return () => { cancelAnimationFrame(raf); clearTimeout(alIniciar); ro.disconnect(); api.current = null; limpiar(); };
   }, []);
 
   const cambiarYa = () => {
@@ -135,6 +142,9 @@ export function LiquidLogin({ next }: { next?: string }) {
     e.preventDefault();
     if (pendiente) return;
     const fd = new FormData(e.currentTarget);
+    const mail = String(fd.get("email") ?? "").trim(), clave = String(fd.get("password") ?? "");
+    if (!mail || !emailValido(mail)) { setError("Ingresá un email válido, por ejemplo nombre@empresa.com."); return; }
+    if (clave.length < (modoRef.current === "crear" ? 8 : 1)) { setError(modoRef.current === "crear" ? "La contraseña tiene al menos 8 caracteres." : "Ingresá tu contraseña."); return; }
     setError(null);
     if (!reducido.current) api.current?.ir("enviar");
     start(async () => {
@@ -157,23 +167,24 @@ export function LiquidLogin({ next }: { next?: string }) {
         <div ref={fCol} className="flex w-[60%] flex-col justify-center gap-2.5 px-6 py-6 sm:w-[56%] sm:px-9">
           <h1 className="text-[25px] font-bold leading-8 tracking-tight">{d.titulo}</h1>
           <p className="-mt-1 mb-1 text-[12.5px] text-ink-60">{d.sub}</p>
-          <form onSubmit={enviar} className="flex flex-col gap-2.5" noValidate={false}>
+          <form ref={formRef} onSubmit={enviar} className="flex flex-col gap-2.5" noValidate>
             {next && <input type="hidden" name="next" value={next} />}
             <div className={cn("grid transition-[grid-template-rows] duration-500", modo === "crear" ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
               <div className="overflow-hidden"><label className={etiqueta} htmlFor="lq-nombre">NOMBRE Y APELLIDO</label>
                 <input id="lq-nombre" name="nombre" autoComplete="name" disabled={modo !== "crear"} tabIndex={modo === "crear" ? 0 : -1} className={cn(input, "mb-2.5")} placeholder="Seba Maza" /></div>
             </div>
             <div><label className={etiqueta} htmlFor="lq-email">EMAIL</label>
-              <input id="lq-email" name="email" type="email" required autoComplete="email" className={input} placeholder="vos@empresa.com" /></div>
+              <input id="lq-email" name="email" type="text" inputMode="email" spellCheck={false} autoCapitalize="none" required autoComplete="email" className={input} placeholder="vos@empresa.com" /></div>
             <div><label className={etiqueta} htmlFor="lq-pass">CONTRASEÑA</label>
-              <input id="lq-pass" name="password" type="password" required minLength={8} autoComplete={modo === "crear" ? "new-password" : "current-password"} className={input} placeholder="Mínimo 8 caracteres" /></div>
+              <input id="lq-pass" name="password" type="password" required autoComplete={modo === "crear" ? "new-password" : "current-password"} className={input} placeholder="Mínimo 8 caracteres" /></div>
             <p role={error ? "alert" : undefined} className={cn("min-h-[15px] text-[11px]", error ? "text-[#c0392b]" : "text-ink-40")}>{error ?? d.hint}</p>
             <button type="submit" disabled={pendiente} className="flex h-10 items-center justify-between rounded-[10px] bg-ink px-4 text-[13px] font-semibold text-white transition-transform active:scale-[.98] disabled:opacity-70">
               <span>{pendiente ? "Un momento…" : d.boton}</span><span aria-hidden>→</span>
             </button>
           </form>
           <p className="mt-1 text-center text-[11px] text-ink-40">{d.alt}
-            <button type="button" onClick={cambiar} className="mx-auto block text-[12px] font-semibold text-ink hover:underline">{d.cambiar}</button></p>
+            </p>
+          <button type="button" onClick={cambiar} className="mx-auto flex h-8 items-center gap-1.5 rounded-lg border border-line px-3.5 text-[12px] font-semibold text-ink outline-none transition-[background-color,color,border-color,transform] duration-200 hover:border-[#c2410c]/40 hover:bg-[#c2410c]/[.06] hover:text-[#c2410c] focus-visible:ring-2 focus-visible:ring-[#c2410c]/40 active:scale-[.96]">{d.cambiar}<span aria-hidden>→</span></button>
         </div>
       </div>
 

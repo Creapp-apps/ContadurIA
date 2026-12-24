@@ -118,10 +118,10 @@ function ProductoForm({ p, puedeEscribir, onDone }: { p: FilaStock | null; puede
         <div className="grid grid-cols-2 gap-3">
           <Field name="color" label="Color" defaultValue={p?.color ?? ""} />
           <Field name="unidad" label="Unidad *" defaultValue={p?.unidad ?? "unidad"} required />
-          <Field name="costo_actual" label="Costo real actual ($)" inputMode="decimal" defaultValue={p?.costo_actual ?? 0} hint="Se actualiza solo al recibir pedidos." />
-          <Field name="precio_venta" label="Precio de venta ($)" inputMode="decimal" defaultValue={p?.precio_venta ?? ""} />
-          <Field name="stock_minimo" label="Stock mínimo" inputMode="decimal" defaultValue={p?.stock_minimo ?? 0} />
-          {!p && <Field name="stock_inicial" label="Stock inicial" inputMode="decimal" defaultValue="" hint="Opcional." />}
+          <Field name="costo_actual" label="Costo real actual ($)" mascara="importe" defaultValue={p?.costo_actual ?? 0} hint="Se actualiza solo al recibir pedidos." />
+          <Field name="precio_venta" label="Precio de venta ($)" mascara="importe" defaultValue={p?.precio_venta ?? ""} />
+          <Field name="stock_minimo" label="Stock mínimo" mascara="cantidad" defaultValue={p?.stock_minimo ?? 0} />
+          {!p && <Field name="stock_inicial" label="Stock inicial" mascara="cantidad" defaultValue="" hint="Opcional." />}
         </div>
         {p && <Checkbox className="items-center pt-2" name="activo" defaultChecked={p.activo} label="Producto activo" />}
         {!p && <input type="hidden" name="activo" value="on" />}
@@ -147,7 +147,7 @@ function AjusteForm({ p, onDone }: { p: FilaStock; onDone: () => void }) {
     <form onSubmit={submit} className="flex flex-1 flex-col">
       <div className="flex-1 space-y-3 px-6">
         <p className="text-ink-60">Stock actual: <b className="text-ink">{formatNum(p.stock, 2)} {p.unidad}</b></p>
-        <Field name="cantidad" label="Cantidad a sumar o restar" inputMode="decimal" placeholder="Ej: 5 o -2" autoFocus required hint="Usá un número negativo para restar." />
+        <Field name="cantidad" label="Cantidad a sumar o restar" mascara="ajuste" placeholder="Ej: 5 o -2" autoFocus required hint="Usá un número negativo para restar." />
         <Field name="nota" label="Motivo" placeholder="Conteo físico, rotura, devolución…" />
       </div>
       <div className="flex items-center gap-3 border-t border-line px-6 py-4">

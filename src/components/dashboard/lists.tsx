@@ -1,5 +1,6 @@
 "use client";
-import Link from "next/link";
+import { Plus } from "lucide-react";
+import { BotonLink } from "@/components/ui/boton-link";
 import { formatARS } from "@/lib/format";
 import { Card, CardHead } from "./card";
 
@@ -33,7 +34,7 @@ export function OrdersCard({ filas }: { filas: { numero: number; proveedor: stri
   return (
     <Card>
       <CardHead title="Últimos pedidos" />
-      {filas.length === 0 ? <p className="py-6 text-center text-ink-40">Todavía no cargaste pedidos. <Link href="/pedidos/nuevo" className="underline">Nuevo pedido</Link></p> : (
+      {filas.length === 0 ? <div className="flex flex-col items-center gap-3 py-6 text-center text-ink-40"><p>Todavía no cargaste pedidos.</p><BotonLink href="/pedidos/nuevo" icono={Plus}>Nuevo pedido</BotonLink></div> : (
         <table className="w-full">
           <thead><tr><th className={th}>Proveedor</th><th className={th}>Estado</th></tr></thead>
           <tbody>

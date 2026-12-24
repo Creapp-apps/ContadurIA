@@ -36,7 +36,7 @@ export function EquipoSection({ rol, yo, miembros }: { rol: string; yo: string; 
         </ul>
         {esAdmin ? (
           <form className="mt-4 grid grid-cols-[1fr_150px_auto] items-end gap-2 border-t border-line pt-4" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; const f = new FormData(form); run(() => agregarMiembro(String(f.get("email")), String(f.get("rol"))), "Miembro agregado.", () => form.reset()); }}>
-            <Field name="email" type="email" label="Agregar por email" placeholder="persona@empresa.com" required />
+            <Field name="email" mascara="email" label="Agregar por email" placeholder="persona@empresa.com" required />
             <SelectField name="rol" label="Rol" options={ROLES} placeholder={null} defaultValue="operator" />
             <button disabled={pending} className={btnPrimary}>Agregar</button>
             <p className="col-span-3 text-xs text-ink-40">La persona tiene que haberse registrado antes en ContadurIA.</p>

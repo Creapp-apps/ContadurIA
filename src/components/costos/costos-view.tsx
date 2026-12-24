@@ -7,6 +7,7 @@ import { CountUp } from "@/components/ui/count-up";
 import { Drawer } from "@/components/ui/drawer";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FilaAnimada } from "@/components/ui/fila-animada";
+import { InputMask } from "@/components/ui/input-mask";
 import { Select } from "@/components/ui/select";
 import { Field, inputCls } from "@/components/ui/fields";
 import { Badge, Empty, PageHeader, Stat, btnGhost, btnPrimary, td, th } from "@/components/ui/page";
@@ -170,8 +171,8 @@ function RecetaForm({ r, productos, onDone }: { r: Receta | null; productos: Pro
               <FilaAnimada key={i.key}>
               <div className="mt-1 grid grid-cols-[1fr_90px_90px_32px] items-center gap-2">
                 <Select aria-label="Insumo" value={i.insumo_id} onChange={(v) => setItems((xs) => xs.map((x) => x.key === i.key ? { ...x, insumo_id: v } : x))} placeholder="Elegí un insumo" options={insumos.map((p) => [p.id, `${p.nombre} (${p.unidad})`] as const)} />
-                <input aria-label="Cantidad" inputMode="decimal" value={i.cantidad} onChange={(e) => setItems((xs) => xs.map((x) => x.key === i.key ? { ...x, cantidad: e.target.value } : x))} className={inputCls + " text-right tabular-nums"} />
-                <input aria-label="Merma porcentual" inputMode="decimal" value={i.merma} onChange={(e) => setItems((xs) => xs.map((x) => x.key === i.key ? { ...x, merma: e.target.value } : x))} className={inputCls + " text-right tabular-nums"} />
+                <InputMask mascara="cantidad4" aria-label="Cantidad" value={i.cantidad} onChange={(e) => setItems((xs) => xs.map((x) => x.key === i.key ? { ...x, cantidad: e.target.value } : x))} className={inputCls + " text-right tabular-nums"} />
+                <InputMask mascara="porcentaje" aria-label="Merma porcentual" value={i.merma} onChange={(e) => setItems((xs) => xs.map((x) => x.key === i.key ? { ...x, merma: e.target.value } : x))} className={inputCls + " text-right tabular-nums"} />
                 {items.length > 1 ? <button type="button" aria-label="Quitar insumo" onClick={() => setItems((xs) => xs.filter((x) => x.key !== i.key))} className="grid size-8 place-items-center rounded-lg text-ink-40 transition-colors hover:bg-snow-red hover:text-[#c0392b]"><Trash2 className="size-4" /></button> : <span />}
               </div>
               </FilaAnimada>
@@ -188,7 +189,7 @@ function RecetaForm({ r, productos, onDone }: { r: Receta | null; productos: Pro
             <div className="mt-1 grid grid-cols-[150px_1fr_110px_32px] items-center gap-2">
               <Select aria-label="Tipo de costo" value={e.tipo} onChange={(v) => setExtras((xs) => xs.map((x) => x.key === e.key ? { ...x, tipo: v } : x))} placeholder={null} options={TIPOS_EXTRA} />
               <input aria-label="Descripción" placeholder="Descripción" value={e.descripcion} onChange={(ev) => setExtras((xs) => xs.map((x) => x.key === e.key ? { ...x, descripcion: ev.target.value } : x))} className={inputCls} />
-              <input aria-label="Monto por unidad" inputMode="decimal" placeholder="$ / unidad" value={e.monto} onChange={(ev) => setExtras((xs) => xs.map((x) => x.key === e.key ? { ...x, monto: ev.target.value } : x))} className={inputCls + " text-right tabular-nums"} />
+              <InputMask mascara="importe" aria-label="Monto por unidad" placeholder="$ / unidad" value={e.monto} onChange={(ev) => setExtras((xs) => xs.map((x) => x.key === e.key ? { ...x, monto: ev.target.value } : x))} className={inputCls + " text-right tabular-nums"} />
               <button type="button" aria-label="Quitar costo" onClick={() => setExtras((xs) => xs.filter((x) => x.key !== e.key))} className="grid size-8 place-items-center rounded-lg text-ink-40 transition-colors hover:bg-snow-red hover:text-[#c0392b]"><Trash2 className="size-4" /></button>
             </div>
             </FilaAnimada>
@@ -214,7 +215,7 @@ function ProducirForm({ r, onDone }: { r: Receta; onDone: () => void }) {
   return (
     <form className="flex flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); setErr(null); start(async () => { const res = await producir(r.id, n); if (!res.ok) setErr(res.error); else onDone(); }); }}>
       <div className="flex-1 space-y-3 px-6">
-        <Field label="Unidades a producir" inputMode="decimal" value={cant} onChange={(e) => setCant(e.target.value)} autoFocus required />
+        <Field label="Unidades a producir" mascara="cantidad" value={cant} onChange={(e) => setCant(e.target.value)} autoFocus required />
         <div className="rounded-lg bg-wash p-4">
           <div className="text-xs text-ink-60">Costo total estimado</div>
           <div className="text-2xl font-semibold tabular-nums">{formatARS(Number.isFinite(n) && n > 0 ? n * r.costo_unitario : 0)}</div>
