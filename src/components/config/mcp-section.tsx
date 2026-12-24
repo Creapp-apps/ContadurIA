@@ -4,6 +4,7 @@ import { Bot, Check, ChevronDown, Copy, KeyRound, Plug, ShieldCheck, Unplug } fr
 import { useState } from "react";
 import { crearTokenMcp, configurarMcp, revocarMcp, revocarTodasMcp } from "@/app/(app)/configuracion/mcp/actions";
 import { Conector } from "@/components/mcp/conector";
+import { InvitacionMcp } from "@/components/mcp/invitacion";
 import { Drawer } from "@/components/ui/drawer";
 import { Field } from "@/components/ui/fields";
 import { Badge, Empty, Segmented, btnGhost, btnPrimary, type Tono } from "@/components/ui/page";
@@ -125,6 +126,8 @@ export function McpSection({ url, activo, esAdmin, conexiones, actividad }: { ur
           </div>
         </div>
       </motion.section>
+
+      {!activo && <InvitacionMcp />}
 
       {!activo ? (
         <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.06 }} className="rounded-card bg-wash p-5">
