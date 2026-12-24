@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { ListoSignal } from "@/components/brand/bienvenida";
 import { EmpresaForm } from "./form";
 
 async function Gate() {
@@ -11,6 +12,7 @@ async function Gate() {
   if (count) redirect("/");
   return (
     <div className="w-full max-w-md rounded-card bg-white p-8">
+      <ListoSignal />
       <h1 className="mb-1 text-2xl font-semibold">Creá tu empresa</h1>
       <p className="mb-6 text-ink-60">Todos los datos (proveedores, pedidos, costos) quedan separados por empresa.</p>
       <EmpresaForm />

@@ -1,6 +1,8 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { crearCuenta, ingresar } from "@/app/login/actions";
+import { bienvenida } from "@/lib/bienvenida";
 import { cn } from "@/lib/utils";
 
 // Login líquido. El panel naranja es una superficie de resortes amortiguados: 31 nodos a lo largo del borde, cada uno
@@ -28,6 +30,7 @@ export function LiquidLogin({ next }: { next?: string }) {
   const [lado, setLado] = useState<Lado>("izq");
   const [error, setError] = useState<string | null>(null);
   const [pendiente, start] = useTransition();
+  const router = useRouter();
   const modoRef = useRef<Modo>("ingresar"), ladoRef = useRef<Lado>("izq"), api = useRef<Api | null>(null), reducido = useRef(false);
   const card = useRef<HTMLDivElement>(null), verde = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null);
   const vCol = useRef<HTMLDivElement>(null), fCol = useRef<HTMLDivElement>(null), e1 = useRef<HTMLDivElement>(null), e2 = useRef<HTMLDivElement>(null), ok = useRef<HTMLDivElement>(null);
@@ -134,7 +137,13 @@ export function LiquidLogin({ next }: { next?: string }) {
     start(async () => {
       // Si sale bien, la acción redirige y esta promesa no vuelve; si falla, devuelve el error y el panel se retira.
       const r = modo === "crear" ? await crearCuenta(undefined, fd) : await ingresar(undefined, fd);
-      if (r?.error) { setError(r.error); api.current?.soltar(); }
+      if (r?.error || !r?.destino) { setError(r?.error ?? "No pudimos ingresar. Probá de nuevo."); api.current?.soltar(); return; }
+      // La tarjeta ya está cubierta de naranja: la bienvenida nace de su mismo rectángulo y sigue de largo hasta llenar la pantalla.
+      if (!reducido.current && !r.destino.startsWith("/mcp") && card.current) {
+        const b = card.current.getBoundingClientRect();
+        bienvenida.iniciar({ rect: { top: b.top, left: b.left, width: b.width, height: b.height }, nombre: r.nombre, empresa: r.empresa });
+      }
+      router.push(r.destino);
     });
   };
 
@@ -165,7 +174,7 @@ export function LiquidLogin({ next }: { next?: string }) {
         </div>
       </div>
 
-      <div ref={verde} aria-hidden={false} className="absolute inset-0 bg-gradient-to-b from-[#fb923c] to-[#c2410c] text-white will-change-[clip-path]">
+      <div ref={verde} style={{ clipPath: `inset(0 ${(1 - REPOSO) * 100}% 0 0)` }} className="absolute inset-0 bg-gradient-to-b from-[#fb923c] to-[#c2410c] text-white will-change-[clip-path]">
         <div ref={vCol} className={cn("absolute inset-y-0 flex w-[40%] flex-col p-6 pb-[118px] sm:w-[44%] sm:p-[30px] sm:pb-[118px]", izq ? "left-0" : "right-0")}>
           <div className="flex items-center gap-2 text-[15px] font-bold tracking-tight">
             <svg viewBox="0 0 136 136" className="size-[26px]" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M 108 32 A 54 54 0 1 0 108 104" stroke="currentColor" strokeWidth="22" /><path d="M 46 70 L 64 88 L 122 52" stroke="currentColor" strokeWidth="16" opacity=".75" /></svg>

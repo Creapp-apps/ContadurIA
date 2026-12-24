@@ -2,6 +2,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { bienvenida, useBienvenida } from "@/lib/bienvenida";
 import { CargandoSeccion } from "./cargando";
 import { NavFlotante } from "./nav-flotante";
 import { anchoStore, animStore, modoStore, RITMOS } from "./nav-store";
@@ -21,17 +22,21 @@ export function NavShell({ empresa, email, children }: { empresa: string; email:
   const ritmo = RITMOS[anim];
   const reducido = reducidoSO || !ritmo;
   const [ruta, setRuta] = useState(pathname);
-  const [fase, setFase] = useState<Fase>("listo");
+  // Tras el login, la interfaz espera detrás de la bienvenida en "cargando" y se despliega cuando esta se retira.
+  const esperando = useBienvenida().espera;
+  const [fase, setFase] = useState<Fase>(() => (bienvenida.leer().espera && !reducido ? "cargando" : "listo"));
   if (claveRuta(pathname) !== claveRuta(ruta)) { setRuta(pathname); setFase(reducido ? "listo" : "cargando"); } else if (pathname !== ruta) setRuta(pathname);
 
+  useEffect(() => { bienvenida.listo(); }, []);
+
   useEffect(() => {
-    if (!ritmo) return;
+    if (!ritmo || esperando) return;
     const siguiente: Partial<Record<Fase, [Fase, number]>> = { cargando: ["desplegar", ritmo.carga], desplegar: ["revelar", ritmo.despliegue], revelar: ["listo", ritmo.revela] };
     const paso = siguiente[fase];
     if (!paso) return;
     const t = setTimeout(() => setFase(paso[0]), paso[1]);
     return () => clearTimeout(t);
-  }, [fase, ritmo]);
+  }, [fase, ritmo, esperando]);
 
   const lateral = modo === "lateral";
   const mostrarPagina = fase === "listo" || fase === "revelar";
