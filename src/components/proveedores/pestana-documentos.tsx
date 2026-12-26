@@ -2,11 +2,12 @@
 import { motion } from "motion/react";
 import { CircleCheck, Eye, FileText, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { eliminarDocumento, listarDocumentos, marcarControlado, prepararSubida, registrarDocumento, TIPOS_DOCUMENTO, urlDocumento, type Documento } from "@/app/(app)/proveedores/archivos-actions";
+import { eliminarDocumento, listarDocumentos, marcarControlado, prepararSubida, registrarDocumento, urlDocumento, type Documento } from "@/app/(app)/proveedores/archivos-actions";
 import { Select } from "@/components/ui/select";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ZonaCarga, type CargaArchivo } from "@/components/ui/zona-carga";
 import { avisar, confirmar } from "@/lib/confirmar";
+import { TIPOS_DOCUMENTO } from "@/lib/documentos";
 import { fechaCorta } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";

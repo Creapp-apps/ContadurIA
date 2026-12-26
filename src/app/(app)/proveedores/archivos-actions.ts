@@ -1,15 +1,11 @@
 "use server";
 import { randomUUID } from "node:crypto";
 import { getContext } from "@/lib/auth";
+import { TIPOS_DOCUMENTO } from "@/lib/documentos";
 
 export type Precio = { id: string; producto: string; unidad: string | null; precio: number; origen: string | null; created_at: string };
 export type Documento = { id: string; nombre: string; tipo: string; mime: string | null; tamano: number; fecha_documento: string; controlado: boolean; created_at: string };
 export type Resultado = { ok: boolean; message?: string };
-
-export const TIPOS_DOCUMENTO = [
-  ["factura", "Factura"], ["comprobante_pago", "Comprobante de pago"], ["remito", "Remito"],
-  ["nota_credito", "Nota de crédito"], ["contrato", "Contrato"], ["constancia", "Constancia"], ["otro", "Otro"],
-] as const;
 
 const BUCKET = "proveedores-docs";
 const sinPermiso: Resultado = { ok: false, message: "Tu rol solo permite ver los datos." };
