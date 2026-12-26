@@ -908,6 +908,86 @@ export type Database = {
         }
         Relationships: []
       }
+      proveedor_documentos: {
+        Row: {
+          controlado: boolean
+          created_at: string
+          created_by: string | null
+          fecha_documento: string
+          id: string
+          mime: string | null
+          nombre: string
+          org_id: string
+          proveedor_id: string
+          storage_path: string
+          tamano: number
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          controlado?: boolean
+          created_at?: string
+          created_by?: string | null
+          fecha_documento?: string
+          id?: string
+          mime?: string | null
+          nombre: string
+          org_id: string
+          proveedor_id: string
+          storage_path: string
+          tamano?: number
+          tipo?: string
+        }
+        Update: {
+          controlado?: boolean
+          created_at?: string
+          created_by?: string | null
+          fecha_documento?: string
+          id?: string
+          mime?: string | null
+          nombre?: string
+          org_id?: string
+          proveedor_id?: string
+          storage_path?: string
+          tamano?: number
+          tipo?: string
+        }
+        Relationships: []
+      }
+      proveedor_precios: {
+        Row: {
+          created_at: string
+          id: string
+          org_id: string
+          origen: string | null
+          precio: number
+          producto: string
+          proveedor_id: string
+          unidad: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          org_id: string
+          origen?: string | null
+          precio: number
+          producto: string
+          proveedor_id: string
+          unidad?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          org_id?: string
+          origen?: string | null
+          precio?: number
+          producto?: string
+          proveedor_id?: string
+          unidad?: string | null
+        }
+        Relationships: []
+      }
       proveedores: {
         Row: {
           campos_extra: NonNullable<Json>

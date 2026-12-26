@@ -59,9 +59,10 @@ export const MASCARAS: Record<Mascara, Def> = {
   // Pesos: "$150.000,50". Los puntos son siempre miles y la coma es el decimal.
   pesos: {
     limpiar: (v) => {
-      let s = v.replace(/[^\d,]/g, "");
+      const s = v.replace(/[^\d,]/g, "");
       const i = s.indexOf(",");
-      let ent = i >= 0 ? s.slice(0, i) : s, dec = i >= 0 ? s.slice(i + 1).replace(/,/g, "").slice(0, 2) : null;
+      let ent = i >= 0 ? s.slice(0, i) : s;
+      const dec = i >= 0 ? s.slice(i + 1).replace(/,/g, "").slice(0, 2) : null;
       ent = ent.replace(/^0+(?=\d)/, "").slice(0, 12);
       if (!ent && dec === null) return "";
       ent = (ent || "0").replace(/\B(?=(\d{3})+(?!\d))/g, ".");

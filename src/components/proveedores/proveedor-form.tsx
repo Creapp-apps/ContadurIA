@@ -1,5 +1,5 @@
 "use client";
-import { FileText, Tag, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { startTransition, useActionState, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -12,24 +12,14 @@ import { guardarProveedor, type FormState } from "@/app/(app)/proveedores/action
 import { FIJOS_PROVEEDOR, GRUPO_DEFECTO, SECCIONES_FIJAS, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
 import { CONDICIONES_IVA, TIPOS } from "@/lib/proveedor-schema";
 import type { Fila } from "./proveedores-view";
+import { PestanaDocumentos } from "./pestana-documentos";
+import { PestanaPrecios } from "./pestana-precios";
 
 const ROJO = " border-[#c0392b] bg-[#c0392b]/[.04] ring-2 ring-[#c0392b]/25";
 const baseSinAncho = "h-10 rounded-lg border border-line bg-white px-3 outline-none transition-shadow placeholder:text-ink-40 focus:ring-2 focus:ring-ink/20";
 
 type Pestana = "datos" | "precios" | "documentos";
 const PESTANAS: { id: Pestana; titulo: string }[] = [{ id: "datos", titulo: "Datos generales" }, { id: "precios", titulo: "Lista de precios" }, { id: "documentos", titulo: "Documentos" }];
-
-function Pendiente({ icono: Icono, titulo, texto }: { icono: typeof Tag; titulo: string; texto: string }) {
-  return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="grid place-items-center rounded-2xl bg-wash px-6 py-16 text-center">
-      <div>
-        <Icono className="mx-auto mb-3 size-8 text-ink-40" strokeWidth={1.5} />
-        <p className="font-semibold">{titulo}</p>
-        <p className="mx-auto mt-1 max-w-xs text-ink-40">{texto}</p>
-      </div>
-    </motion.div>
-  );
-}
 
 function MensajeError({ id, children }: { id?: string; children: React.ReactNode }) {
   return (
@@ -281,10 +271,10 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
         })}
       </div>
       <div role="tabpanel" id="panel-precios" aria-labelledby="tab-precios" hidden={pestana !== "precios"} className="flex-1 overflow-auto px-6 py-6">
-        <Pendiente icono={Tag} titulo="Lista de precios" texto="Acá vas a cargar los productos de este proveedor con sus precios." />
+        {p && <PestanaPrecios proveedorId={p.id} puedeEscribir />}
       </div>
       <div role="tabpanel" id="panel-documentos" aria-labelledby="tab-documentos" hidden={pestana !== "documentos"} className="flex-1 overflow-auto px-6 py-6">
-        <Pendiente icono={FileText} titulo="Documentos" texto="Acá vas a adjuntar contratos, constancias y otros archivos del proveedor." />
+        {p && <PestanaDocumentos proveedorId={p.id} puedeEscribir />}
       </div>
       <div role="tabpanel" id="panel-datos" aria-labelledby="tab-datos" hidden={pestana !== "datos"} className={cn("flex-1 space-y-6 overflow-auto px-6 pb-6 pt-5", pestana !== "datos" && "hidden")}>
         {secciones.map((s) => (
