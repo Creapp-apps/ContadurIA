@@ -17,7 +17,7 @@ export async function guardarProveedor(_: FormState, fd: FormData): Promise<Form
   if (!parsed.success) {
     const errors: Record<string, string> = {};
     for (const i of parsed.error.issues) errors[String(i.path[0])] ??= i.message;
-    return { errors, message: "Revisá los campos marcados." };
+    return { errors, message: "Error al guardar. Por favor revisá la información que está mal." };
   }
 
   // Campos propios definidos en Configuración: llegan como x_<clave> y se validan según su tipo.
@@ -38,7 +38,7 @@ export async function guardarProveedor(_: FormState, fd: FormData): Promise<Form
       extra[d.clave] = n;
     } else extra[d.clave] = v;
   }
-  if (Object.keys(errExtra).length) return { errors: errExtra, message: "Revisá los campos marcados." };
+  if (Object.keys(errExtra).length) return { errors: errExtra, message: "Error al guardar. Por favor revisá la información que está mal." };
 
   // Los campos que la empresa ocultó no vienen en el formulario: se dejan como están para no borrar datos.
   const { data: cfg } = await ctx.supabase.from("campos_fijos_config").select("clave").eq("entidad", "proveedor").eq("oculto", true);

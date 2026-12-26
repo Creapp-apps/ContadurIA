@@ -1,4 +1,5 @@
 "use client";
+import { TriangleAlert } from "lucide-react";
 import { startTransition, useActionState, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InputMask } from "@/components/ui/input-mask";
@@ -8,6 +9,43 @@ import { guardarProveedor, type FormState } from "@/app/(app)/proveedores/action
 import { FIJOS_PROVEEDOR, GRUPO_DEFECTO, SECCIONES_FIJAS, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
 import { CONDICIONES_IVA, TIPOS } from "@/lib/proveedor-schema";
 import type { Fila } from "./proveedores-view";
+
+const MSG_ERROR = "Error al guardar. Por favor revisá la información que está mal.";
+const ROJO = " border-[#c0392b] bg-[#c0392b]/[.04] ring-2 ring-[#c0392b]/25";
+const baseSinAncho = "h-10 rounded-lg border border-line bg-white px-3 outline-none transition-shadow placeholder:text-ink-40 focus:ring-2 focus:ring-ink/20";
+
+function MensajeError({ id, children }: { id?: string; children: React.ReactNode }) {
+  return (
+    <p id={id} role="alert" className="mt-1.5 flex items-start gap-1.5 rounded-md bg-[#c0392b]/10 px-2 py-1.5 text-xs font-medium text-[#c0392b]">
+      <TriangleAlert className="mt-px size-3.5 flex-none" /> <span>{children}</span>
+    </p>
+  );
+}
+
+// Validación previa al guardado (la misma que corre el servidor): si algo falla, no se envía.
+const MASCARA_DE: Record<string, Mascara> = { cuit: "cuit", email: "email", codigo_postal: "cp", pagina_web: "url" };
+function validarTelefono(car: string, num: string): string | null {
+  if (!car && !num) return null;
+  if (car.length < 2) return "Falta la característica (2 a 4 dígitos, sin el 0).";
+  if (num.length < 6) return "Falta el número (6 a 8 dígitos, sin el 15).";
+  if (car.length + num.length !== 10) return "Característica + número deben sumar 10 dígitos (sin 0 ni 15).";
+  return null;
+}
+function validarFormulario(fd: FormData): Record<string, string> {
+  const errs: Record<string, string> = {};
+  if (!String(fd.get("nombre") ?? "").trim()) errs.nombre = "El nombre del proveedor es obligatorio.";
+  for (const [campo, m] of Object.entries(MASCARA_DE)) {
+    if (!fd.has(campo)) continue;
+    const msg = MASCARAS[m].validar?.(String(fd.get(campo) ?? ""));
+    if (msg) errs[campo] = msg;
+  }
+  if (fd.has("telefono")) {
+    const [car = "", num = ""] = String(fd.get("telefono") ?? "").split(" ");
+    const msg = validarTelefono(car, num);
+    if (msg) errs.telefono = msg;
+  }
+  return errs;
+}
 
 const base = "h-10 w-full rounded-lg border border-line bg-white px-3 outline-none transition-shadow placeholder:text-ink-40 focus:ring-2 focus:ring-ink/20";
 
@@ -22,14 +60,14 @@ function Campo({ name, label, errors, defaultValue, className, mascara, ...rest 
       <label htmlFor={name} className="mb-1 block text-xs text-ink-60">{label}</label>
       {mascara ? (
         <InputMask mascara={mascara} id={name} name={name} defaultValue={defaultValue ?? ""} aria-invalid={!!mensaje} aria-describedby={mensaje ? `${name}-err` : undefined}
-          className={base + (mensaje ? " border-[#c0392b]" : "")} {...rest}
+          className={base + (mensaje ? ROJO : "")} {...rest}
           onChange={(e) => { const v = e.currentTarget.value; setLocal(def?.completo?.(v) ? def.validar?.(v) ?? null : null); rest.onChange?.(e); }}
           onBlur={(e) => { setLocal(def?.validar?.(e.currentTarget.value) ?? null); rest.onBlur?.(e); }} />
       ) : (
         <input id={name} name={name} defaultValue={defaultValue ?? ""} aria-invalid={!!err} aria-describedby={err ? `${name}-err` : undefined}
-          className={base + (err ? " border-[#c0392b]" : "")} {...rest} />
+          className={base + (err ? ROJO : "")} {...rest} />
       )}
-      {mensaje && <p id={`${name}-err`} className="mt-1 text-xs text-[#c0392b]">{mensaje}</p>}
+      {mensaje && <MensajeError id={`${name}-err`}>{mensaje}</MensajeError>}
     </div>
   );
 }
@@ -49,12 +87,9 @@ function CampoTelefono({ name, label, errors, defaultValue, className }: { name:
   const [car, setCar] = useState(ini[0]), [num, setNum] = useState(ini[1]);
   const [tocado, setTocado] = useState(false);
   const solo = (v: string, max: number) => v.replace(/\D/g, "").slice(0, max);
-  const local = !tocado ? null : (!car && !num) ? null
-    : car.length < 2 ? "Falta la característica (2 a 4 dígitos, sin el 0)."
-    : num.length < 6 ? "Falta el número (6 a 8 dígitos, sin el 15)."
-    : car.length + num.length !== 10 ? "Característica + número deben sumar 10 dígitos (sin 0 ni 15)." : null;
+  const local = tocado ? validarTelefono(car, num) : null;
   const mensaje = errors?.[name] ?? local;
-  const cls = base + (mensaje ? " border-[#c0392b]" : "");
+  const cls = baseSinAncho + (mensaje ? ROJO : "");
   return (
     <div className={className}>
       <label htmlFor={`${name}_car`} className="mb-1 block text-xs text-ink-60">{label}</label>
@@ -64,9 +99,9 @@ function CampoTelefono({ name, label, errors, defaultValue, className }: { name:
           onChange={(e) => setCar(solo(e.target.value, 4))} onBlur={() => setTocado(true)} className={cls + " w-20 shrink-0 text-center"} />
         <span className="text-ink-40" aria-hidden>–</span>
         <input id={`${name}_num`} aria-label="Número de teléfono" aria-invalid={!!mensaje} value={num} inputMode="numeric" autoComplete="off" placeholder="2345 6789" maxLength={8}
-          onChange={(e) => setNum(solo(e.target.value, 8))} onBlur={() => setTocado(true)} className={cls} />
+          onChange={(e) => setNum(solo(e.target.value, 8))} onBlur={() => setTocado(true)} className={cls + " min-w-0 flex-1"} />
       </div>
-      {mensaje && <p role="alert" className="mt-1 text-xs text-[#c0392b]">{mensaje}</p>}
+      {mensaje && <MensajeError>{mensaje}</MensajeError>}
     </div>
   );
 }
@@ -82,8 +117,8 @@ function Selector({ name, label, opciones, defaultValue, errors, requerido }: { 
   return (
     <div>
       <label htmlFor={name} className="mb-1 block text-xs text-ink-60">{label}</label>
-      <Select id={name} name={name} defaultValue={defaultValue ?? ""} required={requerido} aria-invalid={!!err} options={opciones} className={err ? "border-[#c0392b]" : undefined} />
-      {err && <p className="mt-1 text-xs text-[#c0392b]">{err}</p>}
+      <Select id={name} name={name} defaultValue={defaultValue ?? ""} required={requerido} aria-invalid={!!err} options={opciones} className={err ? ROJO : undefined} />
+      {err && <MensajeError>{err}</MensajeError>}
     </div>
   );
 }
@@ -94,7 +129,12 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
     if (r.ok) onDone();
     return r;
   }, {});
-  const e = state.errors, p = proveedor;
+  // Errores del cliente (previos al envío) + del servidor. Un error desaparece cuando se edita ese campo.
+  const [cliente, setCliente] = useState<Record<string, string>>({});
+  const [tocados, setTocados] = useState<Set<string>>(new Set());
+  const [aviso, setAviso] = useState(false);
+  const e = Object.fromEntries(Object.entries({ ...state.errors, ...cliente }).filter(([k]) => !tocados.has(k)));
+  const p = proveedor;
   const cfg = new Map(fijos.map((f) => [f.clave, f]));
   const oculto = (k: string) => cfg.get(k)?.oculto === true;
   const L = (k: string) => cfg.get(k)?.etiqueta || FIJOS_PROVEEDOR.find((f) => f.clave === k)?.etiqueta || k;
@@ -155,10 +195,31 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
 
   return (
     <form
+      noValidate
+      onInput={(ev) => {
+        const n = (ev.target as HTMLInputElement).name;
+        const clave = n === "" ? (ev.target as HTMLElement).id.replace(/_(car|num)$/, "") : n;
+        if (clave) setTocados((t) => new Set(t).add(clave));
+      }}
       onSubmit={(ev) => {
         // Sin action={}: React 19 vaciaría el formulario tras un envío con errores.
         ev.preventDefault();
-        const fd = new FormData(ev.currentTarget);
+        const form = ev.currentTarget;
+        // noValidate: los obligatorios los validamos acá para mostrarlos con el mismo estilo.
+        const fd = new FormData(form);
+        const errs = validarFormulario(fd);
+        for (const el of form.querySelectorAll<HTMLInputElement>("input[required]")) {
+          if (!el.value.trim() && el.name && !errs[el.name]) errs[el.name] = "Este campo es obligatorio.";
+        }
+        setTocados(new Set());
+        if (Object.keys(errs).length) {
+          setCliente(errs); setAviso(true);
+          const primero = Object.keys(errs)[0];
+          const el = document.getElementById(primero) ?? document.getElementById(`${primero}_car`);
+          el?.scrollIntoView({ block: "center", behavior: "smooth" }); el?.focus({ preventScroll: true });
+          return;
+        }
+        setCliente({}); setAviso(false);
         startTransition(() => action(fd));
       }}
       onKeyDown={(ev) => {
@@ -182,7 +243,9 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
         ))}
       </div>
       <div className="flex items-center gap-3 border-t border-line px-6 py-4">
-        {state.message && <p role="alert" className="mr-auto text-xs text-[#c0392b]">{state.message}</p>}
+        {(aviso || state.message) && (
+          <p role="alert" className="mr-auto flex items-center gap-1.5 rounded-md bg-[#c0392b]/10 px-3 py-2 text-xs font-medium text-[#c0392b]"><TriangleAlert className="size-4 flex-none" /> {aviso ? MSG_ERROR : state.message}</p>
+        )}
         <button type="button" onClick={onCancel} className="ml-auto h-10 rounded-lg px-4 text-ink-60 transition-colors hover:bg-wash">Cancelar</button>
         <button type="submit" disabled={pending} className="h-10 rounded-lg bg-ink px-5 font-medium text-white disabled:opacity-60">
           {pending ? "Guardando…" : p ? "Guardar cambios" : "Crear proveedor"}
