@@ -10,7 +10,7 @@ import { avisar, confirmar } from "@/lib/confirmar";
 import { formatARS } from "@/lib/format";
 import { formatPesos, parsePesos } from "@/lib/pesos";
 
-type Borrador = { id: string; producto: string; unidad: string; precio: string; origen: string };
+type Borrador = { id: string; codigo: string; producto: string; unidad: string; precio: string; origen: string };
 const celda = "h-9 w-full rounded-md border border-transparent bg-transparent px-2 outline-none hover:border-line focus:border-line focus:bg-white focus:ring-2 focus:ring-ink/10";
 const MAX = 4 * 1024 * 1024;
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.csv,application/pdf,image/jpeg,image/png,image/webp";
@@ -56,9 +56,9 @@ export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: st
       const j = await r.json().catch(() => ({}));
       frenar(id);
       if (!r.ok) { actualizar(id, { estado: "error", detalle: j.message ?? "No se pudo leer el contenido." }); return; }
-      const items = (j.items ?? []) as { producto: string; unidad: string | null; precio: number }[];
+      const items = (j.items ?? []) as { codigo: string | null; producto: string; unidad: string | null; precio: number }[];
       if (!items.length) { actualizar(id, { estado: "error", progreso: 100, detalle: "No encontramos productos con precio." }); return; }
-      setBorrador((b) => [...b, ...items.map((it) => ({ id: crypto.randomUUID(), producto: it.producto, unidad: it.unidad ?? "", precio: formatPesos(it.precio), origen: nombre }))]);
+      setBorrador((b) => [...b, ...items.map((it) => ({ id: crypto.randomUUID(), codigo: it.codigo ?? "", producto: it.producto, unidad: it.unidad ?? "", precio: formatPesos(it.precio), origen: nombre }))]);
       actualizar(id, { estado: "listo", progreso: 100, detalle: `${items.length} productos detectados` });
     } catch {
       frenar(id); actualizar(id, { estado: "error", detalle: "Falló la conexión. Probá de nuevo." });
@@ -68,7 +68,7 @@ export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: st
   const editar = (id: string, c: Partial<Borrador>) => setBorrador((x) => x.map((y) => (y.id === id ? { ...y, ...c } : y)));
 
   async function guardar() {
-    const filas = borrador.map((b) => ({ producto: b.producto, unidad: b.unidad || null, precio: parsePesos(b.precio), origen: b.origen }));
+    const filas = borrador.map((b) => ({ codigo: b.codigo.trim() || null, producto: b.producto, unidad: b.unidad || null, precio: parsePesos(b.precio), origen: b.origen }));
     if (filas.some((f) => !f.producto.trim() || Number.isNaN(f.precio))) { await avisar("Revisá la lista", "Hay productos sin nombre o con un precio inválido. Corregilos o quitalos antes de guardar."); return; }
     setGuardando(true);
     const r = await guardarPrecios(proveedorId, filas);
@@ -123,10 +123,11 @@ export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: st
             </div>
             <div className="max-h-72 overflow-auto rounded-xl bg-white">
               <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-white text-left text-xs text-ink-40"><tr><th className="px-3 py-2 font-normal">Producto</th><th className="w-28 px-1 py-2 font-normal">Unidad</th><th className="w-32 px-1 py-2 font-normal">Precio</th><th className="w-10" /></tr></thead>
+                <thead className="sticky top-0 bg-white text-left text-xs text-ink-40"><tr><th className="w-28 px-1 py-2 pl-3 font-normal">Cód. producto</th><th className="px-3 py-2 font-normal">Producto</th><th className="w-28 px-1 py-2 font-normal">Unidad</th><th className="w-32 px-1 py-2 font-normal">Precio</th><th className="w-10" /></tr></thead>
                 <tbody>
                   {borrador.map((b) => (
                     <tr key={b.id} className="border-t border-line">
+                      <td className="px-1 py-0.5"><input className={celda} defaultValue={b.codigo} placeholder="-" aria-label="Código de producto" onChange={(e) => editar(b.id, { codigo: e.target.value })} /></td>
                       <td className="px-1 py-0.5"><input className={celda} defaultValue={b.producto} aria-label="Producto" onChange={(e) => editar(b.id, { producto: e.target.value })} /></td>
                       <td className="px-1 py-0.5"><input className={celda} defaultValue={b.unidad} aria-label="Unidad" onChange={(e) => editar(b.id, { unidad: e.target.value })} /></td>
                       <td className="px-1 py-0.5"><InputMask mascara="pesos" className={celda + " tabular-nums"} defaultValue={b.precio} aria-label="Precio" onChange={(e) => editar(b.id, { precio: e.currentTarget.value })} /></td>
@@ -161,6 +162,7 @@ export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: st
                 <tbody>
                   {visibles.map((g) => (
                     <tr key={g.id} className="border-b border-line last:border-0">
+                      <td className="w-28 px-3 py-2.5 text-ink-60 tabular-nums">{g.codigo ?? "-"}</td>
                       <td className="px-3 py-2.5"><b className="font-medium">{g.producto}</b>{g.origen && <span className="block text-xs text-ink-40">de {g.origen}</span>}</td>
                       <td className="px-3 py-2.5 text-ink-60">{g.unidad ?? "—"}</td>
                       <td className="whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums">{formatARS(g.precio)}</td>

@@ -3,8 +3,9 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, Check, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { cambiarEstadoPedido, guardarPedido, recibirPedido } from "@/app/(app)/pedidos/actions";
+import { listarPrecios, type Precio } from "@/app/(app)/proveedores/archivos-actions";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CountUp } from "@/components/ui/count-up";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -26,7 +27,7 @@ type Pedido = Database["public"]["Tables"]["pedidos_compra"]["Row"] & {
 };
 type Prov = { id: string; nombre: string; condicion_iva: string | null; plazo_pago_dias: number | null };
 type Prod = { id: string; sku: string; nombre: string; color: string | null; costo_actual: number };
-type Item = { key: string; producto_id: string; codigo_proveedor: string; descripcion: string; color: string; precio: string; cantidad: string; iva: string; recuperable: boolean };
+type Item = { key: string; lista_id: string; producto_id: string; codigo_proveedor: string; descripcion: string; color: string; precio: string; cantidad: string; iva: string; recuperable: boolean };
 type Imp = { key: string; tipo: string; descripcion: string; monto: string; recuperable: boolean };
 
 const PASOS = [["borrador", "Borrador"], ["confirmado", "Confirmado"], ["en_camino", "En camino"], ["recibido", "Recibido"]] as const;
@@ -34,7 +35,7 @@ const TIPOS_IMP = [["percepcion_iibb", "Percepción IIBB"], ["percepcion_iva", "
 const IVAS = ["0", "10.5", "21", "27"];
 let seq = 0;
 const nuevaKey = () => `k${++seq}`;
-const itemVacio = (): Item => ({ key: nuevaKey(), producto_id: "", codigo_proveedor: "", descripcion: "", color: "", precio: "", cantidad: "1", iva: "21", recuperable: true });
+const itemVacio = (): Item => ({ key: nuevaKey(), lista_id: "", producto_id: "", codigo_proveedor: "", descripcion: "", color: "", precio: "", cantidad: "1", iva: "21", recuperable: true });
 
 export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: { pedido: Pedido | null; proveedores: Prov[]; productos: Prod[]; puedeEscribir: boolean }) {
   const router = useRouter();
@@ -49,7 +50,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
   const [otros, setOtros] = useState(pedido ? String(Number(pedido.otros_cargos) || "") : "");
   const [obs, setObs] = useState(pedido?.observaciones ?? "");
   const [items, setItems] = useState<Item[]>(pedido?.items.length
-    ? pedido.items.map((i) => ({ key: nuevaKey(), producto_id: i.producto_id ?? "", codigo_proveedor: i.codigo_proveedor ?? "", descripcion: i.descripcion, color: i.color ?? "", precio: String(Number(i.precio_unitario)), cantidad: String(Number(i.cantidad)), iva: String(Number(i.iva_alicuota)), recuperable: i.iva_recuperable }))
+    ? pedido.items.map((i) => ({ key: nuevaKey(), lista_id: "", producto_id: i.producto_id ?? "", codigo_proveedor: i.codigo_proveedor ?? "", descripcion: i.descripcion, color: i.color ?? "", precio: String(Number(i.precio_unitario)), cantidad: String(Number(i.cantidad)), iva: String(Number(i.iva_alicuota)), recuperable: i.iva_recuperable }))
     : [itemVacio()]);
   const [imps, setImps] = useState<Imp[]>((pedido?.impuestos ?? []).map((i) => ({ key: nuevaKey(), tipo: i.tipo, descripcion: i.descripcion ?? "", monto: String(Number(i.monto)), recuperable: i.recuperable })));
 
@@ -71,9 +72,23 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
   }, [items, envio, otros, imps]);
 
   const setItem = (key: string, patch: Partial<Item>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
+  // Lista de precios del proveedor elegido (se carga sola y se guarda para no volver a pedirla).
+  const [listas, setListas] = useState<Record<string, Precio[]>>({});
+  useEffect(() => {
+    if (!proveedorId) return;
+    let vivo = true;
+    void listarPrecios(proveedorId).then((d) => vivo && setListas((l) => (l[proveedorId] ? l : { ...l, [proveedorId]: d })));
+    return () => { vivo = false; };
+  }, [proveedorId]);
+  const lista = listas[proveedorId] ?? [];
+  const cargandoLista = !!proveedorId && !listas[proveedorId];
+
   const elegirProducto = (key: string, id: string) => {
-    const p = productos.find((x) => x.id === id);
-    setItem(key, p ? { producto_id: id, descripcion: p.nombre, color: p.color ?? "", codigo_proveedor: "" } : { producto_id: "" });
+    const l = lista.find((x) => x.id === id);
+    if (!l) { setItem(key, { lista_id: "", producto_id: "" }); return; }
+    // Si el producto coincide exactamente con uno de stock, se vincula para que la recepción sume stock.
+    const stock = productos.find((x) => x.nombre.trim().toLowerCase() === l.producto.trim().toLowerCase());
+    setItem(key, { lista_id: id, producto_id: stock?.id ?? "", descripcion: l.producto, color: stock?.color ?? "", codigo_proveedor: l.codigo ?? "", precio: String(l.precio).replace(".", ",") });
   };
   const elegirProveedor = (id: string) => {
     setProveedorId(id);
@@ -150,7 +165,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
           <table className="w-full min-w-[1040px]">
             <thead>
               <tr className="bg-ink text-left text-xs font-medium text-white">
-                {["Cód. proveedor", "Producto", "Color", "Precio unit. final", "Cant.", "IVA %", "Subtotal", "Costo real unit.", ""].map((h, i, a) => (
+                {["Cód. producto", "Producto", "Color", "Precio unit. final", "Cant.", "IVA %", "Subtotal", "Costo real unit.", ""].map((h, i, a) => (
                   <th key={h + i} className={cn("px-2 py-2.5 font-medium", i === 0 && "rounded-l-lg", i === a.length - 1 && "rounded-r-lg", i >= 3 && i <= 7 && "text-right")}>{h}</th>
                 ))}
               </tr>
@@ -159,10 +174,12 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
               <AnimatePresence initial={false}>
                 {items.map((it, idx) => (
                   <motion.tr key={it.key} layout="position" initial={{ opacity: 0, x: -36, scale: 0.97 }} animate={{ opacity: 1, x: 0, scale: 1, transition: { type: "spring", stiffness: 420, damping: 20 } }} exit={{ opacity: 0, x: 110, scale: 0.95, transition: { duration: 0.3, ease: [0.4, 0, 0.9, 0.5] } }} className="border-b border-line align-top">
-                    <td className="p-1"><input aria-label="Código del proveedor" value={it.codigo_proveedor} onChange={(e) => setItem(it.key, { codigo_proveedor: e.target.value })} className={celda} /></td>
+                    <td className="p-1"><input aria-label="Código del producto" placeholder="-" value={it.codigo_proveedor} onChange={(e) => setItem(it.key, { codigo_proveedor: e.target.value })} className={celda} /></td>
                     <td className="p-1" style={{ minWidth: 220 }}>
-                      <Select aria-label="Producto de stock" value={it.producto_id} onChange={(v) => elegirProducto(it.key, v)} placeholder="Otro (sin stock)" options={productos.map((p) => [p.id, p.nombre] as const)} className={celda} />
-                      {!it.producto_id && <input aria-label="Descripción" placeholder="Descripción" value={it.descripcion} onChange={(e) => setItem(it.key, { descripcion: e.target.value })} className={celda + " mt-1"} />}
+                      <Select aria-label="Producto de la lista del proveedor" value={it.lista_id} onChange={(v) => elegirProducto(it.key, v)}
+                        placeholder={!proveedorId ? "Elegí primero un proveedor" : cargandoLista ? "Cargando lista…" : lista.length ? "Otro (escribir a mano)" : "Sin lista de precios (escribir a mano)"}
+                        options={lista.map((l) => [l.id, `${l.codigo ? l.codigo + " · " : ""}${l.producto}`] as const)} className={celda} />
+                      {!it.lista_id && <input aria-label="Descripción" placeholder="Descripción" value={it.descripcion} onChange={(e) => setItem(it.key, { descripcion: e.target.value })} className={celda + " mt-1"} />}
                     </td>
                     <td className="p-1"><input aria-label="Color" value={it.color} onChange={(e) => setItem(it.key, { color: e.target.value })} className={celda} /></td>
                     <td className="p-1"><InputMask mascara="importe" aria-label="Precio unitario final" value={it.precio} onChange={(e) => setItem(it.key, { precio: e.target.value })} className={celda + " text-right tabular-nums"} /></td>

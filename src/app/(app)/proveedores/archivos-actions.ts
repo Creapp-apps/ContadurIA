@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { getContext } from "@/lib/auth";
 import { TIPOS_DOCUMENTO } from "@/lib/documentos";
 
-export type Precio = { id: string; producto: string; unidad: string | null; precio: number; origen: string | null; created_at: string };
+export type Precio = { id: string; codigo: string | null; producto: string; unidad: string | null; precio: number; origen: string | null; created_at: string };
 export type Documento = { id: string; nombre: string; tipo: string; mime: string | null; tamano: number; fecha_documento: string; controlado: boolean; created_at: string };
 export type Resultado = { ok: boolean; message?: string };
 
@@ -13,16 +13,16 @@ const sinPermiso: Resultado = { ok: false, message: "Tu rol solo permite ver los
 // ─────────── Lista de precios ───────────
 export async function listarPrecios(proveedorId: string): Promise<Precio[]> {
   const ctx = await getContext();
-  const { data } = await ctx.supabase.from("proveedor_precios").select("id, producto, unidad, precio, origen, created_at")
+  const { data } = await ctx.supabase.from("proveedor_precios").select("id, codigo, producto, unidad, precio, origen, created_at")
     .eq("proveedor_id", proveedorId).order("producto").limit(2000);
   return (data ?? []) as Precio[];
 }
 
-export async function guardarPrecios(proveedorId: string, filas: { producto: string; unidad: string | null; precio: number; origen?: string | null }[]): Promise<Resultado & { guardados?: number }> {
+export async function guardarPrecios(proveedorId: string, filas: { codigo?: string | null; producto: string; unidad: string | null; precio: number; origen?: string | null }[]): Promise<Resultado & { guardados?: number }> {
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return sinPermiso;
   const validas = filas
-    .map((f) => ({ producto: String(f.producto ?? "").trim().slice(0, 200), unidad: f.unidad?.trim() ? f.unidad.trim().slice(0, 60) : null, precio: Number(f.precio), origen: f.origen?.slice(0, 200) || null }))
+    .map((f) => ({ codigo: f.codigo?.trim() ? f.codigo.trim().slice(0, 40) : null, producto: String(f.producto ?? "").trim().slice(0, 200), unidad: f.unidad?.trim() ? f.unidad.trim().slice(0, 60) : null, precio: Number(f.precio), origen: f.origen?.slice(0, 200) || null }))
     .filter((f) => f.producto && Number.isFinite(f.precio) && f.precio >= 0);
   if (!validas.length) return { ok: false, message: "No hay productos válidos para guardar." };
   const { error } = await ctx.supabase.from("proveedor_precios").insert(validas.map((f) => ({ ...f, org_id: ctx.orgId, proveedor_id: proveedorId })));
