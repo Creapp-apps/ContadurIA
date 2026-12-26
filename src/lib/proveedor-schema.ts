@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { cpValido, cuitValido, telefonoValido, urlValida } from "./validaciones";
+import { cpValido, cuitValido, emailValido, telefonoValido, urlValida } from "./validaciones";
 
 export { cuitValido } from "./validaciones";
 export const formatoCuit = (c: string) => { const d = c.replace(/\D/g, ""); return `${d.slice(0, 2)}-${d.slice(2, 10)}-${d.slice(10)}`; };
@@ -12,7 +12,7 @@ const entero = z.string().trim().transform((v, ctx) => {
 });
 const importe = z.string().trim().transform((v, ctx) => {
   if (v === "") return null;
-  const n = Number(v.replace(/\./g, "").replace(",", "."));
+  const n = Number(v.replace(/[$\s]/g, "").replace(/\./g, "").replace(",", "."));
   if (!Number.isFinite(n) || n < 0) { ctx.issues.push({ code: "custom", message: "Ingresá un importe válido.", input: v }); return z.NEVER; }
   return n;
 });
@@ -29,7 +29,7 @@ export const proveedorSchema = z.object({
   cuit: txt.refine((v) => v === null || cuitValido(v), "El CUIT no es válido.").transform((v) => (v ? formatoCuit(v) : null)),
   direccion: txt, ciudad: txt, provincia: txt,
   codigo_postal: txt.refine((v) => v === null || cpValido(v), "El código postal tiene 4 dígitos."),
-  email: txt.refine((v) => v === null || z.email().safeParse(v).success, "Ingresá un email válido."),
+  email: txt.refine((v) => v === null || (z.email().safeParse(v).success && emailValido(v)), "Revisá el email: parece mal escrito (¿termina en .com?)."),
   telefono: txt.refine((v) => v === null || telefonoValido(v), "Un teléfono tiene entre 8 y 13 dígitos, con código de área."),
   pagina_web: txt.refine((v) => v === null || urlValida(v), "Ingresá una dirección válida, por ejemplo www.proveedor.com."),
   rubro: txt,

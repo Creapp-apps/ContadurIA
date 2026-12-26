@@ -1,6 +1,6 @@
 import { cpValido, emailValido, cuitValido, telefonoValido, urlValida } from "./validaciones";
 
-export type Mascara = "email" | "cuit" | "telefono" | "cp" | "entero" | "importe" | "cantidad" | "cantidad4" | "porcentaje" | "ajuste" | "url";
+export type Mascara = "email" | "cuit" | "telefono" | "cp" | "entero" | "importe" | "pesos" | "cantidad" | "cantidad4" | "porcentaje" | "ajuste" | "url";
 
 type Def = {
   /** Deja solo los caracteres permitidos y aplica el formato fijo. */
@@ -36,7 +36,7 @@ const esNumerico = (c: string) => /[\d,-]/.test(c);
 export const MASCARAS: Record<Mascara, Def> = {
   email: {
     limpiar: (v) => v.replace(/\s/g, "").toLowerCase().slice(0, 120), sig: () => true, inputMode: "text", placeholder: "nombre@empresa.com",
-    validar: (v) => (!v.trim() || emailValido(v) ? null : "Ingresá un email válido, por ejemplo nombre@empresa.com."),
+    validar: (v) => (!v.trim() || emailValido(v) ? null : "Revisá el email: parece mal escrito (¿termina en .com?). Ejemplo: nombre@empresa.com."),
   },
   cuit: {
     limpiar: (v) => { const d = digitos(v, 11); return d.length <= 2 ? d : d.length <= 10 ? `${d.slice(0, 2)}-${d.slice(2)}` : `${d.slice(0, 2)}-${d.slice(2, 10)}-${d.slice(10)}`; },
@@ -56,6 +56,19 @@ export const MASCARAS: Record<Mascara, Def> = {
   },
   entero: { limpiar: (v) => digitos(v, 4), sig: (c) => /\d/.test(c), inputMode: "numeric" },
   importe: { limpiar: (v) => decimal(v, 2), sig: esNumerico, inputMode: "decimal" },
+  // Pesos: "$150.000,50". Los puntos son siempre miles y la coma es el decimal.
+  pesos: {
+    limpiar: (v) => {
+      let s = v.replace(/[^\d,]/g, "");
+      const i = s.indexOf(",");
+      let ent = i >= 0 ? s.slice(0, i) : s, dec = i >= 0 ? s.slice(i + 1).replace(/,/g, "").slice(0, 2) : null;
+      ent = ent.replace(/^0+(?=\d)/, "").slice(0, 12);
+      if (!ent && dec === null) return "";
+      ent = (ent || "0").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+      return "$" + ent + (dec === null ? "" : "," + dec);
+    },
+    sig: (c) => /[\d,]/.test(c), inputMode: "decimal", placeholder: "$0",
+  },
   cantidad: { limpiar: (v) => decimal(v, 3), sig: esNumerico, inputMode: "decimal" },
   cantidad4: { limpiar: (v) => decimal(v, 4), sig: esNumerico, inputMode: "decimal" },
   porcentaje: { limpiar: (v) => { const s = decimal(v, 2); return Number(s.replace(",", ".")) > 100 ? "100" : s; }, sig: esNumerico, inputMode: "decimal" },

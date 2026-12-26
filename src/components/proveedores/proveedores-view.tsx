@@ -1,14 +1,18 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { Pencil, Plus, Power, Search, Truck, Upload } from "lucide-react";
+import { Download, Eye, FileSpreadsheet, FileText, Pencil, Plus, Power, Search, Trash2, Truck, Upload } from "lucide-react";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { cambiarEstado } from "@/app/(app)/proveedores/actions";
+import { cambiarEstado, eliminarProveedor } from "@/app/(app)/proveedores/actions";
 import { formatARS } from "@/lib/format";
 import type { CampoDef, FijoCfg } from "@/lib/campos";
 import type { Database } from "@/types/database";
 import { cn } from "@/lib/utils";
 import { Drawer } from "@/components/ui/drawer";
+import { Tooltip } from "@/components/ui/tooltip";
+import { avisar, confirmar } from "@/lib/confirmar";
+import { exportarExcel, exportarPdf } from "@/lib/exportar-proveedores";
 import { Importar } from "./importar";
+import { FichaProveedor } from "./ficha";
 import { ProveedorForm } from "./proveedor-form";
 
 export type Fila = Database["public"]["Tables"]["proveedores"]["Row"] & { deuda: number; proximo_vencimiento: string | null };
@@ -24,6 +28,9 @@ export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [panel, setPanel] = useState<{ abierto: boolean; proveedor: Fila | null }>({ abierto: false, proveedor: null });
   const [importando, setImportando] = useState(false);
+  const [ver, setVer] = useState<Fila | null>(null);
+  const [menuExp, setMenuExp] = useState(false);
+  const [exportando, setExportando] = useState(false);
   const [, start] = useTransition();
 
   const visibles = useMemo(() => {
@@ -41,6 +48,37 @@ export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas
     return () => window.removeEventListener("keydown", onKey);
   }, [panel.abierto]);
 
+  const alternarEstado = async (f: Fila) => {
+    const activar = f.estado !== "activo";
+    const ok = await confirmar({
+      titulo: activar ? "¿Querés activar este proveedor?" : "¿Querés desactivar este proveedor?",
+      mensaje: activar ? `${f.nombre} vuelve a estar disponible para nuevos pedidos.` : `${f.nombre} deja de estar disponible para nuevos pedidos. Sus datos y su historial se conservan.`,
+      confirmar: activar ? "Activar" : "Desactivar",
+    });
+    if (ok) start(() => cambiarEstado(f.id, activar ? "activo" : "inactivo"));
+  };
+  const borrar = async (f: Fila) => {
+    const ok = await confirmar({ titulo: "¿Eliminar este proveedor?", mensaje: `Se elimina ${f.nombre} de forma definitiva. No se puede deshacer.`, confirmar: "Eliminar", peligro: true });
+    if (!ok) return;
+    const r = await eliminarProveedor(f.id);
+    if (!r.ok) await avisar("No se pudo eliminar", r.message);
+  };
+
+  useEffect(() => {
+    if (!menuExp) return;
+    const cerrarMenu = () => setMenuExp(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && cerrarMenu();
+    window.addEventListener("click", cerrarMenu);
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("click", cerrarMenu); window.removeEventListener("keydown", onKey); };
+  }, [menuExp]);
+  const exportar = async (tipo: "xlsx" | "pdf") => {
+    setMenuExp(false); setExportando(true);
+    try { await (tipo === "xlsx" ? exportarExcel(visibles) : exportarPdf(visibles)); }
+    catch { await avisar("No se pudo exportar", "Probá de nuevo en unos segundos."); }
+    finally { setExportando(false); }
+  };
+
   const activos = filas.filter((f) => f.estado === "activo").length;
   const deudaTotal = filas.reduce((s, f) => s + f.deuda, 0);
 
@@ -53,6 +91,21 @@ export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas
         </div>
         {puedeEscribir && (
           <div className="ml-auto flex items-center gap-2">
+            <div className="relative">
+              <button onClick={(e) => { e.stopPropagation(); setMenuExp((v) => !v); }} disabled={exportando || visibles.length === 0} aria-haspopup="menu" aria-expanded={menuExp}
+                className="flex h-10 items-center gap-2 rounded-lg bg-wash px-4 text-ink-60 transition-colors hover:text-ink disabled:opacity-50">
+                <Download className="size-4" /> {exportando ? "Exportando…" : "Exportar"}
+              </button>
+              <AnimatePresence>
+                {menuExp && (
+                  <motion.div role="menu" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.12 }}
+                    className="absolute right-0 top-full z-40 mt-2 w-44 rounded-xl border border-line bg-white p-1 shadow-lg">
+                    <button role="menuitem" onClick={() => exportar("xlsx")} className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-wash"><FileSpreadsheet className="size-4 text-ink-60" /> Excel (.xlsx)</button>
+                    <button role="menuitem" onClick={() => exportar("pdf")} className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-wash"><FileText className="size-4 text-ink-60" /> PDF</button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
             <button onClick={() => setImportando(true)} className="flex h-10 items-center gap-2 rounded-lg bg-wash px-4 text-ink-60 transition-colors hover:text-ink">
               <Upload className="size-4" /> Importar
             </button>
@@ -120,11 +173,23 @@ export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas
                     <td className="px-3 py-3"><span className={cn("rounded-full px-2 py-0.5 text-xs", f.estado === "activo" ? "bg-snow-green" : "bg-wash")}>{f.estado === "activo" ? "Activo" : "Inactivo"}</span></td>
                     <td className="px-3 py-3 text-right">
                       <span className="inline-flex gap-1" onClick={(e) => e.stopPropagation()}>
-                        <button aria-label={`Editar ${f.nombre}`} onClick={() => setPanel({ abierto: true, proveedor: f })} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><Pencil className="size-4" /></button>
+                        <Tooltip texto="Ver ficha">
+                          <button aria-label={`Ver ficha de ${f.nombre}`} onClick={() => setVer(f)} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><Eye className="size-4" /></button>
+                        </Tooltip>
+                        <Tooltip texto="Editar proveedor">
+                          <button aria-label={`Editar ${f.nombre}`} onClick={() => setPanel({ abierto: true, proveedor: f })} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><Pencil className="size-4" /></button>
+                        </Tooltip>
                         {puedeEscribir && (
-                          <button aria-label={f.estado === "activo" ? `Desactivar ${f.nombre}` : `Activar ${f.nombre}`}
-                            onClick={() => start(() => cambiarEstado(f.id, f.estado === "activo" ? "inactivo" : "activo"))}
-                            className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><Power className="size-4" /></button>
+                          <>
+                            <Tooltip texto={f.estado === "activo" ? "Desactivar proveedor" : "Activar proveedor"}>
+                              <button aria-label={f.estado === "activo" ? `Desactivar ${f.nombre}` : `Activar ${f.nombre}`} onClick={() => alternarEstado(f)}
+                                className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><Power className="size-4" /></button>
+                            </Tooltip>
+                            <Tooltip texto="Eliminar proveedor">
+                              <button aria-label={`Eliminar ${f.nombre}`} onClick={() => borrar(f)}
+                                className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-[#c0392b]/10 hover:text-[#c0392b]"><Trash2 className="size-4" /></button>
+                            </Tooltip>
+                          </>
                         )}
                       </span>
                     </td>
@@ -139,6 +204,9 @@ export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas
 
       <Drawer open={panel.abierto} onClose={cerrar} title={panel.proveedor ? panel.proveedor.nombre : "Nuevo proveedor"} subtitle={panel.proveedor ? `#${String(panel.proveedor.codigo).padStart(5, "0")}` : undefined} width={620}>
         {panel.abierto && <ProveedorForm key={panel.proveedor?.id ?? "nuevo"} proveedor={panel.proveedor} campos={campos} fijos={fijos} onDone={cerrar} onCancel={cerrar} />}
+      </Drawer>
+      <Drawer open={!!ver} onClose={() => setVer(null)} title={ver?.nombre ?? ""} subtitle={ver ? `#${String(ver.codigo).padStart(5, "0")}${ver.rubro ? ` · ${ver.rubro}` : ""}` : undefined} width={560}>
+        {ver && <FichaProveedor proveedor={filas.find((x) => x.id === ver.id) ?? ver} campos={campos} fijos={fijos} puedeEscribir={puedeEscribir} onEditar={() => { const f = ver; setVer(null); setPanel({ abierto: true, proveedor: f }); }} />}
       </Drawer>
       <Drawer open={importando} onClose={() => setImportando(false)} title="Importar proveedores" width={640}>
         {importando && <Importar onDone={() => setImportando(false)} />}

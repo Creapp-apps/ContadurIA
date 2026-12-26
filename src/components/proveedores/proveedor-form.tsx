@@ -34,6 +34,49 @@ function Campo({ name, label, errors, defaultValue, className, mascara, ...rest 
   );
 }
 
+/** Teléfono en dos cajas: característica + número. Se guarda junto en un solo campo "carac número". */
+function dividirTelefono(t: string | null | undefined): [string, string] {
+  if (!t) return ["", ""];
+  const partes = t.trim().split(/[\s-]+/).filter(Boolean);
+  if (partes.length >= 2 && /^\(?0?\d{2,4}\)?$/.test(partes[0])) return [partes[0].replace(/\D/g, "").replace(/^0/, ""), partes.slice(1).join("").replace(/\D/g, "")];
+  const d = t.replace(/\D/g, "").replace(/^0/, "");
+  const n = d.startsWith("11") ? 2 : 3;
+  return [d.slice(0, n), d.slice(n)];
+}
+
+function CampoTelefono({ name, label, errors, defaultValue, className }: { name: string; label: string; errors?: Record<string, string>; defaultValue?: string | null; className?: string }) {
+  const [ini] = useState(() => dividirTelefono(defaultValue));
+  const [car, setCar] = useState(ini[0]), [num, setNum] = useState(ini[1]);
+  const [tocado, setTocado] = useState(false);
+  const solo = (v: string, max: number) => v.replace(/\D/g, "").slice(0, max);
+  const local = !tocado ? null : (!car && !num) ? null
+    : car.length < 2 ? "Falta la característica (2 a 4 dígitos, sin el 0)."
+    : num.length < 6 ? "Falta el número (6 a 8 dígitos, sin el 15)."
+    : car.length + num.length !== 10 ? "Característica + número deben sumar 10 dígitos (sin 0 ni 15)." : null;
+  const mensaje = errors?.[name] ?? local;
+  const cls = base + (mensaje ? " border-[#c0392b]" : "");
+  return (
+    <div className={className}>
+      <label htmlFor={`${name}_car`} className="mb-1 block text-xs text-ink-60">{label}</label>
+      <input type="hidden" name={name} value={car || num ? `${car} ${num}`.trim() : ""} />
+      <div className="flex items-center gap-2">
+        <input id={`${name}_car`} aria-label="Característica" aria-invalid={!!mensaje} value={car} inputMode="numeric" autoComplete="off" placeholder="11" maxLength={4}
+          onChange={(e) => setCar(solo(e.target.value, 4))} onBlur={() => setTocado(true)} className={cls + " w-20 shrink-0 text-center"} />
+        <span className="text-ink-40" aria-hidden>–</span>
+        <input id={`${name}_num`} aria-label="Número de teléfono" aria-invalid={!!mensaje} value={num} inputMode="numeric" autoComplete="off" placeholder="2345 6789" maxLength={8}
+          onChange={(e) => setNum(solo(e.target.value, 8))} onBlur={() => setTocado(true)} className={cls} />
+      </div>
+      {mensaje && <p role="alert" className="mt-1 text-xs text-[#c0392b]">{mensaje}</p>}
+    </div>
+  );
+}
+
+const pesosDefecto = (v: string | number | null | undefined) => {
+  if (v == null || v === "") return "";
+  const n = Number(v);
+  return Number.isFinite(n) ? "$" + n.toLocaleString("es-AR", { maximumFractionDigits: 2 }) : String(v);
+};
+
 function Selector({ name, label, opciones, defaultValue, errors, requerido }: { name: string; label: string; opciones: readonly (readonly [string, string])[]; defaultValue?: string | null; errors?: Record<string, string>; requerido?: boolean }) {
   const err = errors?.[name];
   return (
@@ -64,9 +107,9 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
       case "cuit": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.cuit} mascara="cuit" />;
       case "tipo": return <Selector key={k} name={k} label={L(k)} opciones={TIPOS} defaultValue={p?.tipo} />;
       case "condicion_iva": return <Selector key={k} name={k} label={L(k)} opciones={CONDICIONES_IVA} defaultValue={p?.condicion_iva} />;
-      case "telefono": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.telefono} mascara="telefono" />;
+      case "telefono": return <CampoTelefono key={k} name={k} label={L(k)} errors={e} defaultValue={p?.telefono} />;
       case "email": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.email} mascara="email" />;
-      case "compra_minima": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.compra_minima} mascara="importe" />;
+      case "compra_minima": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={pesosDefecto(p?.compra_minima)} mascara="pesos" />;
       case "plazo_entrega_dias": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.plazo_entrega_dias} mascara="entero" />;
       case "plazo_pago_dias": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.plazo_pago_dias} mascara="entero" />;
       case "codigo_postal": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.codigo_postal} mascara="cp" />;
@@ -117,6 +160,15 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
         ev.preventDefault();
         const fd = new FormData(ev.currentTarget);
         startTransition(() => action(fd));
+      }}
+      onKeyDown={(ev) => {
+        // Enter salta a la siguiente celda en vez de guardar (en los campos de texto; los botones y listas siguen igual).
+        if (ev.key !== "Enter" || ev.nativeEvent.isComposing) return;
+        const t = ev.target as HTMLElement;
+        if (t.tagName !== "INPUT" || (t as HTMLInputElement).type === "checkbox") return;
+        ev.preventDefault();
+        const lista = [...ev.currentTarget.querySelectorAll<HTMLElement>("input:not([type=hidden]):not([disabled]), textarea:not([disabled]), button[role=combobox]:not([disabled])")];
+        lista[lista.indexOf(t) + 1]?.focus();
       }}
       className="flex min-h-0 flex-1 flex-col"
     >
