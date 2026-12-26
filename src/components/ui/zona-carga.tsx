@@ -1,6 +1,6 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { CircleAlert, CircleCheck, CloudUpload, Sparkles, X } from "lucide-react";
+import { CircleAlert, CircleCheck, ClipboardPaste, CloudUpload, Sparkles, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -17,8 +17,8 @@ export type CargaArchivo = {
 const tamanoLegible = (b: number) => (b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`);
 const extension = (n: string) => (n.includes(".") ? n.split(".").pop()!.toUpperCase().slice(0, 4) : "ARCH");
 
-export function ZonaCarga({ archivos, onArchivos, onQuitar, accept, titulo, ayuda, etiquetaProceso = "Subiendo…", conIA, disabled }: {
-  archivos: CargaArchivo[]; onArchivos: (f: File[]) => void; onQuitar: (id: string) => void; accept?: string; titulo: string; ayuda: string; etiquetaProceso?: string; conIA?: boolean; disabled?: boolean;
+export function ZonaCarga({ archivos, onArchivos, onQuitar, accept, titulo, ayuda, etiquetaProceso = "Subiendo…", conIA, onTexto, disabled }: {
+  archivos: CargaArchivo[]; onArchivos: (f: File[]) => void; onQuitar: (id: string) => void; accept?: string; titulo: string; ayuda: string; etiquetaProceso?: string; conIA?: boolean; /** Si se pasa, aparece "Ingresar texto" y se acepta pegar (Ctrl+V). Sin argumento = abrir el cuadro de texto. */ onTexto?: (texto?: string) => void; disabled?: boolean;
 }) {
   const [arrastrando, setArrastrando] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -34,6 +34,13 @@ export function ZonaCarga({ archivos, onArchivos, onQuitar, accept, titulo, ayud
         role="button" tabIndex={disabled ? -1 : 0} aria-label={titulo} aria-disabled={disabled}
         onClick={() => !disabled && input.current?.click()}
         onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && !disabled) { e.preventDefault(); input.current?.click(); } }}
+        onPaste={(e) => {
+          // Ctrl+V sobre la zona: archivos/capturas → como si se hubieran soltado; texto → cuadro de texto.
+          const archivos = Array.from(e.clipboardData.files);
+          if (archivos.length) { e.preventDefault(); entregar(archivos); return; }
+          const t = e.clipboardData.getData("text/plain");
+          if (t.trim() && onTexto) { e.preventDefault(); onTexto(t); }
+        }}
         onDragEnter={(e) => { e.preventDefault(); nivel.current++; setArrastrando(true); }}
         onDragLeave={(e) => { e.preventDefault(); if (--nivel.current <= 0) { nivel.current = 0; setArrastrando(false); } }}
         onDragOver={(e) => e.preventDefault()}
@@ -65,9 +72,17 @@ export function ZonaCarga({ archivos, onArchivos, onQuitar, accept, titulo, ayud
 
         <p className="relative mt-4 font-semibold">{arrastrando ? "¡Soltá los archivos acá!" : titulo}</p>
         <p className="relative mt-1 max-w-sm text-xs text-ink-40">{ayuda}</p>
-        <span className={cn("relative mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-sm font-medium transition-colors", arrastrando ? "bg-[#c2410c] text-white" : "bg-white text-ink shadow-sm")}>
-          {conIA && <Sparkles className="size-4" />} Elegir archivos
-        </span>
+        <div className="relative mt-4 flex flex-wrap items-center justify-center gap-2">
+          <span className={cn("inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-sm font-medium transition-colors", arrastrando ? "bg-[#c2410c] text-white" : "bg-white text-ink shadow-sm")}>
+            {conIA && <Sparkles className="size-4" />} Elegir archivos
+          </span>
+          {onTexto && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); onTexto(); }}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white px-4 text-sm font-medium text-ink shadow-sm outline-none transition-colors hover:bg-ink hover:text-white focus-visible:ring-2 focus-visible:ring-ink/30">
+              <ClipboardPaste className="size-4" /> Ingresar texto
+            </button>
+          )}
+        </div>
         <input ref={input} id={idInput} type="file" multiple accept={accept} className="hidden" onChange={(e) => { entregar(e.target.files); e.target.value = ""; }} />
       </motion.div>
 

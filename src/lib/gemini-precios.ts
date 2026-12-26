@@ -6,12 +6,13 @@ const MODELO = process.env.GEMINI_MODEL || "gemini-3.5-flash";
 export const MIMES_IA = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 export const MAX_BYTES_IA = 4 * 1024 * 1024; // límite del cuerpo de una función en Vercel (4,5 MB)
 
-const PROMPT = `Sos un asistente contable argentino. Del archivo adjunto (una lista de precios de un proveedor) extraé SOLO los productos con su precio.
+const PROMPT = `Sos un asistente contable argentino. Del contenido adjunto (una lista de precios de un proveedor: archivo o texto) extraé SOLO los productos con su precio.
 Reglas:
 - "producto": nombre completo tal como figura (incluí marca, medida o presentación si es parte del nombre).
 - "unidad": unidad o presentación si aparece (ej: "caja x12", "kg", "unidad"); si no aparece, null.
 - "precio": número en pesos, sin símbolo ni separadores de miles, con punto decimal. Si hay varios precios (ej: sin IVA / con IVA / por mayor), usá el precio de lista principal sin IVA; si no se distingue, el primero.
 - Ignorá encabezados, títulos, teléfonos, condiciones comerciales y totales.
+- Si el contenido es un mensaje de chat (por ejemplo WhatsApp), ignorá fechas, horas, nombres de quien escribe, saludos y comentarios; tomá solo las líneas con productos y precios. Entendé formatos informales como "yerba 1kg x 4500", "$1.500", "1500 la caja", "x kg".
 - No inventes productos ni precios. Si no hay una lista de precios, devolvé una lista vacía.`;
 
 const ESQUEMA = {
@@ -46,14 +47,18 @@ async function planillaATexto(buf: Buffer, nombre: string): Promise<string> {
   return partes.join("\n").slice(0, 200_000);
 }
 
-export async function extraerPrecios(buf: Buffer, mime: string, nombre: string): Promise<FilaPrecio[]> {
+export const MAX_CHARS_TEXTO = 20_000;
+
+export type EntradaPrecios = { buf: Buffer; mime: string; nombre: string } | { texto: string };
+
+export async function extraerPrecios(entrada: EntradaPrecios): Promise<FilaPrecio[]> {
   const key = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   if (!key) throw new Error("La extracción con IA no está configurada.");
 
-  const esPlanilla = /\.(csv|xlsx)$/i.test(nombre);
   const partes: unknown[] = [{ text: PROMPT }];
-  if (esPlanilla) partes.push({ text: await planillaATexto(buf, nombre) });
-  else partes.push({ inlineData: { mimeType: mime, data: buf.toString("base64") } });
+  if ("texto" in entrada) partes.push({ text: entrada.texto.slice(0, MAX_CHARS_TEXTO) });
+  else if (/\.(csv|xlsx)$/i.test(entrada.nombre)) partes.push({ text: await planillaATexto(entrada.buf, entrada.nombre) });
+  else partes.push({ inlineData: { mimeType: entrada.mime, data: entrada.buf.toString("base64") } });
 
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELO}:generateContent`, {
     method: "POST",

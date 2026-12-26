@@ -1,6 +1,6 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { Search, Sparkles, Tag, Trash2 } from "lucide-react";
+import { ClipboardPaste, Search, Sparkles, Tag, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { eliminarPrecio, guardarPrecios, listarPrecios, type Precio } from "@/app/(app)/proveedores/archivos-actions";
 import { InputMask } from "@/components/ui/input-mask";
@@ -21,6 +21,8 @@ export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: st
   const [borrador, setBorrador] = useState<Borrador[]>([]);
   const [guardando, setGuardando] = useState(false);
   const [q, setQ] = useState("");
+  const [modoTexto, setModoTexto] = useState(false);
+  const [texto, setTexto] = useState("");
   const timers = useRef(new Map<string, ReturnType<typeof setInterval>>());
 
   const recargar = useCallback(() => { void listarPrecios(proveedorId).then(setGuardados); }, [proveedorId]);
@@ -30,21 +32,33 @@ export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: st
   const actualizar = (id: string, cambios: Partial<CargaArchivo>) => setCargas((c) => c.map((x) => (x.id === id ? { ...x, ...cambios } : x)));
   const frenar = (id: string) => { const t = timers.current.get(id); if (t) clearInterval(t); timers.current.delete(id); };
 
-  async function procesar(file: File) {
+  function procesar(file: File) {
+    if (file.size > MAX) { setCargas((c) => [...c, { id: crypto.randomUUID(), nombre: file.name, tamano: file.size, progreso: 100, estado: "error", detalle: "Supera los 4 MB." }]); return; }
+    const fd = new FormData(); fd.set("archivo", file);
+    void ejecutar(file.name, file.size, fd);
+  }
+
+  function procesarTexto() {
+    const t = texto.trim();
+    if (!t) return;
+    const fd = new FormData(); fd.set("texto", t);
+    void ejecutar("Mensaje pegado", new Blob([t]).size, fd);
+    setTexto(""); setModoTexto(false);
+  }
+
+  async function ejecutar(nombre: string, tamano: number, fd: FormData) {
     const id = crypto.randomUUID();
-    setCargas((c) => [...c, { id, nombre: file.name, tamano: file.size, progreso: 6, estado: "procesando" }]);
-    if (file.size > MAX) { actualizar(id, { estado: "error", detalle: "Supera los 4 MB." }); return; }
+    setCargas((c) => [...c, { id, nombre, tamano, progreso: 6, estado: "procesando" }]);
     // El progreso es estimado (la IA no informa avance): sube rápido y se frena en 92% hasta que responde.
     timers.current.set(id, setInterval(() => setCargas((c) => c.map((x) => (x.id === id && x.progreso < 92 ? { ...x, progreso: x.progreso + Math.max(1, (92 - x.progreso) / 12) } : x))), 400));
     try {
-      const fd = new FormData(); fd.set("archivo", file);
       const r = await fetch("/api/proveedores/extraer-precios", { method: "POST", body: fd });
       const j = await r.json().catch(() => ({}));
       frenar(id);
-      if (!r.ok) { actualizar(id, { estado: "error", detalle: j.message ?? "No se pudo leer el archivo." }); return; }
+      if (!r.ok) { actualizar(id, { estado: "error", detalle: j.message ?? "No se pudo leer el contenido." }); return; }
       const items = (j.items ?? []) as { producto: string; unidad: string | null; precio: number }[];
       if (!items.length) { actualizar(id, { estado: "error", progreso: 100, detalle: "No encontramos productos con precio." }); return; }
-      setBorrador((b) => [...b, ...items.map((it) => ({ id: crypto.randomUUID(), producto: it.producto, unidad: it.unidad ?? "", precio: formatPesos(it.precio), origen: file.name }))]);
+      setBorrador((b) => [...b, ...items.map((it) => ({ id: crypto.randomUUID(), producto: it.producto, unidad: it.unidad ?? "", precio: formatPesos(it.precio), origen: nombre }))]);
       actualizar(id, { estado: "listo", progreso: 100, detalle: `${items.length} productos detectados` });
     } catch {
       frenar(id); actualizar(id, { estado: "error", detalle: "Falló la conexión. Probá de nuevo." });
@@ -76,8 +90,28 @@ export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: st
       {puedeEscribir && (
         <ZonaCarga conIA archivos={cargas} onArchivos={(f) => f.forEach(procesar)} onQuitar={(id) => { frenar(id); setCargas((c) => c.filter((x) => x.id !== id)); }}
           accept={ACCEPT} titulo="Arrastrá tu lista de precios" etiquetaProceso="Leyendo con IA…"
-          ayuda="PDF, imagen, Excel o CSV de hasta 4 MB. La IA detecta los productos y sus precios para que los revises antes de guardar." />
+          onTexto={(t) => { if (t) setTexto((x) => (x ? x + "\n" + t : t)); setModoTexto(true); }}
+          ayuda="PDF, imagen, Excel o CSV de hasta 4 MB, o pegá texto (por ejemplo un mensaje de WhatsApp). La IA detecta los productos y sus precios para que los revises antes de guardar." />
       )}
+
+      <AnimatePresence>
+        {puedeEscribir && modoTexto && (
+          <motion.div initial={{ opacity: 0, y: -8, height: 0 }} animate={{ opacity: 1, y: 0, height: "auto" }} exit={{ opacity: 0, y: -8, height: 0 }} className="overflow-hidden">
+            <div className="rounded-2xl border border-line bg-white p-3">
+              <label htmlFor="texto-precios" className="mb-1.5 flex items-center gap-1.5 text-sm font-medium"><ClipboardPaste className="size-4 text-ink-60" /> Pegá el mensaje con la lista</label>
+              <textarea id="texto-precios" autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} rows={7} maxLength={20000}
+                placeholder={"Ej: copiá el mensaje de WhatsApp del proveedor y pegalo acá (Ctrl+V).\n\nYerba Playadito 1kg x 4500\nAzúcar Ledesma 1kg $1.250"}
+                className="w-full resize-y rounded-lg border border-line bg-white p-3 text-sm outline-none placeholder:text-ink-40 focus:ring-2 focus:ring-ink/20" />
+              <div className="mt-2 flex items-center justify-end gap-2">
+                <span className="mr-auto text-xs text-ink-40">{texto.length.toLocaleString("es-AR")} / 20.000 caracteres</span>
+                <button type="button" onClick={() => { setModoTexto(false); setTexto(""); }} className="h-9 rounded-lg px-3 text-ink-60 hover:bg-wash">Cancelar</button>
+                <button type="button" disabled={!texto.trim()} onClick={procesarTexto} className="flex h-9 items-center gap-1.5 rounded-lg bg-ink px-4 text-sm font-medium text-white disabled:opacity-50"><Sparkles className="size-4" /> Analizar con IA</button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
 
       <AnimatePresence>
         {borrador.length > 0 && (
