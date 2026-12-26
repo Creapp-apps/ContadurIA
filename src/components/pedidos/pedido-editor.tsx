@@ -1,6 +1,6 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, Check, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Ban, Check, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -258,22 +258,30 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
             <dl className="space-y-2">
               <div className="flex justify-between"><dt>Total mercadería</dt><dd className="tabular-nums">{formatARS(calc.subtotal)}</dd></div>
               {calc.subtotal > 0 && (
-                <div className="rounded-lg bg-white p-3">
-                  <div className="flex justify-between text-sm"><dt className="font-medium">IVA incluido{sinCredito && <span className="ml-1 text-xs font-normal text-ink-40">(no recuperable)</span>}</dt><dd className="font-medium tabular-nums text-[#c2410c]">{formatARS(calc.ivaTotal)}</dd></div>
-                  {/* Barra: de cada $ de mercadería, cuánto es neto y cuánto es IVA. */}
-                  <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-wash" role="img" aria-label={`Neto ${formatARS(calc.netoTotal)} e IVA ${formatARS(calc.ivaTotal)}`}>
-                    <motion.span initial={false} animate={{ width: `${(calc.netoTotal / calc.subtotal) * 100}%` }} transition={{ type: "spring", stiffness: 200, damping: 26 }} className="h-full bg-ink" />
-                    <motion.span initial={false} animate={{ width: `${(calc.ivaTotal / calc.subtotal) * 100}%` }} transition={{ type: "spring", stiffness: 200, damping: 26 }} className="h-full bg-[#fb923c]" />
-                  </div>
-                  <div className="mt-1.5 flex justify-between text-xs text-ink-60">
-                    <span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-ink" /> Neto {formatARS(calc.netoTotal)}</span>
-                    <span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-[#fb923c]" /> IVA {formatARS(calc.ivaTotal)}</span>
-                  </div>
-                  {calc.porAlicuota.length > 1 && (
-                    <ul className="mt-2 space-y-0.5 border-t border-line pt-2 text-xs text-ink-60">
-                      {calc.porAlicuota.map(([alic, monto]) => <li key={alic} className="flex justify-between"><span>IVA {String(alic).replace(".", ",")}%</span><span className="tabular-nums">{formatARS(monto)}</span></li>)}
-                    </ul>
+                <div className={cn("rounded-lg p-3 transition-colors", sinCredito ? "border-2 border-[#c0392b]/50 bg-[#c0392b]/[.06]" : "bg-white")}>
+                  {sinCredito && (
+                    <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="mb-2 flex items-center gap-1.5 rounded-md bg-[#c0392b] px-2 py-1 text-xs font-semibold uppercase tracking-wide text-white">
+                      <Ban className="size-3.5" /> IVA no recuperable
+                    </motion.p>
                   )}
+                  {/* Sin crédito fiscal: todo el bloque va tachado para que se note de un vistazo. */}
+                  <div className={cn(sinCredito && "text-ink-40 line-through decoration-[#c0392b] decoration-2")}>
+                    <div className="flex justify-between text-sm"><dt className="font-medium">IVA incluido</dt><dd className={cn("font-medium tabular-nums", !sinCredito && "text-[#c2410c]")}>{formatARS(calc.ivaTotal)}</dd></div>
+                    {/* Barra: de cada $ de mercadería, cuánto es neto y cuánto es IVA. */}
+                    <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-wash" role="img" aria-label={`Neto ${formatARS(calc.netoTotal)} e IVA ${formatARS(calc.ivaTotal)}${sinCredito ? ", no recuperable" : ""}`}>
+                      <motion.span initial={false} animate={{ width: `${(calc.netoTotal / calc.subtotal) * 100}%` }} transition={{ type: "spring", stiffness: 200, damping: 26 }} className={cn("h-full", sinCredito ? "bg-ink/40" : "bg-ink")} />
+                      <motion.span initial={false} animate={{ width: `${(calc.ivaTotal / calc.subtotal) * 100}%` }} transition={{ type: "spring", stiffness: 200, damping: 26 }} className={cn("h-full", sinCredito ? "bg-[#c0392b]/50" : "bg-[#fb923c]")} />
+                    </div>
+                    <div className="mt-1.5 flex justify-between text-xs text-ink-60">
+                      <span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-ink" /> Neto {formatARS(calc.netoTotal)}</span>
+                      <span className="flex items-center gap-1.5"><i className={cn("size-2 rounded-full", sinCredito ? "bg-[#c0392b]" : "bg-[#fb923c]")} /> IVA {formatARS(calc.ivaTotal)}</span>
+                    </div>
+                    {calc.porAlicuota.length > 1 && (
+                      <ul className="mt-2 space-y-0.5 border-t border-line pt-2 text-xs text-ink-60">
+                        {calc.porAlicuota.map(([alic, monto]) => <li key={alic} className="flex justify-between"><span>IVA {String(alic).replace(".", ",")}%</span><span className="tabular-nums">{formatARS(monto)}</span></li>)}
+                      </ul>
+                    )}
+                  </div>
                 </div>
               )}
               <div className="flex items-center justify-between gap-3"><dt>Envío informado por proveedor</dt>
