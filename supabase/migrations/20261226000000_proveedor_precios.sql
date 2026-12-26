@@ -51,3 +51,6 @@ create policy "docs subir" on storage.objects for insert to authenticated
   with check (bucket_id = 'proveedores-docs' and public.puede_escribir(((storage.foldername(name))[1])::uuid));
 create policy "docs borrar" on storage.objects for delete to authenticated
   using (bucket_id = 'proveedores-docs' and public.puede_escribir(((storage.foldername(name))[1])::uuid));
+
+-- Permisos de tabla para el rol de la app (RLS decide qué filas ve cada usuario).
+grant select, insert, update, delete on public.proveedor_precios, public.proveedor_documentos to authenticated;
