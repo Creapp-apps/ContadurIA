@@ -165,7 +165,12 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
         </section>
 
         <section className="shrink-0 overflow-x-auto rounded-card bg-wash p-2">
-          <table className="w-full min-w-[900px]">
+          <table className="w-full table-fixed" style={{ minWidth: mostrarColor ? 1120 : 960 }}>
+            {/* Anchos fijos: al escribir, los importes cambian de largo pero ninguna columna se mueve. */}
+            <colgroup>
+              <col style={{ width: 130 }} /><col />{mostrarColor && <col style={{ width: 170 }} />}
+              <col style={{ width: 140 }} /><col style={{ width: 88 }} /><col style={{ width: 124 }} /><col style={{ width: 132 }} /><col style={{ width: 140 }} /><col style={{ width: 48 }} />
+            </colgroup>
             <thead>
               <tr className="bg-ink text-left text-xs font-medium text-white">
                 {[["Cód. producto", false], ["Producto", false], ...(mostrarColor ? [["Color", false]] : []), ["Precio unitario", true], ["Cant.", true], ["IVA %", true], ["Subtotal", true], ["Costo real unit.", true], ["", false]].map(([h, der], i, a) => (
@@ -178,14 +183,14 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
                 {items.map((it, idx) => (
                   <motion.tr key={it.key} layout="position" initial={{ opacity: 0, x: -36, scale: 0.97 }} animate={{ opacity: 1, x: 0, scale: 1, transition: { type: "spring", stiffness: 420, damping: 20 } }} exit={{ opacity: 0, x: 110, scale: 0.95, transition: { duration: 0.3, ease: [0.4, 0, 0.9, 0.5] } }} className="border-b border-line align-top">
                     <td className="p-1"><input aria-label="Código del producto" placeholder="-" value={it.codigo_proveedor} onChange={(e) => setItem(it.key, { codigo_proveedor: e.target.value })} className={celda} /></td>
-                    <td className="p-1" style={{ minWidth: 220 }}>
+                    <td className="p-1">
                       <Select aria-label="Producto de la lista del proveedor" value={it.lista_id} onChange={(v) => elegirProducto(it.key, v)}
                         placeholder={!proveedorId ? "Elegí primero un proveedor" : cargandoLista ? "Cargando lista…" : lista.length ? "Otro (escribir a mano)" : "Sin lista de precios (escribir a mano)"}
                         options={lista.map((l) => [l.id, `${l.codigo ? l.codigo + " · " : ""}${l.producto}`] as const)} className={celda} />
                       {!it.lista_id && <input aria-label="Descripción" placeholder="Descripción" value={it.descripcion} onChange={(e) => setItem(it.key, { descripcion: e.target.value })} className={celda + " mt-1"} />}
                     </td>
                     {mostrarColor && (
-                      <td className="p-1" style={{ minWidth: 150 }}>
+                      <td className="p-1">
                         {coloresDe(it).length > 0
                           ? <Select aria-label="Color" value={it.color} onChange={(v) => setItem(it.key, { color: v })} placeholder="Elegí el color" options={coloresDe(it).map((c) => [c, c] as const)} className={celda} />
                           : !it.lista_id && it.color !== ""
@@ -194,13 +199,13 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
                       </td>
                     )}
                     <td className="p-1"><InputMask mascara="importe" aria-label="Precio unitario" value={it.precio} onChange={(e) => setItem(it.key, { precio: e.target.value })} className={celda + " text-right tabular-nums"} /></td>
-                    <td className="p-1" style={{ width: 84 }}><InputMask mascara="cantidad" aria-label="Cantidad" value={it.cantidad} onChange={(e) => setItem(it.key, { cantidad: e.target.value })} className={celda + " text-right tabular-nums"} /></td>
-                    <td className="p-1" style={{ width: 118 }}>
+                    <td className="p-1"><InputMask mascara="cantidad" aria-label="Cantidad" value={it.cantidad} onChange={(e) => setItem(it.key, { cantidad: e.target.value })} className={celda + " text-right tabular-nums"} /></td>
+                    <td className="p-1">
                       <Select aria-label="Alícuota de IVA" value={it.iva} onChange={(v) => setItem(it.key, { iva: v })} placeholder={null} right options={IVAS.map((v) => [v, `${v.replace(".", ",")}%`] as const)} className={celda} />
                       <Checkbox className="mt-1 items-center justify-end gap-1.5 px-2 text-[11px] text-ink-40" checked={it.recuperable} onChange={(v) => setItem(it.key, { recuperable: v })} label="recuperable" />
                     </td>
-                    <td className="px-2 py-2.5 text-right tabular-nums">{formatARS(calc.filas[idx].sub)}</td>
-                    <td className="px-2 py-2.5 text-right tabular-nums text-ink-60">{formatARS(calc.real[idx])}</td>
+                    <td className="truncate px-2 py-2.5 text-right tabular-nums">{formatARS(calc.filas[idx].sub)}</td>
+                    <td className="truncate px-2 py-2.5 text-right tabular-nums text-ink-60">{formatARS(calc.real[idx])}</td>
                     <td className="p-1 text-right">
                       {items.length > 1 && editable && <button type="button" aria-label="Quitar ítem" onClick={() => setItems((xs) => xs.filter((x) => x.key !== it.key))} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5 hover:text-ink"><Trash2 className="size-4" /></button>}
                     </td>
