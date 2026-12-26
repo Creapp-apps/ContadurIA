@@ -81,6 +81,9 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
     return () => { vivo = false; };
   }, [proveedorId]);
   const lista = listas[proveedorId] ?? [];
+  // "Color" es una variable opcional: solo se pide si el producto elegido la tiene (o si un ítem ya guardado trae color).
+  const coloresDe = (it: Item) => lista.find((l) => l.id === it.lista_id)?.colores ?? [];
+  const mostrarColor = items.some((it) => coloresDe(it).length > 0 || (!it.lista_id && it.color !== ""));
   const cargandoLista = !!proveedorId && !listas[proveedorId];
 
   const elegirProducto = (key: string, id: string) => {
@@ -88,7 +91,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
     if (!l) { setItem(key, { lista_id: "", producto_id: "" }); return; }
     // Si el producto coincide exactamente con uno de stock, se vincula para que la recepción sume stock.
     const stock = productos.find((x) => x.nombre.trim().toLowerCase() === l.producto.trim().toLowerCase());
-    setItem(key, { lista_id: id, producto_id: stock?.id ?? "", descripcion: l.producto, color: stock?.color ?? "", codigo_proveedor: l.codigo ?? "", precio: String(l.precio).replace(".", ",") });
+    setItem(key, { lista_id: id, producto_id: stock?.id ?? "", descripcion: l.producto, color: "", codigo_proveedor: l.codigo ?? "", precio: String(l.precio).replace(".", ",") });
   };
   const elegirProveedor = (id: string) => {
     setProveedorId(id);
@@ -162,11 +165,11 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
         </section>
 
         <section className="shrink-0 overflow-x-auto rounded-card bg-wash p-2">
-          <table className="w-full min-w-[1040px]">
+          <table className="w-full min-w-[900px]">
             <thead>
               <tr className="bg-ink text-left text-xs font-medium text-white">
-                {["Cód. producto", "Producto", "Color", "Precio unit. final", "Cant.", "IVA %", "Subtotal", "Costo real unit.", ""].map((h, i, a) => (
-                  <th key={h + i} className={cn("px-2 py-2.5 font-medium", i === 0 && "rounded-l-lg", i === a.length - 1 && "rounded-r-lg", i >= 3 && i <= 7 && "text-right")}>{h}</th>
+                {[["Cód. producto", false], ["Producto", false], ...(mostrarColor ? [["Color", false]] : []), ["Precio unitario", true], ["Cant.", true], ["IVA %", true], ["Subtotal", true], ["Costo real unit.", true], ["", false]].map(([h, der], i, a) => (
+                  <th key={String(h) + i} className={cn("px-2 py-2.5 font-medium", i === 0 && "rounded-l-lg", i === a.length - 1 && "rounded-r-lg", der && "text-right")}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -181,8 +184,16 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
                         options={lista.map((l) => [l.id, `${l.codigo ? l.codigo + " · " : ""}${l.producto}`] as const)} className={celda} />
                       {!it.lista_id && <input aria-label="Descripción" placeholder="Descripción" value={it.descripcion} onChange={(e) => setItem(it.key, { descripcion: e.target.value })} className={celda + " mt-1"} />}
                     </td>
-                    <td className="p-1"><input aria-label="Color" value={it.color} onChange={(e) => setItem(it.key, { color: e.target.value })} className={celda} /></td>
-                    <td className="p-1"><InputMask mascara="importe" aria-label="Precio unitario final" value={it.precio} onChange={(e) => setItem(it.key, { precio: e.target.value })} className={celda + " text-right tabular-nums"} /></td>
+                    {mostrarColor && (
+                      <td className="p-1" style={{ minWidth: 150 }}>
+                        {coloresDe(it).length > 0
+                          ? <Select aria-label="Color" value={it.color} onChange={(v) => setItem(it.key, { color: v })} placeholder="Elegí el color" options={coloresDe(it).map((c) => [c, c] as const)} className={celda} />
+                          : !it.lista_id && it.color !== ""
+                            ? <input aria-label="Color" value={it.color} onChange={(e) => setItem(it.key, { color: e.target.value })} className={celda} />
+                            : <span className="block px-2 text-ink-40">-</span>}
+                      </td>
+                    )}
+                    <td className="p-1"><InputMask mascara="importe" aria-label="Precio unitario" value={it.precio} onChange={(e) => setItem(it.key, { precio: e.target.value })} className={celda + " text-right tabular-nums"} /></td>
                     <td className="p-1" style={{ width: 84 }}><InputMask mascara="cantidad" aria-label="Cantidad" value={it.cantidad} onChange={(e) => setItem(it.key, { cantidad: e.target.value })} className={celda + " text-right tabular-nums"} /></td>
                     <td className="p-1" style={{ width: 118 }}>
                       <Select aria-label="Alícuota de IVA" value={it.iva} onChange={(v) => setItem(it.key, { iva: v })} placeholder={null} right options={IVAS.map((v) => [v, `${v.replace(".", ",")}%`] as const)} className={celda} />

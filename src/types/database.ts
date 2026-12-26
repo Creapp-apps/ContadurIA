@@ -957,6 +957,7 @@ export type Database = {
       proveedor_precios: {
         Row: {
           codigo: string | null
+          colores: string[]
           created_at: string
           id: string
           org_id: string
@@ -969,6 +970,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           codigo?: string | null
+          colores?: string[]
           created_at?: string
           id?: string
           org_id: string
@@ -980,6 +982,7 @@ export type Database = {
         }
         Update: {
           codigo?: string | null
+          colores?: string[]
           created_at?: string
           id?: string
           org_id?: string

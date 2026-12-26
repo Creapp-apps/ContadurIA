@@ -1,6 +1,6 @@
 import "server-only";
 
-export type FilaPrecio = { codigo: string | null; producto: string; unidad: string | null; precio: number };
+export type FilaPrecio = { codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number };
 
 const MODELO = process.env.GEMINI_MODEL || "gemini-3.5-flash";
 export const MIMES_IA = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
@@ -9,6 +9,7 @@ export const MAX_BYTES_IA = 4 * 1024 * 1024; // límite del cuerpo de una funci�
 const PROMPT = `Sos un asistente contable argentino. Del contenido adjunto (una lista de precios de un proveedor: archivo o texto) extraé SOLO los productos con su precio.
 Reglas:
 - "codigo": código, SKU o referencia del producto SOLO si el proveedor lo informa de forma explícita (por ejemplo en una columna "Código", "Cód.", "Art." o "SKU", o delante del nombre). Si la lista no tiene códigos, devolvé null en todos. NUNCA inventes, deduzcas ni generes un código; no uses el número de renglón, ni el precio, ni partes del nombre como código.
+- "colores": lista de colores disponibles de ese producto SOLO si el documento los informa de forma explícita para ese producto (por ejemplo "Colores: rojo, azul, negro" o una columna "Color"). Si el producto no tiene colores informados, devolvé una lista vacía []. NUNCA inventes colores ni los deduzcas de fotos, de la marca o del nombre del producto.
 - "producto": nombre completo tal como figura (incluí marca, medida o presentación si es parte del nombre).
 - "unidad": unidad o presentación si aparece (ej: "caja x12", "kg", "unidad"); si no aparece, null.
 - "precio": número en pesos, sin símbolo ni separadores de miles, con punto decimal. Si hay varios precios (ej: sin IVA / con IVA / por mayor), usá el precio de lista principal sin IVA; si no se distingue, el primero.
@@ -23,7 +24,7 @@ const ESQUEMA = {
       type: "ARRAY",
       items: {
         type: "OBJECT",
-        properties: { codigo: { type: "STRING", nullable: true }, producto: { type: "STRING" }, unidad: { type: "STRING", nullable: true }, precio: { type: "NUMBER" } },
+        properties: { codigo: { type: "STRING", nullable: true }, colores: { type: "ARRAY", items: { type: "STRING" } }, producto: { type: "STRING" }, unidad: { type: "STRING", nullable: true }, precio: { type: "NUMBER" } },
         required: ["producto", "precio"],
       },
     },
@@ -73,12 +74,13 @@ export async function extraerPrecios(entrada: EntradaPrecios): Promise<FilaPreci
   const j = await r.json();
   const texto: string | undefined = j.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("");
   if (!texto) throw new Error("La IA no devolvió resultados.");
-  const { productos } = JSON.parse(texto) as { productos: { codigo?: string | null; producto: string; unidad?: string | null; precio: number }[] };
+  const { productos } = JSON.parse(texto) as { productos: { codigo?: string | null; colores?: string[] | null; producto: string; unidad?: string | null; precio: number }[] };
   return productos
     .filter((p) => p.producto?.trim() && Number.isFinite(p.precio) && p.precio >= 0)
     .slice(0, 1000)
     .map((p) => ({
       // Sin código en el documento → null. Si podemos comparar con el texto original y el código no aparece, se descarta.
       codigo: (() => { const c = p.codigo?.trim().slice(0, 40); if (!c || (fuente && !fuente.toLowerCase().includes(c.toLowerCase()))) return null; return c; })(),
+      colores: [...new Set((p.colores ?? []).map((c) => c.trim().slice(0, 30)).filter((c) => c && (!fuente || fuente.toLowerCase().includes(c.toLowerCase()))))].slice(0, 20),
       producto: p.producto.trim().slice(0, 200), unidad: p.unidad?.trim() ? p.unidad.trim().slice(0, 60) : null, precio: Math.round(p.precio * 100) / 100 }));
 }
