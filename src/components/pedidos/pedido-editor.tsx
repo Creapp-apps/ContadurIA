@@ -28,7 +28,7 @@ type Pedido = Database["public"]["Tables"]["pedidos_compra"]["Row"] & {
 };
 type Prov = { id: string; nombre: string; condicion_iva: string | null; plazo_pago_dias: number | null };
 type Prod = { id: string; sku: string; nombre: string; color: string | null; costo_actual: number };
-type Item = { key: string; lista_id: string; producto_id: string; codigo_proveedor: string; descripcion: string; color: string; precio: string; cantidad: string; iva: string; recuperable: boolean };
+type Item = { key: string; lista_id: string; producto_id: string; codigo_proveedor: string; descripcion: string; color: string; precio: string; cantidad: string; iva: string };
 type Imp = { key: string; tipo: string; descripcion: string; monto: string; recuperable: boolean };
 
 const PASOS = [["borrador", "Borrador"], ["confirmado", "Confirmado"], ["en_camino", "En camino"], ["recibido", "Recibido"]] as const;
@@ -36,7 +36,7 @@ const TIPOS_IMP = [["percepcion_iibb", "Percepción IIBB"], ["percepcion_iva", "
 const IVAS = ["0", "10.5", "21", "27"];
 let seq = 0;
 const nuevaKey = () => `k${++seq}`;
-const itemVacio = (): Item => ({ key: nuevaKey(), lista_id: "", producto_id: "", codigo_proveedor: "", descripcion: "", color: "", precio: "", cantidad: "1", iva: "21", recuperable: true });
+const itemVacio = (): Item => ({ key: nuevaKey(), lista_id: "", producto_id: "", codigo_proveedor: "", descripcion: "", color: "", precio: "", cantidad: "1", iva: "21" });
 
 export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: { pedido: Pedido | null; proveedores: Prov[]; productos: Prod[]; puedeEscribir: boolean }) {
   const router = useRouter();
@@ -51,7 +51,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
   const [otros, setOtros] = useState(pedido ? String(Number(pedido.otros_cargos) || "") : "");
   const [obs, setObs] = useState(pedido?.observaciones ?? "");
   const [items, setItems] = useState<Item[]>(pedido?.items.length
-    ? pedido.items.map((i) => ({ key: nuevaKey(), lista_id: "", producto_id: i.producto_id ?? "", codigo_proveedor: i.codigo_proveedor ?? "", descripcion: i.descripcion, color: i.color ?? "", precio: String(Number(i.precio_unitario)), cantidad: String(Number(i.cantidad)), iva: String(Number(i.iva_alicuota)), recuperable: i.iva_recuperable }))
+    ? pedido.items.map((i) => ({ key: nuevaKey(), lista_id: "", producto_id: i.producto_id ?? "", codigo_proveedor: i.codigo_proveedor ?? "", descripcion: i.descripcion, color: i.color ?? "", precio: String(Number(i.precio_unitario)), cantidad: String(Number(i.cantidad)), iva: String(Number(i.iva_alicuota)) }))
     : [itemVacio()]);
   const [imps, setImps] = useState<Imp[]>((pedido?.impuestos ?? []).map((i) => ({ key: nuevaKey(), tipo: i.tipo, descripcion: i.descripcion ?? "", monto: String(Number(i.monto)), recuperable: i.recuperable })));
 
@@ -60,12 +60,13 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
 
   // Monotributo, exento y consumidor final no dan crédito fiscal: el IVA nunca es recuperable.
   const sinCredito = CONDICIONES_SIN_DISCRIMINAR.includes(condicion);
-  const recup = (i: Item) => i.recuperable && !sinCredito;
+  // Se calcula solo: el contador no lo toca, así no hay forma de desactivarlo por error.
+  const recup = () => !sinCredito;
 
   const calc = useMemo(() => {
     const filas = items.map((i) => {
       const precio = parseNum(i.precio) || 0, cant = parseNum(i.cantidad) || 0, iva = parseNum(i.iva) || 0;
-      return { precio, cant, iva, sub: precio * cant, neto: i.recuperable && !sinCredito ? precio / (1 + iva / 100) : precio };
+      return { precio, cant, iva, sub: precio * cant, neto: !sinCredito ? precio / (1 + iva / 100) : precio };
     });
     const subtotal = filas.reduce((s, f) => s + f.sub, 0);
     const e = parseNum(envio) || 0, o = parseNum(otros) || 0;
@@ -73,7 +74,11 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
     const noRec = imps.filter((i) => !i.recuperable).reduce((s, i) => s + (parseNum(i.monto) || 0), 0);
     const extras = e + o + noRec;
     const real = filas.map((f) => (f.cant > 0 && subtotal > 0 ? f.neto + (extras * (f.sub / subtotal)) / f.cant : f.neto));
-    return { filas, subtotal, e, o, impTotal, total: subtotal + e + o + impTotal, real };
+    // IVA contenido en el precio de la mercadería (los precios unitarios son con IVA incluido), agrupado por alícuota.
+    const porAlicuota = new Map<number, number>();
+    for (const f of filas) { const iva = f.sub - f.sub / (1 + f.iva / 100); if (iva > 0) porAlicuota.set(f.iva, (porAlicuota.get(f.iva) ?? 0) + iva); }
+    const ivaTotal = [...porAlicuota.values()].reduce((s, v) => s + v, 0);
+    return { filas, subtotal, e, o, impTotal, total: subtotal + e + o + impTotal, real, ivaTotal, netoTotal: subtotal - ivaTotal, porAlicuota: [...porAlicuota.entries()].sort((a, b) => a[0] - b[0]) };
   }, [items, envio, otros, imps, sinCredito]);
 
   const setItem = (key: string, patch: Partial<Item>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
@@ -112,7 +117,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
       const r = await guardarPedido({
         id: pedido?.id ?? null, proveedor_id: proveedorId, fecha, condicion_iva: condicion,
         envio_proveedor: parseNum(envio), otros_cargos: parseNum(otros), observaciones: obs,
-        items: items.map((i) => ({ producto_id: i.producto_id || null, codigo_proveedor: i.codigo_proveedor, descripcion: i.descripcion, color: i.color, precio_unitario: parseNum(i.precio), cantidad: parseNum(i.cantidad), iva_alicuota: parseNum(i.iva), iva_recuperable: recup(i) })),
+        items: items.map((i) => ({ producto_id: i.producto_id || null, codigo_proveedor: i.codigo_proveedor, descripcion: i.descripcion, color: i.color, precio_unitario: parseNum(i.precio), cantidad: parseNum(i.cantidad), iva_alicuota: parseNum(i.iva), iva_recuperable: recup() })),
         impuestos: imps.map((i) => ({ tipo: i.tipo, descripcion: i.descripcion, monto: parseNum(i.monto), recuperable: i.recuperable })),
       });
       if (!r.ok) { setError(r.error); return; }
@@ -207,7 +212,6 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
                     <td className="p-1"><InputMask mascara="cantidad" aria-label="Cantidad" value={it.cantidad} onChange={(e) => setItem(it.key, { cantidad: e.target.value })} className={celda + " text-right tabular-nums"} /></td>
                     <td className="p-1">
                       <Select aria-label="Alícuota de IVA" value={it.iva} onChange={(v) => setItem(it.key, { iva: v })} placeholder={null} right options={IVAS.map((v) => [v, `${v.replace(".", ",")}%`] as const)} className={celda} />
-                      <Checkbox className="mt-1 items-center justify-end gap-1.5 px-2 text-[11px] text-ink-40" checked={recup(it)} disabled={sinCredito} title={sinCredito ? "No aplica: este proveedor no da crédito fiscal de IVA" : undefined} onChange={(v) => setItem(it.key, { recuperable: v })} label="recuperable" />
                     </td>
                     <td className="truncate px-2 py-2.5 text-right tabular-nums">{formatARS(calc.filas[idx].sub)}</td>
                     <td className="truncate px-2 py-2.5 text-right tabular-nums text-ink-60">{formatARS(calc.real[idx])}</td>
@@ -253,6 +257,25 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
           <section className="rounded-card bg-wash p-5">
             <dl className="space-y-2">
               <div className="flex justify-between"><dt>Total mercadería</dt><dd className="tabular-nums">{formatARS(calc.subtotal)}</dd></div>
+              {calc.subtotal > 0 && (
+                <div className="rounded-lg bg-white p-3">
+                  <div className="flex justify-between text-sm"><dt className="font-medium">IVA incluido{sinCredito && <span className="ml-1 text-xs font-normal text-ink-40">(no recuperable)</span>}</dt><dd className="font-medium tabular-nums text-[#c2410c]">{formatARS(calc.ivaTotal)}</dd></div>
+                  {/* Barra: de cada $ de mercadería, cuánto es neto y cuánto es IVA. */}
+                  <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-wash" role="img" aria-label={`Neto ${formatARS(calc.netoTotal)} e IVA ${formatARS(calc.ivaTotal)}`}>
+                    <motion.span initial={false} animate={{ width: `${(calc.netoTotal / calc.subtotal) * 100}%` }} transition={{ type: "spring", stiffness: 200, damping: 26 }} className="h-full bg-ink" />
+                    <motion.span initial={false} animate={{ width: `${(calc.ivaTotal / calc.subtotal) * 100}%` }} transition={{ type: "spring", stiffness: 200, damping: 26 }} className="h-full bg-[#fb923c]" />
+                  </div>
+                  <div className="mt-1.5 flex justify-between text-xs text-ink-60">
+                    <span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-ink" /> Neto {formatARS(calc.netoTotal)}</span>
+                    <span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-[#fb923c]" /> IVA {formatARS(calc.ivaTotal)}</span>
+                  </div>
+                  {calc.porAlicuota.length > 1 && (
+                    <ul className="mt-2 space-y-0.5 border-t border-line pt-2 text-xs text-ink-60">
+                      {calc.porAlicuota.map(([alic, monto]) => <li key={alic} className="flex justify-between"><span>IVA {String(alic).replace(".", ",")}%</span><span className="tabular-nums">{formatARS(monto)}</span></li>)}
+                    </ul>
+                  )}
+                </div>
+              )}
               <div className="flex items-center justify-between gap-3"><dt>Envío informado por proveedor</dt>
                 <dd><InputMask mascara="importe" aria-label="Envío" value={envio} onChange={(e) => setEnvio(e.target.value)} placeholder="0" className={inputCls + " h-8 w-32 text-right tabular-nums"} /></dd></div>
               <div className="flex items-center justify-between gap-3"><dt>Otros cargos (si corresponde)</dt>
