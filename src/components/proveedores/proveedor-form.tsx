@@ -1,18 +1,35 @@
 "use client";
-import { TriangleAlert } from "lucide-react";
-import { startTransition, useActionState, useState } from "react";
+import { FileText, Tag, TriangleAlert } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { startTransition, useActionState, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InputMask } from "@/components/ui/input-mask";
 import { Select } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { MASCARAS, type Mascara } from "@/lib/mascaras";
 import { guardarProveedor, type FormState } from "@/app/(app)/proveedores/actions";
 import { FIJOS_PROVEEDOR, GRUPO_DEFECTO, SECCIONES_FIJAS, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
 import { CONDICIONES_IVA, TIPOS } from "@/lib/proveedor-schema";
 import type { Fila } from "./proveedores-view";
 
-const MSG_ERROR = "Error al guardar. Por favor revisá la información que está mal.";
 const ROJO = " border-[#c0392b] bg-[#c0392b]/[.04] ring-2 ring-[#c0392b]/25";
 const baseSinAncho = "h-10 rounded-lg border border-line bg-white px-3 outline-none transition-shadow placeholder:text-ink-40 focus:ring-2 focus:ring-ink/20";
+
+type Pestana = "datos" | "precios" | "documentos";
+const PESTANAS: { id: Pestana; titulo: string }[] = [{ id: "datos", titulo: "Datos generales" }, { id: "precios", titulo: "Lista de precios" }, { id: "documentos", titulo: "Documentos" }];
+
+function Pendiente({ icono: Icono, titulo, texto }: { icono: typeof Tag; titulo: string; texto: string }) {
+  return (
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="grid place-items-center rounded-2xl bg-wash px-6 py-16 text-center">
+      <div>
+        <Icono className="mx-auto mb-3 size-8 text-ink-40" strokeWidth={1.5} />
+        <p className="font-semibold">{titulo}</p>
+        <p className="mx-auto mt-1 max-w-xs text-ink-40">{texto}</p>
+      </div>
+    </motion.div>
+  );
+}
 
 function MensajeError({ id, children }: { id?: string; children: React.ReactNode }) {
   return (
@@ -124,20 +141,38 @@ function Selector({ name, label, opciones, defaultValue, errors, requerido }: { 
 }
 
 export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { proveedor: Fila | null; campos: CampoDef[]; fijos: FijoCfg[]; onDone: () => void; onCancel: () => void }) {
-  const [state, action, pending] = useActionState(async (prev: FormState, fd: FormData) => {
-    const r = await guardarProveedor(prev, fd);
-    if (r.ok) onDone();
-    return r;
-  }, {});
   // Errores del cliente (previos al envío) + del servidor. Un error desaparece cuando se edita ese campo.
   const [cliente, setCliente] = useState<Record<string, string>>({});
   const [tocados, setTocados] = useState<Set<string>>(new Set());
-  const [aviso, setAviso] = useState(false);
-  const e = Object.fromEntries(Object.entries({ ...state.errors, ...cliente }).filter(([k]) => !tocados.has(k)));
+  const [pestana, setPestana] = useState<Pestana>("datos");
+  const [motivos, setMotivos] = useState<{ campo?: string; texto: string }[] | null>(null);
   const p = proveedor;
   const cfg = new Map(fijos.map((f) => [f.clave, f]));
   const oculto = (k: string) => cfg.get(k)?.oculto === true;
   const L = (k: string) => cfg.get(k)?.etiqueta || FIJOS_PROVEEDOR.find((f) => f.clave === k)?.etiqueta || k;
+  const etiquetaDe = (name: string) => name.startsWith("x_") ? campos.find((c) => c.clave === name.slice(2))?.etiqueta ?? name : L(name).replace(/ \*$/, "");
+  function avisarErrores(errs?: Record<string, string>, mensaje?: string) {
+    const lista = Object.entries(errs ?? {}).map(([campo, texto]) => ({ campo, texto: `${etiquetaDe(campo)}: ${texto}` }));
+    setMotivos(lista.length ? lista : [{ texto: mensaje ?? "No pudimos guardar el proveedor. Probá de nuevo." }]);
+  }
+  const cerrarAviso = () => {
+    const campo = motivos?.find((m) => m.campo)?.campo;
+    setMotivos(null);
+    if (campo) setTimeout(() => { const el = document.getElementById(campo) ?? document.getElementById(`${campo}_car`); el?.scrollIntoView({ block: "center", behavior: "smooth" }); el?.focus({ preventScroll: true }); }, 200);
+  };
+  useEffect(() => {
+    if (!motivos) return;
+    const tecla = (ev: KeyboardEvent) => { if (ev.key === "Escape" || ev.key === "Enter") { ev.stopPropagation(); ev.preventDefault(); cerrarAviso(); } };
+    window.addEventListener("keydown", tecla, true);
+    return () => window.removeEventListener("keydown", tecla, true);
+  });
+  const [state, action, pending] = useActionState(async (prev: FormState, fd: FormData) => {
+    const r = await guardarProveedor(prev, fd);
+    if (r.ok) onDone();
+    else avisarErrores(r.errors, r.message);
+    return r;
+  }, {});
+  const e = Object.fromEntries(Object.entries({ ...state.errors, ...cliente }).filter(([k]) => !tocados.has(k)));
   const val = (k: string) => (p as unknown as Record<string, string | number | null> | null)?.[k];
 
   // Cada campo del sistema, con su control. Los ocultos no se dibujan.
@@ -213,13 +248,10 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
         }
         setTocados(new Set());
         if (Object.keys(errs).length) {
-          setCliente(errs); setAviso(true);
-          const primero = Object.keys(errs)[0];
-          const el = document.getElementById(primero) ?? document.getElementById(`${primero}_car`);
-          el?.scrollIntoView({ block: "center", behavior: "smooth" }); el?.focus({ preventScroll: true });
+          setCliente(errs); avisarErrores(errs);
           return;
         }
-        setCliente({}); setAviso(false);
+        setCliente({}); setMotivos(null);
         startTransition(() => action(fd));
       }}
       onKeyDown={(ev) => {
@@ -234,7 +266,27 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
       className="flex min-h-0 flex-1 flex-col"
     >
       {p && <input type="hidden" name="id" value={p.id} />}
-      <div className="flex-1 space-y-6 overflow-auto px-6 pb-6">
+      <div role="tablist" aria-label="Secciones del proveedor" className="flex gap-1 border-b border-line px-6">
+        {PESTANAS.map((t) => {
+          const bloqueada = !p && t.id !== "datos";
+          return (
+            <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} aria-selected={pestana === t.id} aria-controls={`panel-${t.id}`} disabled={bloqueada}
+              title={bloqueada ? "Guardá el proveedor para habilitar esta sección" : undefined}
+              onClick={() => setPestana(t.id)}
+              className={cn("relative h-10 px-3 text-sm outline-none transition-colors focus-visible:text-ink disabled:cursor-not-allowed disabled:opacity-40", pestana === t.id ? "font-medium text-ink" : "text-ink-60 hover:text-ink")}>
+              {t.titulo}
+              {pestana === t.id && <motion.span layoutId="tab-prov" className="absolute inset-x-1 -bottom-px h-0.5 rounded-full bg-ink" />}
+            </button>
+          );
+        })}
+      </div>
+      <div role="tabpanel" id="panel-precios" aria-labelledby="tab-precios" hidden={pestana !== "precios"} className="flex-1 overflow-auto px-6 py-6">
+        <Pendiente icono={Tag} titulo="Lista de precios" texto="Acá vas a cargar los productos de este proveedor con sus precios." />
+      </div>
+      <div role="tabpanel" id="panel-documentos" aria-labelledby="tab-documentos" hidden={pestana !== "documentos"} className="flex-1 overflow-auto px-6 py-6">
+        <Pendiente icono={FileText} titulo="Documentos" texto="Acá vas a adjuntar contratos, constancias y otros archivos del proveedor." />
+      </div>
+      <div role="tabpanel" id="panel-datos" aria-labelledby="tab-datos" hidden={pestana !== "datos"} className={cn("flex-1 space-y-6 overflow-auto px-6 pb-6 pt-5", pestana !== "datos" && "hidden")}>
         {secciones.map((s) => (
           <section key={s.titulo} className="space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">{s.titulo}</h3>
@@ -242,15 +294,41 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
           </section>
         ))}
       </div>
-      <div className="flex items-center gap-3 border-t border-line px-6 py-4">
-        {(aviso || state.message) && (
-          <p role="alert" className="mr-auto flex items-center gap-1.5 rounded-md bg-[#c0392b]/10 px-3 py-2 text-xs font-medium text-[#c0392b]"><TriangleAlert className="size-4 flex-none" /> {aviso ? MSG_ERROR : state.message}</p>
-        )}
+      <div className={cn("flex items-center gap-3 border-t border-line px-6 py-4", pestana !== "datos" && "hidden")}>
         <button type="button" onClick={onCancel} className="ml-auto h-10 rounded-lg px-4 text-ink-60 transition-colors hover:bg-wash">Cancelar</button>
         <button type="submit" disabled={pending} className="h-10 rounded-lg bg-ink px-5 font-medium text-white disabled:opacity-60">
           {pending ? "Guardando…" : p ? "Guardar cambios" : "Crear proveedor"}
         </button>
       </div>
+      {typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {motivos && (
+            <div key="aviso" className="fixed inset-0 z-[270] grid place-items-center p-4">
+              <motion.div aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={cerrarAviso} className="absolute inset-0 bg-ink/40 backdrop-blur-[6px]" />
+              <motion.div role="alertdialog" aria-modal="true" aria-labelledby="aviso-t"
+                initial={{ opacity: 0, y: -80, scale: 0.92 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -40, scale: 0.96, transition: { duration: 0.16 } }}
+                transition={{ type: "spring", stiffness: 380, damping: 26 }}
+                className="relative w-full max-w-[460px] overflow-hidden rounded-3xl border-2 border-[#c0392b] bg-white p-6 shadow-[0_32px_96px_rgba(192,57,43,.35)]">
+                {/* Parpadeo: el borde y el halo pulsan hasta que se cierra. */}
+                <motion.span aria-hidden className="pointer-events-none absolute inset-0 rounded-3xl"
+                  animate={{ boxShadow: ["inset 0 0 0 0 rgba(192,57,43,0)", "inset 0 0 0 6px rgba(192,57,43,.35)", "inset 0 0 0 0 rgba(192,57,43,0)"] }}
+                  transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }} />
+                <motion.div animate={{ scale: [1, 1.15, 1], opacity: [1, 0.55, 1] }} transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
+                  className="mb-4 grid size-14 place-items-center rounded-2xl bg-[#c0392b]/10 text-[#c0392b]"><TriangleAlert className="size-8" strokeWidth={2} /></motion.div>
+                <h2 id="aviso-t" className="text-lg font-semibold leading-6">No se pudo guardar el proveedor</h2>
+                <p className="mt-1 text-ink-60">Revisá la información que está mal:</p>
+                <ul className="mt-3 max-h-[40vh] space-y-1.5 overflow-auto">
+                  {motivos.map((m, i) => (
+                    <li key={i} className="flex items-start gap-2 rounded-lg bg-[#c0392b]/[.07] px-3 py-2 text-sm text-[#a93226]"><span className="mt-1.5 size-1.5 flex-none rounded-full bg-[#c0392b]" />{m.texto}</li>
+                  ))}
+                </ul>
+                <div className="mt-6 flex justify-end">
+                  <button type="button" autoFocus onClick={cerrarAviso} className="h-10 rounded-lg bg-[#c0392b] px-5 font-medium text-white outline-none transition-transform hover:-translate-y-px focus-visible:ring-2 focus-visible:ring-[#c0392b]/50 focus-visible:ring-offset-2 active:scale-[.97]">Entendido</button>
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>, document.body)}
     </form>
   );
 }
