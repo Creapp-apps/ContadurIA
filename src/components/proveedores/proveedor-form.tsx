@@ -9,7 +9,7 @@ import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { MASCARAS, type Mascara } from "@/lib/mascaras";
 import { guardarProveedor, type FormState } from "@/app/(app)/proveedores/actions";
-import { FIJOS_PROVEEDOR, GRUPO_DEFECTO, SECCIONES_FIJAS, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
+import { AJUSTES_POR_CONDICION, FIJOS_PROVEEDOR, GRUPO_DEFECTO, SECCIONES_FIJAS, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
 import { CONDICIONES_IVA, TIPOS } from "@/lib/proveedor-schema";
 import type { Fila } from "./proveedores-view";
 import { PestanaDocumentos } from "./pestana-documentos";
@@ -119,12 +119,20 @@ const pesosDefecto = (v: string | number | null | undefined) => {
   return Number.isFinite(n) ? "$" + n.toLocaleString("es-AR", { maximumFractionDigits: 2 }) : String(v);
 };
 
-function Selector({ name, label, opciones, defaultValue, errors, requerido }: { name: string; label: string; opciones: readonly (readonly [string, string])[]; defaultValue?: string | null; errors?: Record<string, string>; requerido?: boolean }) {
+function Selector({ name, label, opciones, defaultValue, errors, requerido, onChange, valorFijo, nota }: { name: string; label: string; opciones: readonly (readonly [string, string])[]; defaultValue?: string | null; errors?: Record<string, string>; requerido?: boolean; onChange?: (v: string) => void; /** Si se pasa, el campo queda bloqueado con ese valor. */ valorFijo?: string; nota?: string }) {
   const err = errors?.[name];
   return (
     <div>
       <label htmlFor={name} className="mb-1 block text-xs text-ink-60">{label}</label>
-      <Select id={name} name={name} defaultValue={defaultValue ?? ""} required={requerido} aria-invalid={!!err} options={opciones} className={err ? ROJO : undefined} />
+      {valorFijo !== undefined ? (
+        <>
+          <input type="hidden" name={name} value={valorFijo} />
+          <Select id={name} value={valorFijo} disabled options={opciones} placeholder={null} className="cursor-not-allowed bg-wash" />
+        </>
+      ) : (
+        <Select id={name} name={name} defaultValue={defaultValue ?? ""} onChange={onChange} required={requerido} aria-invalid={!!err} options={opciones} className={err ? ROJO : undefined} />
+      )}
+      {nota && <p className="mt-1 text-xs text-ink-40">{nota}</p>}
       {err && <MensajeError>{err}</MensajeError>}
     </div>
   );
@@ -134,6 +142,7 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
   // Errores del cliente (previos al envío) + del servidor. Un error desaparece cuando se edita ese campo.
   const [cliente, setCliente] = useState<Record<string, string>>({});
   const [tocados, setTocados] = useState<Set<string>>(new Set());
+  const [condIva, setCondIva] = useState(proveedor?.condicion_iva ?? "");
   const [pestana, setPestana] = useState<Pestana>("datos");
   const [motivos, setMotivos] = useState<{ campo?: string; texto: string }[] | null>(null);
   const p = proveedor;
@@ -171,7 +180,7 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
       case "nombre": return <Campo key={k} name={k} label={L(k) + " *"} errors={e} defaultValue={p?.nombre} required autoFocus className="col-span-2" />;
       case "cuit": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.cuit} mascara="cuit" />;
       case "tipo": return <Selector key={k} name={k} label={L(k)} opciones={TIPOS} defaultValue={p?.tipo} />;
-      case "condicion_iva": return <Selector key={k} name={k} label={L(k)} opciones={CONDICIONES_IVA} defaultValue={p?.condicion_iva} />;
+      case "condicion_iva": return <Selector key={k} name={k} label={L(k)} opciones={CONDICIONES_IVA} defaultValue={p?.condicion_iva} onChange={setCondIva} />;
       case "telefono": return <CampoTelefono key={k} name={k} label={L(k)} errors={e} defaultValue={p?.telefono} />;
       case "email": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.email} mascara="email" />;
       case "compra_minima": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={pesosDefecto(p?.compra_minima)} mascara="pesos" />;
@@ -199,6 +208,10 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
     if (c.tipo_dato === "lista") {
       const opciones = c.opciones.map((o) => [o, o] as const);
       // Si el valor guardado ya no está entre las opciones, se muestra igual para no perderlo en silencio.
+      // Según la condición fiscal, algunos ajustes vienen fijos: Responsable inscripto discrimina IVA (Sí); monotributo, exento y consumidor final no (No, precios con IVA incluido).
+      const fijo = AJUSTES_POR_CONDICION[condIva]?.[c.clave];
+      if (fijo && c.opciones.includes(fijo.valor))
+        return <Selector key={c.clave} name={name} label={etiqueta} opciones={opciones} valorFijo={fijo.valor} nota={fijo.nota} />;
       const huerfano = typeof actual === "string" && actual && !c.opciones.includes(actual) ? [[actual, `${actual} (ya no está en la lista)`] as const] : [];
       return <Selector key={c.clave} name={name} label={etiqueta} opciones={[...opciones, ...huerfano]} defaultValue={actual == null ? "" : String(actual)} errors={e} requerido={c.obligatorio} />;
     }

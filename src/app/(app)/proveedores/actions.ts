@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { getContext } from "@/lib/auth";
-import { opcionesDe } from "@/lib/campos";
+import { AJUSTES_POR_CONDICION, opcionesDe } from "@/lib/campos";
 import { proveedorSchema } from "@/lib/proveedor-schema";
 
 export type FormState = { ok?: boolean; errors?: Record<string, string>; message?: string };
@@ -37,6 +37,12 @@ export async function guardarProveedor(_: FormState, fd: FormData): Promise<Form
       if (!Number.isFinite(n) || (d.tipo_dato === "entero" && !Number.isInteger(n))) { errExtra[name] = `${d.etiqueta} debe ser un número${d.tipo_dato === "entero" ? " entero" : ""}.`; continue; }
       extra[d.clave] = n;
     } else extra[d.clave] = v;
+  }
+  // Según la condición fiscal, ciertos ajustes son fijos: se fuerzan aunque el navegador mande otra cosa.
+  const fijos = AJUSTES_POR_CONDICION[parsed.data.condicion_iva ?? ""] ?? {};
+  for (const d of defs ?? []) {
+    const fijo = fijos[d.clave];
+    if (fijo && opcionesDe(d.opciones).includes(fijo.valor)) extra[d.clave] = fijo.valor;
   }
   if (Object.keys(errExtra).length) return { errors: errExtra, message: "Error al guardar. Por favor revisá la información que está mal." };
 

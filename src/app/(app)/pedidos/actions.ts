@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getContext } from "@/lib/auth";
+import { CONDICIONES_SIN_DISCRIMINAR } from "@/lib/campos";
 
 export type Resultado = { ok: true; id?: string } | { ok: false; error: string };
 
@@ -39,6 +40,8 @@ export async function guardarPedido(payload: unknown): Promise<Resultado> {
   const p = pedido.safeParse(payload);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const { id, ...data } = p.data;
+  // Monotributo, exento y consumidor final no dan crédito fiscal: ningún IVA de ítem es recuperable.
+  if (CONDICIONES_SIN_DISCRIMINAR.includes(data.condicion_iva)) data.items = data.items.map((i) => ({ ...i, iva_recuperable: false }));
   const { data: nuevo, error } = await ctx.supabase.rpc("guardar_pedido", {
     p_id: (id ?? null) as unknown as string, // null = pedido nuevo
     p_data: { ...data, org_id: ctx.orgId, fecha: data.fecha || null },

@@ -14,6 +14,7 @@ import { InputMask } from "@/components/ui/input-mask";
 import { Select } from "@/components/ui/select";
 import { inputCls } from "@/components/ui/fields";
 import { Badge, btnGhost, btnPrimary } from "@/components/ui/page";
+import { CONDICIONES_SIN_DISCRIMINAR } from "@/lib/campos";
 import { confirmar } from "@/lib/confirmar";
 import { formatARS } from "@/lib/format";
 import { parseNum } from "@/lib/num";
@@ -57,10 +58,14 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
   const estado = pedido?.estado ?? "borrador";
   const editable = puedeEscribir && (!pedido || ["borrador", "confirmado", "en_camino"].includes(estado));
 
+  // Monotributo, exento y consumidor final no dan crédito fiscal: el IVA nunca es recuperable.
+  const sinCredito = CONDICIONES_SIN_DISCRIMINAR.includes(condicion);
+  const recup = (i: Item) => i.recuperable && !sinCredito;
+
   const calc = useMemo(() => {
     const filas = items.map((i) => {
       const precio = parseNum(i.precio) || 0, cant = parseNum(i.cantidad) || 0, iva = parseNum(i.iva) || 0;
-      return { precio, cant, iva, sub: precio * cant, neto: i.recuperable ? precio / (1 + iva / 100) : precio };
+      return { precio, cant, iva, sub: precio * cant, neto: i.recuperable && !sinCredito ? precio / (1 + iva / 100) : precio };
     });
     const subtotal = filas.reduce((s, f) => s + f.sub, 0);
     const e = parseNum(envio) || 0, o = parseNum(otros) || 0;
@@ -69,7 +74,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
     const extras = e + o + noRec;
     const real = filas.map((f) => (f.cant > 0 && subtotal > 0 ? f.neto + (extras * (f.sub / subtotal)) / f.cant : f.neto));
     return { filas, subtotal, e, o, impTotal, total: subtotal + e + o + impTotal, real };
-  }, [items, envio, otros, imps]);
+  }, [items, envio, otros, imps, sinCredito]);
 
   const setItem = (key: string, patch: Partial<Item>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
   // Lista de precios del proveedor elegido (se carga sola y se guarda para no volver a pedirla).
@@ -107,7 +112,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
       const r = await guardarPedido({
         id: pedido?.id ?? null, proveedor_id: proveedorId, fecha, condicion_iva: condicion,
         envio_proveedor: parseNum(envio), otros_cargos: parseNum(otros), observaciones: obs,
-        items: items.map((i) => ({ producto_id: i.producto_id || null, codigo_proveedor: i.codigo_proveedor, descripcion: i.descripcion, color: i.color, precio_unitario: parseNum(i.precio), cantidad: parseNum(i.cantidad), iva_alicuota: parseNum(i.iva), iva_recuperable: i.recuperable })),
+        items: items.map((i) => ({ producto_id: i.producto_id || null, codigo_proveedor: i.codigo_proveedor, descripcion: i.descripcion, color: i.color, precio_unitario: parseNum(i.precio), cantidad: parseNum(i.cantidad), iva_alicuota: parseNum(i.iva), iva_recuperable: recup(i) })),
         impuestos: imps.map((i) => ({ tipo: i.tipo, descripcion: i.descripcion, monto: parseNum(i.monto), recuperable: i.recuperable })),
       });
       if (!r.ok) { setError(r.error); return; }
@@ -202,7 +207,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
                     <td className="p-1"><InputMask mascara="cantidad" aria-label="Cantidad" value={it.cantidad} onChange={(e) => setItem(it.key, { cantidad: e.target.value })} className={celda + " text-right tabular-nums"} /></td>
                     <td className="p-1">
                       <Select aria-label="Alícuota de IVA" value={it.iva} onChange={(v) => setItem(it.key, { iva: v })} placeholder={null} right options={IVAS.map((v) => [v, `${v.replace(".", ",")}%`] as const)} className={celda} />
-                      <Checkbox className="mt-1 items-center justify-end gap-1.5 px-2 text-[11px] text-ink-40" checked={it.recuperable} onChange={(v) => setItem(it.key, { recuperable: v })} label="recuperable" />
+                      <Checkbox className="mt-1 items-center justify-end gap-1.5 px-2 text-[11px] text-ink-40" checked={recup(it)} disabled={sinCredito} title={sinCredito ? "No aplica: este proveedor no da crédito fiscal de IVA" : undefined} onChange={(v) => setItem(it.key, { recuperable: v })} label="recuperable" />
                     </td>
                     <td className="truncate px-2 py-2.5 text-right tabular-nums">{formatARS(calc.filas[idx].sub)}</td>
                     <td className="truncate px-2 py-2.5 text-right tabular-nums text-ink-60">{formatARS(calc.real[idx])}</td>
