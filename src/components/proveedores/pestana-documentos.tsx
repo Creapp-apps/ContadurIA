@@ -2,7 +2,7 @@
 import { motion } from "motion/react";
 import { CircleCheck, Eye, FileText, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { eliminarDocumento, listarDocumentos, marcarControlado, prepararSubida, registrarDocumento, urlDocumento, type Documento } from "@/app/(app)/proveedores/archivos-actions";
+import { eliminarDocumento, listarDocumentos, marcarControlado, cambiarCategoria, prepararSubida, registrarDocumento, urlDocumento, type Documento } from "@/app/(app)/proveedores/archivos-actions";
 import { Select } from "@/components/ui/select";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ZonaCarga, type CargaArchivo } from "@/components/ui/zona-carga";
@@ -13,14 +13,13 @@ import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 const MAX = 10 * 1024 * 1024;
-const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.xls,.csv,.doc,.docx,image/*,application/pdf";
-const nombreTipo = (t: string) => TIPOS_DOCUMENTO.find(([k]) => k === t)?.[1] ?? "Otro";
+const nombreTipo = (t: string) => TIPOS_DOCUMENTO.find(([k]) => k === t)?.[1] ?? "Sin categoría";
 const tamano = (b: number) => (b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`);
 
 export function PestanaDocumentos({ proveedorId, puedeEscribir }: { proveedorId: string; puedeEscribir: boolean }) {
   const [docs, setDocs] = useState<Documento[] | null>(null);
   const [cargas, setCargas] = useState<CargaArchivo[]>([]);
-  const [tipo, setTipo] = useState("factura");
+  const [tipo, setTipo] = useState("otro");
   const [filtro, setFiltro] = useState("todos");
   const timers = useRef(new Map<string, ReturnType<typeof setInterval>>());
 
@@ -44,7 +43,7 @@ export function PestanaDocumentos({ proveedorId, puedeEscribir }: { proveedorId:
       if (error) throw new Error("No se pudo subir el archivo.");
       const reg = await registrarDocumento({ proveedorId, path: prep.path, nombre: file.name, tipo: tipoDoc, mime: file.type, tamano: file.size, fecha: new Date().toISOString().slice(0, 10) });
       if (!reg.ok) { await sb.storage.from("proveedores-docs").remove([prep.path]); throw new Error(reg.message); }
-      frenar(id); actualizar(id, { estado: "listo", progreso: 100, detalle: `Guardado como ${nombreTipo(tipoDoc).toLowerCase()}` });
+      frenar(id); actualizar(id, { estado: "listo", progreso: 100, detalle: `Guardado · ${nombreTipo(tipoDoc)}` });
       recargar();
       setTimeout(() => setCargas((c) => c.filter((x) => x.id !== id)), 3500);
     } catch (e) {
@@ -57,6 +56,11 @@ export function PestanaDocumentos({ proveedorId, puedeEscribir }: { proveedorId:
     const r = await urlDocumento(d.id);
     if (!r.ok || !r.url) { w?.close(); await avisar("No se pudo abrir", r.message); return; }
     if (w) w.location.href = r.url; else window.location.href = r.url;
+  }
+  async function recategorizar(d: Documento, nuevo: string) {
+    setDocs((x) => x && x.map((y) => (y.id === d.id ? { ...y, tipo: nuevo } : y)));
+    const r = await cambiarCategoria(d.id, nuevo);
+    if (!r.ok) { await avisar("No se pudo cambiar la categoría", r.message); recargar(); }
   }
   async function alternar(d: Documento) {
     setDocs((x) => x && x.map((y) => (y.id === d.id ? { ...y, controlado: !y.controlado } : y)));
@@ -78,11 +82,11 @@ export function PestanaDocumentos({ proveedorId, puedeEscribir }: { proveedorId:
       {puedeEscribir && (
         <div className="space-y-3">
           <div className="flex items-center gap-3">
-            <span className="text-sm text-ink-60">Tipo de documento a subir</span>
-            <Select value={tipo} onChange={setTipo} options={TIPOS_DOCUMENTO} placeholder={null} className="w-56" aria-label="Tipo de documento" />
+            <span className="text-sm text-ink-60">Categoría de lo que subas</span>
+            <Select value={tipo} onChange={setTipo} options={TIPOS_DOCUMENTO} placeholder={null} className="w-56" aria-label="Categoría" />
           </div>
           <ZonaCarga archivos={cargas} onArchivos={(f) => f.forEach((x) => subir(x, tipo))} onQuitar={(id) => { frenar(id); setCargas((c) => c.filter((x) => x.id !== id)); }}
-            accept={ACCEPT} titulo="Arrastrá facturas, comprobantes y más" ayuda="PDF, imágenes, Excel o Word de hasta 10 MB. Se guardan en el legajo de este proveedor." />
+            titulo="Arrastrá cualquier documento del proveedor" ayuda="Cualquier tipo de archivo de hasta 10 MB: facturas, comprobantes, remitos, contratos… Los guarda tal cual, sin análisis automático. La categoría la elegís vos y la podés cambiar después." />
         </div>
       )}
 
@@ -108,8 +112,11 @@ export function PestanaDocumentos({ proveedorId, puedeEscribir }: { proveedorId:
                   <span className="grid size-10 flex-none place-items-center rounded-lg bg-wash text-ink-60"><FileText className="size-5" strokeWidth={1.6} /></span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{d.nombre}</p>
-                    <p className="text-xs text-ink-40"><span className="rounded-full bg-wash px-2 py-0.5 text-ink-60">{nombreTipo(d.tipo)}</span> · {fechaCorta(d.fecha_documento)} · {tamano(d.tamano)}</p>
+                    <p className="text-xs text-ink-40">{fechaCorta(d.fecha_documento)} · {tamano(d.tamano)}</p>
                   </div>
+                  {puedeEscribir
+                    ? <Select value={d.tipo} onChange={(v) => recategorizar(d, v)} options={TIPOS_DOCUMENTO} placeholder={null} right aria-label={`Categoría de ${d.nombre}`} className="h-8 w-44 flex-none text-xs" />
+                    : <span className="flex-none rounded-full bg-wash px-2 py-0.5 text-xs text-ink-60">{nombreTipo(d.tipo)}</span>}
                   <Tooltip texto={d.controlado ? "Marcar como sin controlar" : "Marcar como controlado"}>
                     <button type="button" disabled={!puedeEscribir} onClick={() => alternar(d)} aria-pressed={d.controlado} aria-label={d.controlado ? "Controlado" : "Sin controlar"}
                       className={cn("flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs transition-colors", d.controlado ? "bg-snow-green text-[#2f855a]" : "bg-wash text-ink-60 hover:text-ink")}>

@@ -73,6 +73,14 @@ export async function urlDocumento(id: string): Promise<{ ok: boolean; url?: str
   return error || !data ? { ok: false, message: "No pudimos abrir el documento." } : { ok: true, url: data.signedUrl };
 }
 
+export async function cambiarCategoria(id: string, tipo: string): Promise<Resultado> {
+  const ctx = await getContext();
+  if (!ctx.puedeEscribir) return sinPermiso;
+  if (!TIPOS_DOCUMENTO.some(([k]) => k === tipo)) return { ok: false, message: "Categoría inválida." };
+  const { error } = await ctx.supabase.from("proveedor_documentos").update({ tipo }).eq("id", id);
+  return error ? { ok: false, message: "No pudimos cambiar la categoría." } : { ok: true };
+}
+
 export async function marcarControlado(id: string, controlado: boolean): Promise<Resultado> {
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return sinPermiso;
