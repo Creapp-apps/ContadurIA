@@ -1,7 +1,7 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { Download, Eye, FileSpreadsheet, FileText, Pencil, Plus, Power, Search, Trash2, Truck, Upload } from "lucide-react";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { Download, Eye, FileSpreadsheet, FileText, Pencil, Plus, Power, ScanLine, Search, Trash2, Truck, Upload } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { cambiarEstado, eliminarProveedor } from "@/app/(app)/proveedores/actions";
 import { formatARS } from "@/lib/format";
 import type { CampoDef, FijoCfg } from "@/lib/campos";
@@ -11,6 +11,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { Tooltip } from "@/components/ui/tooltip";
 import { avisar, confirmar } from "@/lib/confirmar";
 import { exportarExcel, exportarPdf } from "@/lib/exportar-proveedores";
+import { CargarComprobante } from "./cargar-comprobante";
 import { Importar } from "./importar";
 import { FichaProveedor } from "./ficha";
 import { ProveedorForm } from "./proveedor-form";
@@ -32,6 +33,14 @@ export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas
   const [menuExp, setMenuExp] = useState(false);
   const [exportando, setExportando] = useState(false);
   const [, start] = useTransition();
+  const [cargando, setCargando] = useState(false);
+  const sucio = useRef(false);
+  const marcarSucio = useCallback((v: boolean) => { sucio.current = v; }, []);
+  // Un clic afuera o Escape no pueden tirar una carga a medio revisar sin preguntar.
+  const cerrarCarga = useCallback(async () => {
+    if (sucio.current && !(await confirmar({ titulo: "¿Descartar esta carga?", mensaje: "El comprobante todavía no se guardó.", confirmar: "Descartar", peligro: true }))) return;
+    sucio.current = false; setCargando(false);
+  }, []);
 
   const visibles = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -108,6 +117,9 @@ export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas
             </div>
             <button onClick={() => setImportando(true)} className="flex h-10 items-center gap-2 rounded-lg bg-wash px-4 text-ink-60 transition-colors hover:text-ink">
               <Upload className="size-4" /> Importar
+            </button>
+            <button onClick={() => setCargando(true)} className="flex h-10 items-center gap-2 rounded-lg bg-wash px-4 text-ink-60 transition-colors hover:text-ink">
+              <ScanLine className="size-4" /> Cargar comprobante
             </button>
             <motion.button whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }} onClick={() => setPanel({ abierto: true, proveedor: null })}
               className="flex h-10 items-center gap-2 rounded-lg bg-ink px-4 font-medium text-white">
@@ -207,6 +219,9 @@ export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas
       </Drawer>
       <Drawer open={!!ver} onClose={() => setVer(null)} title={ver?.nombre ?? ""} subtitle={ver ? `#${String(ver.codigo).padStart(5, "0")}${ver.rubro ? ` · ${ver.rubro}` : ""}` : undefined} width={560}>
         {ver && <FichaProveedor proveedor={filas.find((x) => x.id === ver.id) ?? ver} campos={campos} fijos={fijos} puedeEscribir={puedeEscribir} onEditar={() => { const f = ver; setVer(null); setPanel({ abierto: true, proveedor: f }); }} />}
+      </Drawer>
+      <Drawer open={cargando} onClose={cerrarCarga} title="Cargar comprobante" width={1040}>
+        {cargando && <CargarComprobante proveedores={filas} onSucio={marcarSucio} onDone={() => { sucio.current = false; setCargando(false); }} />}
       </Drawer>
       <Drawer open={importando} onClose={() => setImportando(false)} title="Importar proveedores" width={640}>
         {importando && <Importar onDone={() => setImportando(false)} />}

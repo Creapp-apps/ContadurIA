@@ -79,7 +79,7 @@ export async function eliminarProveedor(id: string): Promise<{ ok: boolean; mess
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return { ok: false, message: "Tu rol solo permite ver los datos." };
   const { data, error } = await ctx.supabase.from("proveedores").delete().eq("id", id).select("id");
-  if (error?.code === "23503") return { ok: false, message: "Este proveedor tiene pedidos o pagos asociados. No se puede eliminar: desactivalo para que no aparezca." };
+  if (error?.code === "23503") return { ok: false, message: "Este proveedor tiene pedidos, pagos o comprobantes asociados. No se puede eliminar: desactivalo para que no aparezca." };
   if (error) return { ok: false, message: "No pudimos eliminar el proveedor. Probá de nuevo." };
   // Sin error pero sin filas: la política de borrado exige rol administrador.
   if (!data?.length) return { ok: false, message: "Solo un administrador puede eliminar proveedores." };

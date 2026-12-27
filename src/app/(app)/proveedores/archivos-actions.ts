@@ -2,8 +2,9 @@
 import { randomUUID } from "node:crypto";
 import { getContext } from "@/lib/auth";
 import { TIPOS_DOCUMENTO } from "@/lib/documentos";
+import { reglaIva, REGLA_SIN_DATOS, type ReglaIva } from "@/lib/iva";
 
-export type Precio = { id: string; codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number; origen: string | null; created_at: string };
+export type Precio = { id: string; codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number; incluye_iva: boolean | null; iva_alicuota: number | null; origen: string | null; created_at: string };
 export type Documento = { id: string; nombre: string; tipo: string; mime: string | null; tamano: number; fecha_documento: string; controlado: boolean; created_at: string };
 export type Resultado = { ok: boolean; message?: string };
 
@@ -13,21 +14,57 @@ const sinPermiso: Resultado = { ok: false, message: "Tu rol solo permite ver los
 // ─────────── Lista de precios ───────────
 export async function listarPrecios(proveedorId: string): Promise<Precio[]> {
   const ctx = await getContext();
-  const { data } = await ctx.supabase.from("proveedor_precios").select("id, codigo, colores, producto, unidad, precio, origen, created_at")
+  const { data } = await ctx.supabase.from("proveedor_precios").select("id, codigo, colores, producto, unidad, precio, incluye_iva, iva_alicuota, origen, created_at")
     .eq("proveedor_id", proveedorId).order("producto").limit(2000);
   return (data ?? []) as Precio[];
 }
 
-export async function guardarPrecios(proveedorId: string, filas: { codigo?: string | null; colores?: string[]; producto: string; unidad: string | null; precio: number; origen?: string | null }[]): Promise<Resultado & { guardados?: number }> {
+type FilaCarga = { id: string | null; renombrar?: boolean; codigo?: string | null; colores?: string[]; producto: string; unidad: string | null; precio: number; incluye_iva: boolean | null; iva_alicuota: number | null; origen?: string | null };
+export type ResultadoCarga = Resultado & { nuevos?: number; actualizados?: number; sinCambios?: number; sinPermiso?: number };
+
+/** Con `id` actualiza ese producto; sin `id` lo agrega. Lo que no viene en la carga no se toca. */
+export async function guardarPrecios(proveedorId: string, filas: FilaCarga[]): Promise<ResultadoCarga> {
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return sinPermiso;
   const validas = filas
-    .map((f) => ({ colores: [...new Set((f.colores ?? []).map((c) => String(c).trim().slice(0, 30)).filter(Boolean))].slice(0, 20), codigo: f.codigo?.trim() ? f.codigo.trim().slice(0, 40) : null, producto: String(f.producto ?? "").trim().slice(0, 200), unidad: f.unidad?.trim() ? f.unidad.trim().slice(0, 60) : null, precio: Number(f.precio), origen: f.origen?.slice(0, 200) || null }))
+    .map((f) => ({ id: f.id, renombrar: !!f.renombrar, colores: [...new Set((f.colores ?? []).map((c) => String(c).trim().slice(0, 30)).filter(Boolean))].slice(0, 20), codigo: f.codigo?.trim() ? f.codigo.trim().slice(0, 40) : null, producto: String(f.producto ?? "").trim().slice(0, 200), unidad: f.unidad?.trim() ? f.unidad.trim().slice(0, 60) : null, precio: Math.round(Number(f.precio) * 100) / 100, ...limpiarIva(f), origen: f.origen?.slice(0, 200) || null }))
     .filter((f) => f.producto && Number.isFinite(f.precio) && f.precio >= 0);
   if (!validas.length) return { ok: false, message: "No hay productos válidos para guardar." };
-  const { error } = await ctx.supabase.from("proveedor_precios").insert(validas.map((f) => ({ ...f, org_id: ctx.orgId, proveedor_id: proveedorId })));
-  if (error) return { ok: false, message: "No pudimos guardar la lista. Probá de nuevo." };
-  return { ok: true, guardados: validas.length };
+
+  const ids = validas.flatMap((f) => (f.id ? [f.id] : []));
+  const actuales = new Map<string, Precio>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await ctx.supabase.from("proveedor_precios").select("id, codigo, colores, producto, unidad, precio, incluye_iva, iva_alicuota, origen, created_at")
+      .eq("proveedor_id", proveedorId).in("id", ids.slice(i, i + 200));
+    if (error) return { ok: false, message: "No pudimos leer la lista actual. Probá de nuevo." };
+    data.forEach((p) => actuales.set(p.id, p as Precio));
+  }
+  if (ids.some((id) => !actuales.has(id))) return { ok: false, message: "La lista cambió mientras la revisabas. Volvé a subir el archivo." };
+
+  let actualizados = 0, sinCambios = 0, bloqueados = 0;
+  const altas = [];
+  for (const { id, renombrar, ...f } of validas) {
+    if (!id) { altas.push({ ...f, org_id: ctx.orgId, proveedor_id: proveedorId }); continue; }
+    const antes = actuales.get(id)!;
+    // Un dato que la carga no trae no borra el que ya estaba.
+    const cambios: Partial<typeof f> = {};
+    if (f.precio !== Number(antes.precio)) cambios.precio = f.precio;
+    if (f.incluye_iva != null && (f.incluye_iva !== antes.incluye_iva || (f.iva_alicuota ?? null) !== (antes.iva_alicuota == null ? null : Number(antes.iva_alicuota)))) Object.assign(cambios, { incluye_iva: f.incluye_iva, iva_alicuota: f.iva_alicuota });
+    if (f.codigo && f.codigo !== antes.codigo) cambios.codigo = f.codigo;
+    if (f.unidad && f.unidad !== antes.unidad) cambios.unidad = f.unidad;
+    if (f.colores.length && f.colores.join("|") !== antes.colores.join("|")) cambios.colores = f.colores;
+    if (renombrar && f.producto !== antes.producto) cambios.producto = f.producto;
+    if (!Object.keys(cambios).length) { sinCambios++; continue; }
+    if (!ctx.esAdmin) { bloqueados++; continue; }
+    const { data, error } = await ctx.supabase.from("proveedor_precios").update(cambios).eq("id", id).eq("proveedor_id", proveedorId).select("id");
+    if (error || !data.length) return { ok: false, message: `Se actualizaron ${actualizados} productos y falló el resto. Volvé a subir el archivo: lo ya guardado figura «Sin cambios».` };
+    actualizados++;
+  }
+  if (altas.length) {
+    const { error } = await ctx.supabase.from("proveedor_precios").insert(altas);
+    if (error) return { ok: false, message: `Se actualizaron ${actualizados} productos, pero no pudimos agregar los nuevos.` };
+  }
+  return { ok: true, nuevos: altas.length, actualizados, sinCambios, sinPermiso: bloqueados };
 }
 
 export async function eliminarPrecio(id: string): Promise<Resultado> {
@@ -35,6 +72,50 @@ export async function eliminarPrecio(id: string): Promise<Resultado> {
   if (!ctx.puedeEscribir) return sinPermiso;
   const { error } = await ctx.supabase.from("proveedor_precios").delete().eq("id", id);
   return error ? { ok: false, message: "No pudimos eliminar el producto." } : { ok: true };
+}
+
+export async function contextoPrecios(proveedorId: string): Promise<{ admin: boolean; regla: ReglaIva }> {
+  const ctx = await getContext();
+  const { data } = await ctx.supabase.from("proveedores").select("condicion_iva, campos_extra").eq("id", proveedorId).maybeSingle();
+  return { admin: ctx.esAdmin, regla: data ? reglaIva(data) : REGLA_SIN_DATOS };
+}
+
+const limpiarIva = (f: { incluye_iva: boolean | null; iva_alicuota: number | null }) => ({
+  incluye_iva: typeof f.incluye_iva === "boolean" ? f.incluye_iva : null,
+  iva_alicuota: f.iva_alicuota != null && f.iva_alicuota >= 0 && f.iva_alicuota <= 100 ? f.iva_alicuota : null,
+});
+
+/** Confirma de una vez si toda la lista incluye IVA. */
+export async function marcarIvaLista(proveedorId: string, incluye_iva: boolean, iva_alicuota: number | null): Promise<Resultado> {
+  const ctx = await getContext();
+  if (!ctx.esAdmin) return soloAdmin;
+  const { error } = await ctx.supabase.from("proveedor_precios").update(limpiarIva({ incluye_iva, iva_alicuota })).eq("proveedor_id", proveedorId).is("incluye_iva", null);
+  return error ? { ok: false, message: "No pudimos actualizar la lista." } : { ok: true };
+}
+
+const soloAdmin: Resultado = { ok: false, message: "Solo un administrador puede cargar o cambiar precios a mano." };
+
+/** Alta (sin id) o edición manual de un producto de la lista. El historial lo registra la base. */
+export async function guardarPrecioManual(proveedorId: string, fila: { id?: string; codigo: string; producto: string; unidad: string; precio: number; incluye_iva: boolean | null; iva_alicuota: number | null }): Promise<Resultado> {
+  const ctx = await getContext();
+  if (!ctx.esAdmin) return soloAdmin;
+  const datos = { codigo: fila.codigo.trim().slice(0, 40) || null, producto: fila.producto.trim().slice(0, 200), unidad: fila.unidad.trim().slice(0, 60) || null, precio: Math.round(fila.precio * 100) / 100, ...limpiarIva(fila) };
+  if (!datos.producto) return { ok: false, message: "Falta el nombre del producto." };
+  if (!Number.isFinite(datos.precio) || datos.precio < 0) return { ok: false, message: "Ingresá un precio válido." };
+  const { data, error } = fila.id
+    ? await ctx.supabase.from("proveedor_precios").update(datos).eq("id", fila.id).eq("proveedor_id", proveedorId).select("id")
+    : await ctx.supabase.from("proveedor_precios").insert({ ...datos, org_id: ctx.orgId, proveedor_id: proveedorId }).select("id");
+  if (error || !data?.length) return { ok: false, message: "No pudimos guardar el precio." };
+  return { ok: true };
+}
+
+export type CambioPrecio = { id: string; precio_anterior: number; precio_nuevo: number; usuario_nombre: string | null; created_at: string };
+
+export async function historialPrecio(precioId: string): Promise<CambioPrecio[]> {
+  const ctx = await getContext();
+  const { data } = await ctx.supabase.from("proveedor_precios_historial").select("id, precio_anterior, precio_nuevo, usuario_nombre, created_at")
+    .eq("precio_id", precioId).order("created_at", { ascending: false }).limit(100);
+  return (data ?? []) as CambioPrecio[];
 }
 
 // ─────────── Documentos ───────────
@@ -53,14 +134,14 @@ export async function prepararSubida(proveedorId: string, nombre: string): Promi
   return { ok: true, path: `${ctx.orgId}/${proveedorId}/${randomUUID()}-${limpio}` };
 }
 
-export async function registrarDocumento(d: { proveedorId: string; path: string; nombre: string; tipo: string; mime: string; tamano: number; fecha: string }): Promise<Resultado> {
+export async function registrarDocumento(d: { proveedorId: string; path: string; nombre: string; tipo: string; mime: string; tamano: number; fecha: string; comprobanteId?: string }): Promise<Resultado> {
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return sinPermiso;
   if (!d.path.startsWith(`${ctx.orgId}/${d.proveedorId}/`)) return { ok: false, message: "Ruta de archivo inválida." };
   const tipo = TIPOS_DOCUMENTO.some(([k]) => k === d.tipo) ? d.tipo : "otro";
   const fecha = /^\d{4}-\d{2}-\d{2}$/.test(d.fecha) ? d.fecha : new Date().toISOString().slice(0, 10);
   const { error } = await ctx.supabase.from("proveedor_documentos").insert({
-    org_id: ctx.orgId, proveedor_id: d.proveedorId, nombre: d.nombre.slice(0, 200), tipo, storage_path: d.path, mime: d.mime || null, tamano: d.tamano, fecha_documento: fecha, created_by: ctx.user.id,
+    org_id: ctx.orgId, proveedor_id: d.proveedorId, nombre: d.nombre.slice(0, 200), tipo, storage_path: d.path, mime: d.mime || null, tamano: d.tamano, fecha_documento: fecha, created_by: ctx.user.id, comprobante_id: d.comprobanteId ?? null,
   });
   return error ? { ok: false, message: "No pudimos registrar el documento." } : { ok: true };
 }

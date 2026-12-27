@@ -1,16 +1,20 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { ClipboardPaste, Search, Sparkles, Tag, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { eliminarPrecio, guardarPrecios, listarPrecios, type Precio } from "@/app/(app)/proveedores/archivos-actions";
+import { ClipboardPaste, Download, History, Pencil, Plus, Search, Sparkles, Tag, Trash2 } from "lucide-react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { contextoPrecios, eliminarPrecio, guardarPrecios, marcarIvaLista, listarPrecios, type Precio } from "@/app/(app)/proveedores/archivos-actions";
 import { InputMask } from "@/components/ui/input-mask";
+import { FilaEdicion, FilaHistorial } from "./precio-manual";
+import { descargarPlanilla, leerPlanilla } from "./planilla-precios";
+import { buscarExistente, sugerirExistente } from "@/lib/cruce-precios";
+import { Select } from "@/components/ui/select";
+import { codigoIva, deCodigoIva, estadoIva, OPCIONES_IVA, precioFinal, REGLA_SIN_DATOS, type ReglaIva } from "@/lib/iva";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ZonaCarga, type CargaArchivo } from "@/components/ui/zona-carga";
 import { avisar, confirmar } from "@/lib/confirmar";
-import { formatARS } from "@/lib/format";
 import { formatPesos, parsePesos } from "@/lib/pesos";
 
-type Borrador = { id: string; codigo: string; colores: string; producto: string; unidad: string; precio: string; origen: string };
+type Borrador = { id: string; codigo: string; colores: string; producto: string; unidad: string; precio: string; iva: string; incluye: boolean | null; alicuota: number | null; origen: string; id_planilla?: string; destino?: string };
 const celda = "h-9 w-full rounded-md border border-transparent bg-transparent px-2 outline-none hover:border-line focus:border-line focus:bg-white focus:ring-2 focus:ring-ink/10";
 const MAX = 4 * 1024 * 1024;
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.csv,application/pdf,image/jpeg,image/png,image/webp";
@@ -23,6 +27,42 @@ export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: st
   const [q, setQ] = useState("");
   const [modoTexto, setModoTexto] = useState(false);
   const [texto, setTexto] = useState("");
+  const [admin, setAdmin] = useState(false);
+  const [regla, setRegla] = useState<ReglaIva>(REGLA_SIN_DATOS);
+  const [editando, setEditando] = useState<string | null>(null); // id del producto, o "nuevo"
+  const [historial, setHistorial] = useState<string | null>(null);
+  useEffect(() => { void contextoPrecios(proveedorId).then((c) => { setAdmin(c.admin); setRegla(c.regla); }); }, [proveedorId, guardados]);
+  // Lo que eligió la persona; si no tocó nada, lo que dice el documento; si no, lo habitual del proveedor.
+  // Producto ya cargado que esta fila actualiza ("" = es nuevo). La persona puede corregirlo.
+  const destinoDe = (b: Borrador) => {
+    const lista = guardados ?? [];
+    if (b.destino !== undefined) return b.destino;
+    if (b.id_planilla && lista.some((g) => g.id === b.id_planilla)) return b.id_planilla;
+    return buscarExistente(b, lista)?.id ?? "";
+  };
+  const sugerido = (b: Borrador) => (b.destino === undefined && !destinoDe(b) ? sugerirExistente(b, guardados ?? []) : undefined);
+  const ivaDe = (b: Borrador) => {
+    if (regla.siempreIncluido) return "inc";
+    if (b.iva) return b.iva;
+    // Si el documento no dice nada, un producto ya cargado conserva su IVA.
+    const actual = (guardados ?? []).find((g) => g.id === destinoDe(b));
+    const e = estadoIva({ incluye_iva: b.incluye ?? actual?.incluye_iva ?? null, iva_alicuota: b.alicuota ?? actual?.iva_alicuota ?? null }, regla);
+    return codigoIva(e.incluido, e.alicuota);
+  };
+  const situacion = (b: Borrador): { texto: string; tono: string } => {
+    const actual = (guardados ?? []).find((g) => g.id === destinoDe(b));
+    if (!actual) return { texto: "Nuevo", tono: "bg-snow-green" };
+    const precio = parsePesos(b.precio);
+    if (precio !== Number(actual.precio)) return { texto: `${formatPesos(Number(actual.precio))} → ${formatPesos(precio || 0)}`, tono: "bg-snow-yellow" };
+    const e = estadoIva(actual, regla);
+    return ivaDe(b) !== codigoIva(e.incluido, e.alicuota) ? { texto: "Cambia el IVA", tono: "bg-snow-yellow" } : { texto: "Mismo precio", tono: "bg-wash" };
+  };
+  const sinConfirmar = (guardados ?? []).filter((g) => estadoIva(g, regla).incluido == null).length;
+  async function marcarLista(incluye: boolean) {
+    const r = await marcarIvaLista(proveedorId, incluye, incluye ? null : regla.alicuota);
+    if (!r.ok) await avisar("No se pudo actualizar", r.message); else recargar();
+  }
+  const terminarEdicion = (guardado: boolean) => { setEditando(null); if (guardado) recargar(); };
   const timers = useRef(new Map<string, ReturnType<typeof setInterval>>());
 
   const recargar = useCallback(() => { void listarPrecios(proveedorId).then(setGuardados); }, [proveedorId]);
@@ -32,8 +72,16 @@ export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: st
   const actualizar = (id: string, cambios: Partial<CargaArchivo>) => setCargas((c) => c.map((x) => (x.id === id ? { ...x, ...cambios } : x)));
   const frenar = (id: string) => { const t = timers.current.get(id); if (t) clearInterval(t); timers.current.delete(id); };
 
-  function procesar(file: File) {
+  async function procesar(file: File) {
     if (file.size > MAX) { setCargas((c) => [...c, { id: crypto.randomUUID(), nombre: file.name, tamano: file.size, progreso: 100, estado: "error", detalle: "Supera los 4 MB." }]); return; }
+    if (/\.xlsx$/i.test(file.name)) {
+      const propia = await file.arrayBuffer().then(leerPlanilla).catch(() => null);
+      if (propia) {
+        setBorrador((b) => [...b, ...propia.filas.map((f) => ({ id: crypto.randomUUID(), codigo: f.codigo, colores: f.colores, producto: f.producto, unidad: f.unidad, precio: formatPesos(f.precio), iva: f.iva, incluye: null, alicuota: null, origen: file.name, id_planilla: f.id || undefined }))]);
+        setCargas((c) => [...c, { id: crypto.randomUUID(), nombre: file.name, tamano: file.size, progreso: 100, estado: propia.filas.length ? "listo" : "error", detalle: `${propia.filas.length} productos leídos de tu planilla${propia.ignoradas ? ` · ${propia.ignoradas} filas sin nombre o precio válido` : ""}` }]);
+        return;
+      }
+    }
     const fd = new FormData(); fd.set("archivo", file);
     void ejecutar(file.name, file.size, fd);
   }
@@ -56,10 +104,10 @@ export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: st
       const j = await r.json().catch(() => ({}));
       frenar(id);
       if (!r.ok) { actualizar(id, { estado: "error", detalle: j.message ?? "No se pudo leer el contenido." }); return; }
-      const items = (j.items ?? []) as { codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number }[];
+      const items = (j.items ?? []) as { codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number; incluye_iva: boolean | null; iva_alicuota: number | null }[];
       if (!items.length) { actualizar(id, { estado: "error", progreso: 100, detalle: "No encontramos productos con precio." }); return; }
-      setBorrador((b) => [...b, ...items.map((it) => ({ id: crypto.randomUUID(), codigo: it.codigo ?? "", colores: (it.colores ?? []).join(", "), producto: it.producto, unidad: it.unidad ?? "", precio: formatPesos(it.precio), origen: nombre }))]);
-      actualizar(id, { estado: "listo", progreso: 100, detalle: `${items.length} productos detectados` });
+      setBorrador((b) => [...b, ...items.map((it) => ({ id: crypto.randomUUID(), codigo: it.codigo ?? "", colores: (it.colores ?? []).join(", "), producto: it.producto, unidad: it.unidad ?? "", precio: formatPesos(it.precio), iva: "", incluye: it.incluye_iva, alicuota: it.iva_alicuota, origen: nombre }))]);
+      actualizar(id, { estado: "listo", progreso: 100, detalle: `${items.length} ${items.length === 1 ? "producto detectado" : "productos detectados"}` });
     } catch {
       frenar(id); actualizar(id, { estado: "error", detalle: "Falló la conexión. Probá de nuevo." });
     }
@@ -68,13 +116,20 @@ export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: st
   const editar = (id: string, c: Partial<Borrador>) => setBorrador((x) => x.map((y) => (y.id === id ? { ...y, ...c } : y)));
 
   async function guardar() {
-    const filas = borrador.map((b) => ({ codigo: b.codigo.trim() || null, colores: b.colores.split(",").map((c) => c.trim()).filter(Boolean), producto: b.producto, unidad: b.unidad || null, precio: parsePesos(b.precio), origen: b.origen }));
+    const filas = borrador.map((b) => {
+      const id = destinoDe(b) || null;
+      return { id, renombrar: !!id && b.id_planilla === id, codigo: b.codigo.trim() || null, colores: b.colores.split(",").map((c) => c.trim()).filter(Boolean), producto: b.producto, unidad: b.unidad || null, precio: parsePesos(b.precio), ...deCodigoIva(ivaDe(b)), origen: b.origen };
+    });
     if (filas.some((f) => !f.producto.trim() || Number.isNaN(f.precio))) { await avisar("Revisá la lista", "Hay productos sin nombre o con un precio inválido. Corregilos o quitalos antes de guardar."); return; }
+    if (filas.some((f) => !f.id && f.incluye_iva == null)) { await avisar("Falta el IVA", "Indicá en cada producto nuevo si el precio ya incluye IVA o hay que sumarlo."); return; }
+    const destinos = filas.flatMap((f) => (f.id ? [f.id] : []));
+    if (new Set(destinos).size !== destinos.length) { await avisar("Hay filas repetidas", "Dos filas actualizan el mismo producto. Quitá una o cambiá a qué producto corresponde."); return; }
     setGuardando(true);
-    const r = await guardarPrecios(proveedorId, filas);
+    const r = await guardarPrecios(proveedorId, filas).catch(() => ({ ok: false as const, message: "Falló la conexión. Probá de nuevo.", nuevos: 0, actualizados: 0, sinCambios: 0, sinPermiso: 0 }));
     setGuardando(false);
-    if (!r.ok) { await avisar("No se pudo guardar", r.message); return; }
+    if (!r.ok) { await avisar("No se pudo guardar", r.message); recargar(); return; }
     setBorrador([]); setCargas([]); recargar();
+    await avisar("Lista actualizada", `${r.actualizados} actualizados, ${r.nuevos} nuevos, ${r.sinCambios} sin cambios.${r.sinPermiso ? ` ${r.sinPermiso} no se cambiaron: solo un administrador puede modificar precios ya cargados.` : ""}`);
   }
 
   async function borrar(p: Precio) {
@@ -118,29 +173,47 @@ export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: st
           <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} className="rounded-2xl border border-[#c2410c]/30 bg-[#c2410c]/[.04] p-3">
             <div className="mb-2 flex items-center gap-2 px-1">
               <Sparkles className="size-4 text-[#c2410c]" />
-              <h3 className="font-semibold">Revisá lo que detectó la IA</h3>
-              <span className="text-xs text-ink-40">{borrador.length} productos · editá lo que haga falta</span>
+              <h3 className="font-semibold">Revisá antes de guardar</h3>
+              <span className="text-xs text-ink-40">{borrador.length} {borrador.length === 1 ? "producto" : "productos"} · lo que no está en esta carga no se toca</span>
             </div>
+            {!regla.siempreIncluido && (
+              <div className="mb-2 flex flex-wrap items-center gap-2 px-1 text-xs"><span className="text-ink-60">Aplicar a todos:</span>
+                {OPCIONES_IVA.map(([v, l]) => <button key={v} type="button" onClick={() => setBorrador((x) => x.map((y) => ({ ...y, iva: v })))} className="h-7 rounded-full bg-white px-3 text-ink-60 hover:text-ink">{l}</button>)}
+              </div>
+            )}
             <div className="max-h-72 overflow-auto rounded-xl bg-white">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-white text-left text-xs text-ink-40"><tr><th className="w-28 px-1 py-2 pl-3 font-normal">Cód. producto</th><th className="px-3 py-2 font-normal">Producto</th><th className="w-36 px-1 py-2 font-normal">Colores</th><th className="w-28 px-1 py-2 font-normal">Unidad</th><th className="w-32 px-1 py-2 font-normal">Precio</th><th className="w-10" /></tr></thead>
+              <table className="w-full min-w-[640px] table-fixed text-sm">
+                <thead className="sticky top-0 bg-white text-left text-xs text-ink-40"><tr><th className="w-20 px-1 py-2 pl-3 font-normal">Código</th><th className="px-3 py-2 font-normal">Producto</th><th className="w-20 px-1 py-2 font-normal">Colores</th><th className="w-20 px-1 py-2 font-normal">Unidad</th><th className="w-24 px-1 py-2 font-normal">Precio</th><th className="w-36 px-1 py-2 font-normal">IVA</th><th className="w-10" /></tr></thead>
                 <tbody>
                   {borrador.map((b) => (
-                    <tr key={b.id} className="border-t border-line">
+                    <Fragment key={b.id}>
+                    <tr className="border-t border-line">
                       <td className="px-1 py-0.5"><input className={celda} defaultValue={b.codigo} placeholder="-" aria-label="Código de producto" onChange={(e) => editar(b.id, { codigo: e.target.value })} /></td>
                       <td className="px-1 py-0.5"><input className={celda} defaultValue={b.producto} aria-label="Producto" onChange={(e) => editar(b.id, { producto: e.target.value })} /></td>
                       <td className="px-1 py-0.5"><input className={celda} defaultValue={b.colores} placeholder="-" aria-label="Colores (separados por coma)" onChange={(e) => editar(b.id, { colores: e.target.value })} /></td>
                       <td className="px-1 py-0.5"><input className={celda} defaultValue={b.unidad} aria-label="Unidad" onChange={(e) => editar(b.id, { unidad: e.target.value })} /></td>
                       <td className="px-1 py-0.5"><InputMask mascara="pesos" className={celda + " tabular-nums"} defaultValue={b.precio} aria-label="Precio" onChange={(e) => editar(b.id, { precio: e.currentTarget.value })} /></td>
+                      <td className="px-1 py-0.5"><Select value={ivaDe(b)} onChange={(v) => editar(b.id, { iva: v })} options={OPCIONES_IVA} placeholder="¿Incluye IVA?" disabled={regla.siempreIncluido} className="h-9 w-full text-xs" aria-label={`IVA de ${b.producto}`} /></td>
                       <td className="px-1"><button type="button" aria-label={`Quitar ${b.producto}`} onClick={() => setBorrador((x) => x.filter((y) => y.id !== b.id))} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5 hover:text-[#c0392b]"><Trash2 className="size-4" /></button></td>
                     </tr>
+                    <tr>
+                      <td colSpan={7} className="px-3 pb-2">
+                        <span className="flex items-center gap-2">
+                          <span className="text-xs text-ink-40">Al guardar:</span>
+                          <span className={"whitespace-nowrap rounded-full px-2 py-0.5 text-xs tabular-nums " + situacion(b).tono}>{situacion(b).texto}</span>
+                          {sugerido(b) && <button type="button" onClick={() => editar(b.id, { destino: sugerido(b)!.id })} className="rounded-full border border-[#c2410c]/40 px-2.5 py-0.5 text-xs text-[#c2410c] hover:bg-[#c2410c]/10">¿Es «{sugerido(b)!.producto}»? Actualizar ese</button>}
+                          {!!guardados?.length && <Select value={destinoDe(b)} onChange={(v) => editar(b.id, { destino: v })} options={guardados.map((g) => [g.id, `${g.producto}${g.unidad ? ` (${g.unidad})` : ""}`] as const)} placeholder="Agregar como nuevo" className="ml-auto h-8 w-72 text-xs" aria-label={`Qué producto actualiza ${b.producto}`} />}
+                        </span>
+                      </td>
+                    </tr>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
             </div>
             <div className="mt-3 flex justify-end gap-2">
               <button type="button" onClick={() => { setBorrador([]); setCargas([]); }} className="h-10 rounded-lg px-4 text-ink-60 hover:bg-white">Descartar</button>
-              <button type="button" disabled={guardando} onClick={guardar} className="h-10 rounded-lg bg-ink px-5 font-medium text-white disabled:opacity-60">{guardando ? "Guardando…" : `Guardar ${borrador.length} productos`}</button>
+              <button type="button" disabled={guardando || guardados === null} onClick={guardar} className="h-10 rounded-lg bg-ink px-5 font-medium text-white disabled:opacity-60">{guardando ? "Guardando…" : `Guardar ${borrador.length} ${borrador.length === 1 ? "producto" : "productos"}`}</button>
             </div>
           </motion.section>
         )}
@@ -149,11 +222,20 @@ export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: st
       <section>
         <div className="mb-2 flex items-center gap-3">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">Lista vigente{guardados ? ` · ${guardados.length}` : ""}</h3>
+          {!!guardados?.length && <button type="button" onClick={() => descargarPlanilla(guardados, regla).catch(() => avisar("No se pudo descargar", "Probá de nuevo."))} className="ml-auto flex h-8 items-center gap-1.5 rounded-lg bg-wash px-3 text-sm text-ink-60 hover:text-ink"><Download className="size-4" /> Descargar Excel</button>}
+          {admin && <button type="button" onClick={() => setEditando("nuevo")} className="flex h-8 items-center gap-1.5 rounded-lg bg-wash px-3 text-sm text-ink-60 hover:text-ink"><Plus className="size-4" /> Agregar a mano</button>}
           {(guardados?.length ?? 0) > 6 && (
             <div className="relative ml-auto w-56"><Search className="absolute left-3 top-2.5 size-4 text-ink-40" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar producto" aria-label="Buscar producto" className="h-9 w-full rounded-lg bg-wash pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ink/20" /></div>
           )}
         </div>
+        {sinConfirmar > 0 && (
+          <div className="mb-2 flex flex-wrap items-center gap-2 rounded-2xl bg-snow-yellow p-3 text-sm">
+            <span className="mr-auto">{sinConfirmar} {sinConfirmar === 1 ? "precio sin confirmar" : "precios sin confirmar"}: ¿incluyen IVA? Hasta entonces los pedidos los toman como precio final.</span>
+            {admin && <><button type="button" onClick={() => marcarLista(true)} className="h-8 rounded-lg bg-white px-3">Ya incluyen IVA</button><button type="button" onClick={() => marcarLista(false)} className="h-8 rounded-lg bg-white px-3">Sumar IVA {regla.alicuota.toLocaleString("es-AR")}%</button></>}
+          </div>
+        )}
+        {editando === "nuevo" && <div className="mb-2 rounded-2xl border border-line bg-white p-3"><FilaEdicion proveedorId={proveedorId} regla={regla} onFin={terminarEdicion} /></div>}
         {guardados === null ? <p className="py-8 text-center text-ink-40">Cargando…</p>
           : guardados.length === 0 ? (
             <div className="grid place-items-center rounded-2xl bg-wash px-6 py-10 text-center"><div><Tag className="mx-auto mb-2 size-7 text-ink-40" strokeWidth={1.5} /><p className="font-semibold">Todavía no hay precios cargados</p><p className="text-ink-40">Subí la lista del proveedor y la IA arma el listado.</p></div></div>
@@ -161,14 +243,23 @@ export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: st
             <div className="max-h-[360px] overflow-auto rounded-2xl bg-wash p-1">
               <table className="w-full text-sm">
                 <tbody>
-                  {visibles.map((g) => (
-                    <tr key={g.id} className="border-b border-line last:border-0">
-                      <td className="w-28 px-3 py-2.5 text-ink-60 tabular-nums">{g.codigo ?? "-"}</td>
-                      <td className="px-3 py-2.5"><b className="font-medium">{g.producto}</b>{g.colores.length > 0 && <span className="block text-xs text-ink-40">Colores: {g.colores.join(", ")}</span>}{g.origen && <span className="block text-xs text-ink-40">de {g.origen}</span>}</td>
-                      <td className="px-3 py-2.5 text-ink-60">{g.unidad ?? "—"}</td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums">{formatARS(g.precio)}</td>
-                      <td className="w-10 px-1">{puedeEscribir && <Tooltip texto="Eliminar producto"><button type="button" aria-label={`Eliminar ${g.producto}`} onClick={() => borrar(g)} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5 hover:text-[#c0392b]"><Trash2 className="size-4" /></button></Tooltip>}</td>
-                    </tr>
+                  {visibles.map((g) => editando === g.id ? (
+                    <tr key={g.id} className="border-b border-line bg-white last:border-0"><td colSpan={5} className="p-3"><FilaEdicion proveedorId={proveedorId} regla={regla} precio={g} onFin={terminarEdicion} /></td></tr>
+                  ) : (
+                    <Fragment key={g.id}>
+                      <tr className="border-b border-line last:border-0">
+                        <td className="w-28 px-3 py-2.5 text-ink-60 tabular-nums">{g.codigo ?? "-"}</td>
+                        <td className="px-3 py-2.5"><b className="font-medium">{g.producto}</b>{g.colores.length > 0 && <span className="block text-xs text-ink-40">Colores: {g.colores.join(", ")}</span>}{g.origen && <span className="block text-xs text-ink-40">de {g.origen}</span>}</td>
+                        <td className="px-3 py-2.5 text-ink-60">{g.unidad ?? "—"}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums">{formatPesos(g.precio)}<span className="block text-xs font-normal text-ink-40">{estadoIva(g, regla).incluido == null ? "IVA sin confirmar" : estadoIva(g, regla).incluido ? "IVA incluido" : `+ IVA = ${formatPesos(precioFinal(g, regla))}`}</span></td>
+                        <td className="w-28 px-1"><span className="flex justify-end">
+                          <Tooltip texto="Cambios de precio"><button type="button" aria-label={`Cambios de precio de ${g.producto}`} aria-expanded={historial === g.id} onClick={() => setHistorial(historial === g.id ? null : g.id)} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5 hover:text-ink"><History className="size-4" /></button></Tooltip>
+                          {admin && <Tooltip texto="Editar precio"><button type="button" aria-label={`Editar ${g.producto}`} onClick={() => setEditando(g.id)} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5 hover:text-ink"><Pencil className="size-4" /></button></Tooltip>}
+                          {puedeEscribir && <Tooltip texto="Eliminar producto"><button type="button" aria-label={`Eliminar ${g.producto}`} onClick={() => borrar(g)} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5 hover:text-[#c0392b]"><Trash2 className="size-4" /></button></Tooltip>}
+                        </span></td>
+                      </tr>
+                      {historial === g.id && <tr className="border-b border-line bg-white"><td colSpan={5} className="px-3 py-2"><FilaHistorial precioId={g.id} version={g.precio} /></td></tr>}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>

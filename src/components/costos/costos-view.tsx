@@ -3,6 +3,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { Calculator, Factory, Plus, Trash2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { guardarReceta, producir } from "@/app/(app)/costos/actions";
+import { HistorialCompras, type Compra } from "./historial-compras";
+import type { Comparacion } from "@/lib/reposicion";
 import { CountUp } from "@/components/ui/count-up";
 import { Drawer } from "@/components/ui/drawer";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -10,7 +12,7 @@ import { FilaAnimada } from "@/components/ui/fila-animada";
 import { InputMask } from "@/components/ui/input-mask";
 import { Select } from "@/components/ui/select";
 import { Field, inputCls } from "@/components/ui/fields";
-import { Badge, Empty, PageHeader, Stat, btnGhost, btnPrimary, td, th } from "@/components/ui/page";
+import { Badge, Empty, PageHeader, Segmented, Stat, btnGhost, btnPrimary, td, th } from "@/components/ui/page";
 import { fechaCorta, formatARS, formatNum } from "@/lib/format";
 import { parseNum } from "@/lib/num";
 import { cn } from "@/lib/utils";
@@ -27,7 +29,8 @@ const COLORES = ["#95a4fc", "#b1e3ff", "#a1e3cb", "#ffe999", "#cfcfcf", "#e5ecf6
 const TIPOS_EXTRA = [["mano_de_obra", "Mano de obra"], ["indirecto", "Costo indirecto"], ["flete", "Flete"], ["otro", "Otro"]] as const;
 let seq = 0; const nk = () => `r${++seq}`;
 
-export function CostosView({ recetas, productos, historial, puedeEscribir }: { recetas: Receta[]; productos: Prod[]; historial: Hist[]; puedeEscribir: boolean }) {
+export function CostosView({ recetas, productos, historial, compras, reposicion, puedeEscribir }: { recetas: Receta[]; productos: Prod[]; historial: Hist[]; compras: Compra[]; reposicion: Comparacion[]; puedeEscribir: boolean }) {
+  const [vista, setVista] = useState<"produccion" | "compras">("produccion");
   const [sel, setSel] = useState<string | null>(recetas[0]?.id ?? null);
   const [edit, setEdit] = useState<{ abierto: boolean; r: Receta | null }>({ abierto: false, r: null });
   const [prod, setProd] = useState<Receta | null>(null);
@@ -37,7 +40,8 @@ export function CostosView({ recetas, productos, historial, puedeEscribir }: { r
     <>
       <PageHeader title="Costo real de producción" subtitle="Cuánto cuesta fabricar cada producto, con los costos reales de compra"
         action={puedeEscribir && <button onClick={() => setEdit({ abierto: true, r: null })} className={btnPrimary}><Plus className="size-4" /> Nueva receta</button>} />
-      {recetas.length === 0 || !actual ? (
+      <div className="self-start"><Segmented id="vista-costos" value={vista} onChange={setVista} options={[["produccion", "Producción"], ["compras", "Historial de compras"]] as const} /></div>
+      {vista === "compras" ? <HistorialCompras compras={compras} reposicion={reposicion} /> : recetas.length === 0 || !actual ? (
         <Empty icon={Calculator} title="Todavía no hay recetas" text="Armá la receta de un producto: insumos, mermas y costos de mano de obra.">
           {puedeEscribir && <button onClick={() => setEdit({ abierto: true, r: null })} className={btnPrimary + " mx-auto"}>Nueva receta</button>}
         </Empty>
@@ -63,7 +67,7 @@ export function CostosView({ recetas, productos, historial, puedeEscribir }: { r
         </div>
       )}
 
-      {historial.length > 0 && (
+      {vista === "produccion" && historial.length > 0 && (
         <section className="rounded-card bg-wash p-4">
           <h2 className="mb-2 font-semibold">Últimas producciones</h2>
           <table className="w-full"><thead><tr><th className={th}>Fecha</th><th className={th}>Receta</th><th className={th + " text-right"}>Cantidad</th><th className={th + " text-right"}>Costo unit.</th><th className={th + " text-right"}>Costo total</th></tr></thead>

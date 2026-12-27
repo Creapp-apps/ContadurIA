@@ -14,6 +14,115 @@ export type Database = {
   }
   public: {
     Tables: {
+      comprobante_items: {
+        Row: {
+          alicuota_iva: number | null
+          cantidad: number | null
+          codigo: string | null
+          comprobante_id: string
+          descripcion: string
+          id: string
+          importe: number | null
+          orden: number
+          org_id: string
+          precio_unitario: number | null
+          unidad: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          alicuota_iva?: number | null
+          cantidad?: number | null
+          codigo?: string | null
+          comprobante_id: string
+          descripcion: string
+          id?: string
+          importe?: number | null
+          orden?: number
+          org_id: string
+          precio_unitario?: number | null
+          unidad?: string | null
+        }
+        Update: {
+          alicuota_iva?: number | null
+          cantidad?: number | null
+          codigo?: string | null
+          comprobante_id?: string
+          descripcion?: string
+          id?: string
+          importe?: number | null
+          orden?: number
+          org_id?: string
+          precio_unitario?: number | null
+          unidad?: string | null
+        }
+        Relationships: [
+          { foreignKeyName: "comprobante_items_comprobante_id_org_id_fkey"; columns: ["comprobante_id", "org_id"]; isOneToOne: false; referencedRelation: "comprobantes"; referencedColumns: ["id", "org_id"] },
+        ]
+      }
+      comprobantes: {
+        Row: {
+          cae: string | null
+          created_at: string
+          created_by: string | null
+          fecha: string
+          fecha_vencimiento: string | null
+          id: string
+          iva: number | null
+          neto: number | null
+          numero: number | null
+          observaciones: string | null
+          org_id: string
+          otros: number | null
+          pago_id: string | null
+          percepciones: number | null
+          proveedor_id: string
+          punto_venta: number | null
+          tipo: string
+          total: number
+        }
+        ComputedFields: never
+        Insert: {
+          cae?: string | null
+          created_at?: string
+          created_by?: string | null
+          fecha: string
+          fecha_vencimiento?: string | null
+          id?: string
+          iva?: number | null
+          neto?: number | null
+          numero?: number | null
+          observaciones?: string | null
+          org_id: string
+          otros?: number | null
+          pago_id?: string | null
+          percepciones?: number | null
+          proveedor_id: string
+          punto_venta?: number | null
+          tipo: string
+          total: number
+        }
+        Update: {
+          cae?: string | null
+          created_at?: string
+          created_by?: string | null
+          fecha?: string
+          fecha_vencimiento?: string | null
+          id?: string
+          iva?: number | null
+          neto?: number | null
+          numero?: number | null
+          observaciones?: string | null
+          org_id?: string
+          otros?: number | null
+          pago_id?: string | null
+          percepciones?: number | null
+          proveedor_id?: string
+          punto_venta?: number | null
+          tipo?: string
+          total?: number
+        }
+        Relationships: []
+      }
       auditoria: {
         Row: {
           anterior: Json | null
@@ -670,6 +779,7 @@ export type Database = {
       }
       pedido_items: {
         Row: {
+          cantidad_recibida: number | null
           cantidad: number
           codigo_proveedor: string | null
           color: string | null
@@ -686,6 +796,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          cantidad_recibida?: number | null
           cantidad: number
           codigo_proveedor?: string | null
           color?: string | null
@@ -701,6 +812,7 @@ export type Database = {
           subtotal?: never
         }
         Update: {
+          cantidad_recibida?: number | null
           cantidad?: number
           codigo_proveedor?: string | null
           color?: string | null
@@ -748,6 +860,9 @@ export type Database = {
       }
       pedidos_compra: {
         Row: {
+          proveedor_cuit: string | null
+          proveedor_nombre: string | null
+          total_pedido: number | null
           condicion_iva: string | null
           created_at: string
           created_by: string | null
@@ -768,6 +883,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          proveedor_cuit?: string | null
+          proveedor_nombre?: string | null
+          total_pedido?: number | null
           condicion_iva?: string | null
           created_at?: string
           created_by?: string | null
@@ -787,6 +905,9 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          proveedor_cuit?: string | null
+          proveedor_nombre?: string | null
+          total_pedido?: number | null
           condicion_iva?: string | null
           created_at?: string
           created_by?: string | null
@@ -910,6 +1031,7 @@ export type Database = {
       }
       proveedor_documentos: {
         Row: {
+          comprobante_id: string | null
           controlado: boolean
           created_at: string
           created_by: string | null
@@ -925,6 +1047,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          comprobante_id?: string | null
           controlado?: boolean
           created_at?: string
           created_by?: string | null
@@ -939,6 +1062,7 @@ export type Database = {
           tipo?: string
         }
         Update: {
+          comprobante_id?: string | null
           controlado?: boolean
           created_at?: string
           created_by?: string | null
@@ -954,8 +1078,50 @@ export type Database = {
         }
         Relationships: []
       }
+      proveedor_precios_historial: {
+        Row: {
+          created_at: string
+          id: string
+          org_id: string
+          precio_anterior: number
+          precio_id: string
+          precio_nuevo: number
+          producto: string
+          proveedor_id: string
+          usuario: string | null
+          usuario_nombre: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          org_id: string
+          precio_anterior: number
+          precio_id: string
+          precio_nuevo: number
+          producto: string
+          proveedor_id: string
+          usuario?: string | null
+          usuario_nombre?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          org_id?: string
+          precio_anterior?: number
+          precio_id?: string
+          precio_nuevo?: number
+          producto?: string
+          proveedor_id?: string
+          usuario?: string | null
+          usuario_nombre?: string | null
+        }
+        Relationships: []
+      }
       proveedor_precios: {
         Row: {
+          incluye_iva: boolean | null
+          iva_alicuota: number | null
           codigo: string | null
           colores: string[]
           created_at: string
@@ -969,6 +1135,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          incluye_iva?: boolean | null
+          iva_alicuota?: number | null
           codigo?: string | null
           colores?: string[]
           created_at?: string
@@ -981,6 +1149,8 @@ export type Database = {
           unidad?: string | null
         }
         Update: {
+          incluye_iva?: boolean | null
+          iva_alicuota?: number | null
           codigo?: string | null
           colores?: string[]
           created_at?: string
@@ -992,7 +1162,9 @@ export type Database = {
           proveedor_id?: string
           unidad?: string | null
         }
-        Relationships: []
+        Relationships: [
+          { foreignKeyName: "proveedor_precios_proveedor_id_fkey"; columns: ["proveedor_id"]; isOneToOne: false; referencedRelation: "proveedores"; referencedColumns: ["id"] },
+        ]
       }
       proveedores: {
         Row: {
@@ -1466,6 +1638,7 @@ export type Database = {
       }
       crear_organizacion: { Args: { p_nombre: string }; Returns: string }
       dashboard_resumen: { Args: { p_org: string }; Returns: Json }
+      guardar_comprobante: { Args: { p_org: string; p: Json }; Returns: Json }
       eliminar_campo: { Args: { p_id: string }; Returns: undefined }
       es_admin: { Args: { p_org: string }; Returns: boolean }
       es_cuit_valido: { Args: { c: string }; Returns: boolean }
@@ -1528,7 +1701,7 @@ export type Database = {
       puede_escribir: { Args: { p_org: string }; Returns: boolean }
       puede_leer: { Args: { p_org: string }; Returns: boolean }
       recalcular_pedido: { Args: { p_pedido: string }; Returns: undefined }
-      recibir_pedido: { Args: { p_pedido: string }; Returns: undefined }
+      recibir_pedido: { Args: { p_pedido: string; p_recibido?: Json }; Returns: undefined }
       reordenar_campos: { Args: { p_ids: string[] }; Returns: undefined }
       sembrar_campos_proveedor: { Args: { p_org: string }; Returns: undefined }
       siguiente_numero: {

@@ -1,0 +1,53 @@
+import type { OrdenImprimible } from "@/app/(app)/pedidos/actions";
+import { fechaLarga } from "@/lib/format";
+import { formatPesos } from "@/lib/pesos";
+
+export async function descargarOrden(o: OrdenImprimible) {
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const ancho = doc.internal.pageSize.getWidth(), alto = doc.internal.pageSize.getHeight(), m = 40;
+  const numero = String(o.numero).padStart(5, "0");
+
+  doc.setFontSize(16); doc.text("ORDEN DE PEDIDO", ancho - m, 46, { align: "right" });
+  doc.setFontSize(10); doc.text([`N° ${numero}`, `Fecha: ${fechaLarga(o.fecha)}`], ancho - m, 64, { align: "right" });
+
+  const bloque = (x: number, y: number, lineas: (string | null)[]) => {
+    const texto = lineas.filter(Boolean).flatMap((l) => doc.splitTextToSize(l!, 250) as string[]);
+    doc.text(texto, x, y);
+    return y + texto.length * 12;
+  };
+  doc.setFontSize(13);
+  let y = bloque(m, 46, [o.empresa.nombre]) + 4;
+  doc.setFontSize(9); doc.setTextColor(90);
+  y = bloque(m, y, [o.empresa.cuit && `CUIT ${o.empresa.cuit}`, o.empresa.domicilio, o.empresa.telefono && `Tel. ${o.empresa.telefono}`]);
+  y = Math.max(y, 96) + 8;
+  doc.setDrawColor(220); doc.line(m, y, ancho - m, y);
+  doc.text("PROVEEDOR", m, y + 16);
+  doc.setFontSize(11); doc.setTextColor(0);
+  y = bloque(m, y + 32, [o.proveedor.nombre]);
+  doc.setFontSize(9); doc.setTextColor(90);
+  y = bloque(m, y, [o.proveedor.cuit && `CUIT ${o.proveedor.cuit}`, o.proveedor.direccion, [o.proveedor.telefono, o.proveedor.email].filter(Boolean).join(" · ") || null]);
+  doc.setTextColor(0);
+
+  const conColor = o.items.some((i) => i.color);
+  autoTable(doc, {
+    startY: y + 10,
+    margin: { left: m, right: m },
+    head: [["Código", "Producto", ...(conColor ? ["Color"] : []), "Cantidad", "Precio unit.", "Subtotal"]],
+    body: o.items.map((i) => [i.codigo || "-", i.descripcion, ...(conColor ? [i.color || "-"] : []), i.cantidad.toLocaleString("es-AR"), formatPesos(i.precio), formatPesos(i.subtotal)]),
+    styles: { fontSize: 9, cellPadding: 5 },
+    headStyles: { fillColor: [28, 25, 23] },
+    // Cantidades e importes a la derecha, también sus títulos.
+    didParseCell: (d) => { if (d.column.index >= (conColor ? 3 : 2)) d.cell.styles.halign = "right"; },
+  });
+
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 18;
+  const totales: [string, number][] = [["Mercadería", o.subtotal], ["Envío", o.envio], ["Otros cargos", o.otros], ["Impuestos adicionales", o.impuestos]];
+  if (y > alto - 160) { doc.addPage(); y = 50; }
+  for (const [l, v] of totales.filter(([l, v]) => l === "Mercadería" || v > 0)) { doc.text(l, ancho - 220, y); doc.text(formatPesos(v), ancho - m, y, { align: "right" }); y += 15; }
+  doc.setFontSize(12); y += 4;
+  doc.text("TOTAL", ancho - 220, y); doc.text(formatPesos(o.total), ancho - m, y, { align: "right" });
+  doc.setFontSize(9); doc.setTextColor(90);
+  bloque(m, y + 30, ["Precios con IVA incluido.", o.observaciones && `Observaciones: ${o.observaciones}`, "Por favor, confirmar precios y disponibilidad. Documento no válido como factura."]);
+  doc.save(`orden-de-pedido-${numero}.pdf`);
+}

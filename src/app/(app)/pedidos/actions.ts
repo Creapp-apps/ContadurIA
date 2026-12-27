@@ -71,10 +71,41 @@ export async function cambiarEstadoPedido(id: string, nuevo: string): Promise<Re
   return { ok: true };
 }
 
-export async function recibirPedido(id: string): Promise<Resultado> {
+export async function recibirPedido(id: string, recibido: Record<string, number>): Promise<Resultado> {
   const ctx = await getContext();
-  const { error } = await ctx.supabase.rpc("recibir_pedido", { p_pedido: id });
+  if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
+  const p = z.record(z.uuid(), z.number().min(0, "La cantidad recibida no puede ser negativa.")).safeParse(recibido);
+  if (!p.success) return { ok: false, error: "Revisá las cantidades recibidas." };
+  const { error } = await ctx.supabase.rpc("recibir_pedido", { p_pedido: id, p_recibido: p.data });
   if (error) return { ok: false, error: error.message.length < 160 ? error.message : "No pudimos recibir el pedido." };
-  revalidatePath("/pedidos"); revalidatePath(`/pedidos/${id}`); revalidatePath("/stock");
+  revalidatePath("/pedidos"); revalidatePath(`/pedidos/${id}`); revalidatePath("/stock"); revalidatePath("/pagos"); revalidatePath("/costos");
   return { ok: true };
+}
+
+export type OrdenImprimible = {
+  numero: number; fecha: string; observaciones: string | null;
+  empresa: { nombre: string; cuit: string | null; domicilio: string | null; telefono: string | null };
+  proveedor: { nombre: string; cuit: string | null; direccion: string | null; telefono: string | null; email: string | null };
+  items: { codigo: string; descripcion: string; color: string; cantidad: number; precio: number; subtotal: number }[];
+  subtotal: number; envio: number; otros: number; impuestos: number; total: number;
+};
+
+/** Lo que se le manda al proveedor: siempre lo PEDIDO, también si después llegó otra cantidad. */
+export async function datosOrden(id: string): Promise<OrdenImprimible | null> {
+  const ctx = await getContext();
+  const [{ data: p }, { data: items }, { data: org }] = await Promise.all([
+    ctx.supabase.from("pedidos_compra").select("*, proveedores(nombre, cuit, direccion, telefono, email)").eq("id", id).maybeSingle(),
+    ctx.supabase.from("pedido_items").select("*").eq("pedido_id", id).order("id"),
+    ctx.supabase.from("organizations").select("nombre, razon_social, cuit, domicilio, telefono").eq("id", ctx.orgId).maybeSingle(),
+  ]);
+  if (!p || !p.proveedores) return null;
+  const subtotal = (items ?? []).reduce((s, i) => s + Math.round(Number(i.subtotal) * 100), 0) / 100;
+  const envio = Number(p.envio_proveedor), otros = Number(p.otros_cargos), impuestos = Number(p.impuestos_adicionales);
+  return {
+    numero: p.numero, fecha: p.fecha, observaciones: p.observaciones,
+    empresa: { nombre: org?.razon_social || org?.nombre || ctx.orgNombre, cuit: org?.cuit ?? null, domicilio: org?.domicilio ?? null, telefono: org?.telefono ?? null },
+    proveedor: p.proveedores,
+    items: (items ?? []).map((i) => ({ codigo: i.codigo_proveedor ?? "", descripcion: i.descripcion, color: i.color ?? "", cantidad: Number(i.cantidad), precio: Number(i.precio_unitario), subtotal: Number(i.subtotal) })),
+    subtotal, envio, otros, impuestos, total: Math.round((subtotal + envio + otros + impuestos) * 100) / 100,
+  };
 }

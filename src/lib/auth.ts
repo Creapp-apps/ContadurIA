@@ -21,5 +21,6 @@ export const getContext = cache(async () => {
     rol: m.rol,
     orgNombre: m.organizations?.nombre ?? "Mi empresa",
     puedeEscribir: m.rol !== "viewer",
+    esAdmin: m.rol === "owner" || m.rol === "admin",
   };
 });

@@ -12,14 +12,15 @@ import { guardarProveedor, type FormState } from "@/app/(app)/proveedores/action
 import { AJUSTES_POR_CONDICION, FIJOS_PROVEEDOR, GRUPO_DEFECTO, SECCIONES_FIJAS, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
 import { CONDICIONES_IVA, TIPOS } from "@/lib/proveedor-schema";
 import type { Fila } from "./proveedores-view";
+import { PestanaComprobantes } from "./pestana-comprobantes";
 import { PestanaDocumentos } from "./pestana-documentos";
 import { PestanaPrecios } from "./pestana-precios";
 
 const ROJO = " border-[#c0392b] bg-[#c0392b]/[.04] ring-2 ring-[#c0392b]/25";
 const baseSinAncho = "h-10 rounded-lg border border-line bg-white px-3 outline-none transition-shadow placeholder:text-ink-40 focus:ring-2 focus:ring-ink/20";
 
-type Pestana = "datos" | "precios" | "documentos";
-const PESTANAS: { id: Pestana; titulo: string }[] = [{ id: "datos", titulo: "Datos generales" }, { id: "precios", titulo: "Lista de precios" }, { id: "documentos", titulo: "Documentos" }];
+type Pestana = "datos" | "precios" | "comprobantes" | "documentos";
+const PESTANAS: { id: Pestana; titulo: string }[] = [{ id: "datos", titulo: "Datos generales" }, { id: "precios", titulo: "Lista de precios" }, { id: "comprobantes", titulo: "Comprobantes" }, { id: "documentos", titulo: "Documentos" }];
 
 function MensajeError({ id, children }: { id?: string; children: React.ReactNode }) {
   return (
@@ -285,6 +286,9 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
       </div>
       <div role="tabpanel" id="panel-precios" aria-labelledby="tab-precios" hidden={pestana !== "precios"} className="flex-1 overflow-auto px-6 py-6">
         {p && <PestanaPrecios proveedorId={p.id} puedeEscribir />}
+      </div>
+      <div role="tabpanel" id="panel-comprobantes" aria-labelledby="tab-comprobantes" hidden={pestana !== "comprobantes"} className="flex-1 overflow-auto px-6 py-6">
+        {p && <PestanaComprobantes proveedorId={p.id} puedeEscribir activa={pestana === "comprobantes"} />}
       </div>
       <div role="tabpanel" id="panel-documentos" aria-labelledby="tab-documentos" hidden={pestana !== "documentos"} className="flex-1 overflow-auto px-6 py-6">
         {p && <PestanaDocumentos proveedorId={p.id} puedeEscribir />}

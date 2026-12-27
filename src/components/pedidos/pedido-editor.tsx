@@ -1,10 +1,10 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, Ban, Check, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Ban, Check, FileText, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { cambiarEstadoPedido, guardarPedido, recibirPedido } from "@/app/(app)/pedidos/actions";
+import { cambiarEstadoPedido, datosOrden, guardarPedido } from "@/app/(app)/pedidos/actions";
 import { listarPrecios, type Precio } from "@/app/(app)/proveedores/archivos-actions";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CountUp } from "@/components/ui/count-up";
@@ -17,16 +17,21 @@ import { Badge, btnGhost, btnPrimary } from "@/components/ui/page";
 import { CONDICIONES_SIN_DISCRIMINAR } from "@/lib/campos";
 import { confirmar } from "@/lib/confirmar";
 import { formatARS } from "@/lib/format";
+import { estadoIva, precioFinal, REGLA_SIN_DATOS, type ReglaIva } from "@/lib/iva";
+import { formatPesos } from "@/lib/pesos";
 import { parseNum } from "@/lib/num";
 import type { Database } from "@/types/database";
 import { cn } from "@/lib/utils";
 import { ESTADOS } from "./pedidos-view";
+import { descargarOrden } from "./orden-pdf";
+import { Recepcion, ResumenRecepcion } from "./recepcion";
+import { Drawer } from "@/components/ui/drawer";
 
 type Pedido = Database["public"]["Tables"]["pedidos_compra"]["Row"] & {
   items: Database["public"]["Tables"]["pedido_items"]["Row"][];
   impuestos: Database["public"]["Tables"]["impuestos_pedido"]["Row"][];
 };
-type Prov = { id: string; nombre: string; condicion_iva: string | null; plazo_pago_dias: number | null };
+type Prov = { id: string; nombre: string; condicion_iva: string | null; plazo_pago_dias: number | null; regla: ReglaIva };
 type Prod = { id: string; sku: string; nombre: string; color: string | null; costo_actual: number };
 type Item = { key: string; lista_id: string; producto_id: string; codigo_proveedor: string; descripcion: string; color: string; precio: string; cantidad: string; iva: string };
 type Imp = { key: string; tipo: string; descripcion: string; monto: string; recuperable: boolean };
@@ -43,6 +48,8 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [okMsg, setOkMsg] = useState<string | null>(null);
+  const [recibiendo, setRecibiendo] = useState(false);
+  const [generando, setGenerando] = useState(false);
 
   const [proveedorId, setProveedorId] = useState(pedido?.proveedor_id ?? "");
   const [fecha, setFecha] = useState(pedido?.fecha ?? "");
@@ -91,6 +98,15 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
     return () => { vivo = false; };
   }, [proveedorId]);
   const lista = listas[proveedorId] ?? [];
+  const regla = proveedores.find((p) => p.id === proveedorId)?.regla ?? REGLA_SIN_DATOS;
+  // Aclara de dónde salió el precio de los ítems elegidos de la lista.
+  const avisosIva = items.flatMap((it) => {
+    const l = lista.find((x) => x.id === it.lista_id);
+    if (!l) return [];
+    const { incluido, alicuota } = estadoIva(l, regla);
+    if (incluido == null) return [`${l.producto}: la lista no dice si incluye IVA. Confirmalo en la ficha del proveedor.`];
+    return incluido ? [] : [`${l.producto}: ${formatPesos(Number(l.precio))} de lista + IVA ${alicuota.toLocaleString("es-AR")}% = ${formatPesos(precioFinal(l, regla))}.`];
+  });
   // "Color" es una variable opcional: solo se pide si el producto elegido la tiene (o si un ítem ya guardado trae color).
   const coloresDe = (it: Item) => lista.find((l) => l.id === it.lista_id)?.colores ?? [];
   const mostrarColor = items.some((it) => coloresDe(it).length > 0 || (!it.lista_id && it.color !== ""));
@@ -101,7 +117,8 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
     if (!l) { setItem(key, { lista_id: "", producto_id: "" }); return; }
     // Si el producto coincide exactamente con uno de stock, se vincula para que la recepción sume stock.
     const stock = productos.find((x) => x.nombre.trim().toLowerCase() === l.producto.trim().toLowerCase());
-    setItem(key, { lista_id: id, producto_id: stock?.id ?? "", descripcion: l.producto, color: "", codigo_proveedor: l.codigo ?? "", precio: String(l.precio).replace(".", ",") });
+    // El pedido va con IVA incluido: si la lista es sin IVA, se suma acá.
+    setItem(key, { lista_id: id, producto_id: stock?.id ?? "", descripcion: l.producto, color: "", codigo_proveedor: l.codigo ?? "", precio: String(precioFinal(l, regla)).replace(".", ","), iva: String(estadoIva(l, regla).alicuota) });
   };
   const elegirProveedor = (id: string) => {
     setProveedorId(id);
@@ -131,6 +148,17 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
     start(async () => { const r = await fn(); if (!r.ok) setError(r.error ?? "No se pudo completar."); else router.refresh(); });
   };
 
+  const pdf = async () => {
+    if (!pedido) return;
+    setError(null); setGenerando(true);
+    try {
+      const d = await datosOrden(pedido.id);
+      if (!d) throw new Error();
+      await descargarOrden(d);
+    } catch { setError("No pudimos generar el PDF."); }
+    finally { setGenerando(false); }
+  };
+
   const [label, tone] = ESTADOS[estado] ?? [estado, "gray" as const];
   const paso = PASOS.findIndex(([k]) => k === estado);
   const celda = "h-9 w-full rounded-md border border-transparent bg-white px-2 outline-none focus:border-line focus:ring-2 focus:ring-ink/20 disabled:bg-transparent";
@@ -156,6 +184,8 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
           ))}
         </div>
       )}
+
+      {pedido && estado === "recibido" && <ResumenRecepcion pedido={pedido} items={pedido.items} />}
 
       <fieldset disabled={!editable || pending} className="contents">
         <section className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-3 rounded-card bg-wash p-5">
@@ -223,6 +253,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
               </AnimatePresence>
             </tbody>
           </table>
+          {avisosIva.length > 0 && <ul className="mt-2 space-y-0.5 text-xs text-ink-60">{avisosIva.map((a, i) => <li key={i}>{a}</li>)}</ul>}
           {editable && <button type="button" onClick={() => setItems((xs) => [...xs, itemVacio()])} className={btnGhost + " mt-1 h-9"}><Plus className="size-4" /> Agregar ítem</button>}
         </section>
 
@@ -305,13 +336,17 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir }: 
           {okMsg && !error && <motion.p key="o" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-sm text-ink-60">{okMsg}</motion.p>}
         </AnimatePresence>
         <div className="ml-auto flex gap-2">
+          {pedido && estado !== "anulado" && <button type="button" className={btnGhost + " bg-wash"} disabled={generando || pending} onClick={pdf}><FileText className="size-4" /> {generando ? "Generando…" : "PDF para el proveedor"}</button>}
           {pedido && puedeEscribir && estado === "borrador" && <button className={btnPrimary} disabled={pending} onClick={() => transicion(() => cambiarEstadoPedido(pedido.id, "confirmado"))}>Confirmar pedido</button>}
           {pedido && puedeEscribir && estado === "confirmado" && <button className={btnPrimary} disabled={pending} onClick={() => transicion(() => cambiarEstadoPedido(pedido.id, "en_camino"))}>Marcar en camino</button>}
-          {pedido && puedeEscribir && ["confirmado", "en_camino"].includes(estado) && <button className={btnPrimary} disabled={pending} onClick={() => transicion(() => recibirPedido(pedido.id))}>Recibir y cargar stock</button>}
+          {pedido && puedeEscribir && ["confirmado", "en_camino"].includes(estado) && <button className={btnPrimary} disabled={pending} onClick={() => setRecibiendo(true)}>Recibir mercadería</button>}
           {pedido && puedeEscribir && ["borrador", "confirmado", "en_camino"].includes(estado) && <button className={btnGhost} disabled={pending} onClick={async () => { if (await confirmar({ titulo: "¿Anular este pedido?", mensaje: "También se anulan sus pagos pendientes. No se puede deshacer.", confirmar: "Anular pedido", peligro: true })) transicion(() => cambiarEstadoPedido(pedido.id, "anulado")); }}>Anular</button>}
           {editable && <button className={pedido ? btnGhost + " bg-wash" : btnPrimary} disabled={pending} onClick={guardar}>{pending ? "Guardando…" : pedido ? "Guardar cambios" : "Guardar borrador"}</button>}
         </div>
       </div>
+      <Drawer open={recibiendo} onClose={() => setRecibiendo(false)} title="Recibir mercadería" subtitle={pedido ? `#${String(pedido.numero).padStart(5, "0")}` : undefined} width={620}>
+        {pedido && recibiendo && <Recepcion pedidoId={pedido.id} items={pedido.items} onCancel={() => setRecibiendo(false)} onDone={() => { setRecibiendo(false); router.refresh(); }} />}
+      </Drawer>
     </>
   );
 }

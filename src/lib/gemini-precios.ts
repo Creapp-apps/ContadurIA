@@ -1,6 +1,6 @@
 import "server-only";
 
-export type FilaPrecio = { codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number };
+export type FilaPrecio = { codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number; incluye_iva: boolean | null; iva_alicuota: number | null };
 
 const MODELO = process.env.GEMINI_MODEL || "gemini-3.5-flash";
 export const MIMES_IA = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
@@ -13,6 +13,8 @@ Reglas:
 - "producto": nombre completo tal como figura (incluí marca, medida o presentación si es parte del nombre).
 - "unidad": unidad o presentación si aparece (ej: "caja x12", "kg", "unidad"); si no aparece, null.
 - "precio": número en pesos, sin símbolo ni separadores de miles, con punto decimal. Si hay varios precios (ej: sin IVA / con IVA / por mayor), usá el precio de lista principal sin IVA; si no se distingue, el primero.
+- "incluye_iva": true si el documento dice que ese precio incluye IVA ("IVA incluido", "precio final", columna "con IVA"); false si dice que no lo incluye ("+ IVA", "más IVA", "sin IVA", "neto"). Si no lo aclara, null. No lo deduzcas.
+- "iva_alicuota": porcentaje de IVA (21, 10.5, 27) solo si el documento lo informa; si no, null.
 - Ignorá encabezados, títulos, teléfonos, condiciones comerciales y totales.
 - Si el contenido es un mensaje de chat (por ejemplo WhatsApp), ignorá fechas, horas, nombres de quien escribe, saludos y comentarios; tomá solo las líneas con productos y precios. Entendé formatos informales como "yerba 1kg x 4500", "$1.500", "1500 la caja", "x kg".
 - No inventes productos ni precios. Si no hay una lista de precios, devolvé una lista vacía.`;
@@ -24,7 +26,7 @@ const ESQUEMA = {
       type: "ARRAY",
       items: {
         type: "OBJECT",
-        properties: { codigo: { type: "STRING", nullable: true }, colores: { type: "ARRAY", items: { type: "STRING" } }, producto: { type: "STRING" }, unidad: { type: "STRING", nullable: true }, precio: { type: "NUMBER" } },
+        properties: { codigo: { type: "STRING", nullable: true }, colores: { type: "ARRAY", items: { type: "STRING" } }, producto: { type: "STRING" }, unidad: { type: "STRING", nullable: true }, precio: { type: "NUMBER" }, incluye_iva: { type: "BOOLEAN", nullable: true }, iva_alicuota: { type: "NUMBER", nullable: true } },
         required: ["producto", "precio"],
       },
     },
@@ -74,7 +76,7 @@ export async function extraerPrecios(entrada: EntradaPrecios): Promise<FilaPreci
   const j = await r.json();
   const texto: string | undefined = j.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("");
   if (!texto) throw new Error("La IA no devolvió resultados.");
-  const { productos } = JSON.parse(texto) as { productos: { codigo?: string | null; colores?: string[] | null; producto: string; unidad?: string | null; precio: number }[] };
+  const { productos } = JSON.parse(texto) as { productos: { codigo?: string | null; colores?: string[] | null; producto: string; unidad?: string | null; precio: number; incluye_iva?: boolean | null; iva_alicuota?: number | null }[] };
   return productos
     .filter((p) => p.producto?.trim() && Number.isFinite(p.precio) && p.precio >= 0)
     .slice(0, 1000)
@@ -82,5 +84,6 @@ export async function extraerPrecios(entrada: EntradaPrecios): Promise<FilaPreci
       // Sin código en el documento → null. Si podemos comparar con el texto original y el código no aparece, se descarta.
       codigo: (() => { const c = p.codigo?.trim().slice(0, 40); if (!c || (fuente && !fuente.toLowerCase().includes(c.toLowerCase()))) return null; return c; })(),
       colores: [...new Set((p.colores ?? []).map((c) => c.trim().slice(0, 30)).filter((c) => c && (!fuente || fuente.toLowerCase().includes(c.toLowerCase()))))].slice(0, 20),
-      producto: p.producto.trim().slice(0, 200), unidad: p.unidad?.trim() ? p.unidad.trim().slice(0, 60) : null, precio: Math.round(p.precio * 100) / 100 }));
+      producto: p.producto.trim().slice(0, 200), unidad: p.unidad?.trim() ? p.unidad.trim().slice(0, 60) : null, precio: Math.round(p.precio * 100) / 100,
+      incluye_iva: p.incluye_iva ?? null, iva_alicuota: p.iva_alicuota === 21 || p.iva_alicuota === 10.5 || p.iva_alicuota === 27 ? p.iva_alicuota : null }));
 }
