@@ -55,7 +55,7 @@ async function Datos() {
   return (
     <>
       <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6">
-        <div className="flex items-center gap-4 text-ink-40"><span>Paneles</span><span>/</span><b className="font-normal text-ink">Resumen</b></div>
+        <div className="flex items-center gap-4 text-ink-40"><span>General</span><span>/</span><b className="font-normal text-ink">Resumen</b></div>
         <section>
           <h2 className="py-1 text-sm font-semibold">Hoy · {orgNombre}</h2>
           <div className="mt-2 grid grid-cols-4 gap-4">{kpis.map((k, i) => <KpiTile key={k.id} kpi={k} i={i} />)}</div>
