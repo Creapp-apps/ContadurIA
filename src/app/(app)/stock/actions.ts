@@ -53,3 +53,33 @@ export async function ajustarStock(productoId: string, cantidad: number, nota: s
   revalidatePath("/stock");
   return { ok: true };
 }
+
+/** Borra el producto. Si tiene compras o movimientos no se puede destruir sin perder el historial: queda eliminado (oculto) y con stock en cero. */
+export async function eliminarProducto(id: string): Promise<Res> {
+  const ctx = await getContext();
+  if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Producto inválido." };
+  // La base rechaza el borrado real si algo lo referencia; ahí pasa al camino de ocultarlo.
+  const borrado = await ctx.supabase.from("productos").delete().eq("id", id).select("id");
+  if (!borrado.data?.length) {
+    const { data: s } = await ctx.supabase.from("v_stock_actual").select("stock, costo_actual").eq("producto_id", id).maybeSingle();
+    if (!s) return { ok: false, error: "No encontramos el producto." };
+    if (Number(s.stock) !== 0) {
+      const { error } = await ctx.supabase.from("movimientos_stock").insert({ org_id: ctx.orgId, producto_id: id, tipo: "ajuste", cantidad: -Number(s.stock), costo_unitario: Number(s.costo_actual), nota: "Eliminado del stock" });
+      if (error) return { ok: false, error: "No pudimos eliminar el producto." };
+    }
+    const { data, error } = await ctx.supabase.from("productos").update({ activo: false }).eq("id", id).select("id");
+    if (error || !data?.length) return { ok: false, error: "No pudimos eliminar el producto." };
+  }
+  revalidatePath("/stock"); revalidatePath("/costos"); revalidatePath("/");
+  return { ok: true };
+}
+
+export async function restaurarProducto(id: string): Promise<Res> {
+  const ctx = await getContext();
+  if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
+  const { data, error } = await ctx.supabase.from("productos").update({ activo: true }).eq("id", id).select("id");
+  if (error || !data?.length) return { ok: false, error: "No pudimos restaurar el producto." };
+  revalidatePath("/stock"); revalidatePath("/costos"); revalidatePath("/");
+  return { ok: true };
+}

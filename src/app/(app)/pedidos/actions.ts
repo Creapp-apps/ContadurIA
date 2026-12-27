@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getContext } from "@/lib/auth";
 import { CONDICIONES_SIN_DISCRIMINAR } from "@/lib/campos";
+import { sinIva } from "@/lib/iva";
 
 export type Resultado = { ok: true; id?: string } | { ok: false; error: string };
 
@@ -49,7 +50,7 @@ export async function guardarPedido(payload: unknown): Promise<Resultado> {
     p_data: { ...data, org_id: ctx.orgId, fecha: data.fecha || null },
   });
   if (error) return { ok: false, error: error.message.length < 140 ? error.message : "No pudimos guardar el pedido." };
-  revalidatePath("/pedidos");
+  revalidatePath("/pedidos"); revalidatePath("/pipeline");
   return { ok: true, id: nuevo };
 }
 
@@ -67,18 +68,125 @@ export async function cambiarEstadoPedido(id: string, nuevo: string): Promise<Re
   if (!TRANSICIONES[actual.estado]?.includes(nuevo)) return { ok: false, error: `No se puede pasar de ${actual.estado} a ${nuevo}.` };
   const { error } = await ctx.supabase.from("pedidos_compra").update({ estado: nuevo as "confirmado" }).eq("id", id);
   if (error) return { ok: false, error: "No pudimos cambiar el estado." };
-  revalidatePath("/pedidos"); revalidatePath(`/pedidos/${id}`); revalidatePath("/pagos");
+  revalidatePath("/pedidos"); revalidatePath("/pipeline"); revalidatePath(`/pedidos/${id}`); revalidatePath("/pagos");
   return { ok: true };
 }
 
-export async function recibirPedido(id: string, recibido: Record<string, number>): Promise<Resultado> {
+/** "En camino" es el momento en que se compromete la compra: ahí nace la deuda (la genera la base al confirmar). */
+export async function despacharPedido(id: string, envio: number): Promise<Resultado> {
+  const ctx = await getContext();
+  if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
+  const { data: actual } = await ctx.supabase.from("pedidos_compra").select("estado").eq("id", id).maybeSingle();
+  if (!actual) return { ok: false, error: "El pedido no existe." };
+  if (!z.number().min(0).safeParse(envio).success) return { ok: false, error: "Cargá el valor del envío para pasarlo a «En camino»." };
+  // Primero el envío: así la deuda nace ya con ese importe.
+  const { error } = await ctx.supabase.from("pedidos_compra").update({ envio_proveedor: envio }).eq("id", id).in("estado", ["borrador", "confirmado"]);
+  if (error) return { ok: false, error: "No pudimos guardar el envío." };
+  if (actual.estado === "borrador") {
+    const r = await cambiarEstadoPedido(id, "confirmado");
+    if (!r.ok) return r;
+  }
+  return cambiarEstadoPedido(id, "en_camino");
+}
+
+export async function guardarCostosEnvio(id: string, envio: number, otros: number): Promise<Resultado> {
+  const ctx = await getContext();
+  if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
+  const p = z.tuple([z.uuid(), z.number().min(0), z.number().min(0)]).safeParse([id, envio, otros]);
+  if (!p.success) return { ok: false, error: "Revisá los importes." };
+  const { data, error } = await ctx.supabase.from("pedidos_compra").update({ envio_proveedor: envio, otros_cargos: otros })
+    .eq("id", id).in("estado", ["borrador", "confirmado"]).select("id");
+  if (error || !data?.length) return { ok: false, error: "No pudimos guardar: el pedido ya no está en proceso." };
+  revalidatePath("/pedidos"); revalidatePath("/pipeline"); revalidatePath(`/pedidos/${id}`); revalidatePath("/pagos");
+  return { ok: true };
+}
+
+function refrescarPagos(id: string) {
+  revalidatePath("/pipeline"); revalidatePath("/pedidos"); revalidatePath(`/pedidos/${id}`); revalidatePath("/pagos"); revalidatePath("/");
+}
+
+export async function registrarPago(id: string, monto: number, motivo: string): Promise<Resultado> {
+  const ctx = await getContext();
+  if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
+  const p = z.object({ id: z.uuid(), monto: z.number().positive("Ingresá un monto mayor a cero."), motivo: z.string().trim().min(1, "Escribí el motivo del pago.").max(300, "El motivo es muy largo.") }).safeParse({ id, monto, motivo });
+  if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  const { error } = await ctx.supabase.rpc("registrar_pago_pedido", { p_pedido: p.data.id, p_monto: p.data.monto, p_motivo: p.data.motivo });
+  if (error) return { ok: false, error: error.message.length < 140 ? error.message : "No pudimos registrar el pago." };
+  refrescarPagos(id);
+  return { ok: true };
+}
+
+/** Un movimiento mal cargado no se borra: queda anulado y el saldo vuelve. */
+export async function anularMovimiento(pedidoId: string, pagoId: string): Promise<Resultado> {
+  const ctx = await getContext();
+  if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
+  const { data, error } = await ctx.supabase.from("pagos").update({ estado: "anulado" }).eq("id", pagoId).eq("pedido_id", pedidoId).eq("estado", "pagado").select("id");
+  if (error || !data?.length) return { ok: false, error: "No pudimos anular el movimiento." };
+  refrescarPagos(pedidoId);
+  return { ok: true };
+}
+
+export async function itemsPedido(id: string) {
+  const ctx = await getContext();
+  const { data } = await ctx.supabase.from("pedido_items").select("*").eq("pedido_id", id).order("id");
+  return data ?? [];
+}
+
+export async function enviarAControl(id: string): Promise<Resultado> {
+  const ctx = await getContext();
+  if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
+  const { error } = await ctx.supabase.rpc("enviar_a_control", { p_pedido: id });
+  if (error) return { ok: false, error: error.message.length < 140 ? error.message : "No pudimos enviarlo a control." };
+  revalidatePath("/pipeline"); revalidatePath("/control");
+  return { ok: true };
+}
+
+/** Eliminar = anular. Lo recibido está bloqueado en la base y necesita su función, que además descuenta el stock. */
+export async function eliminarPedido(id: string): Promise<Resultado> {
+  const ctx = await getContext();
+  if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Pedido inválido." };
+  const { data: actual } = await ctx.supabase.from("pedidos_compra").select("estado").eq("id", id).maybeSingle();
+  if (!actual) return { ok: false, error: "El pedido no existe." };
+  if (actual.estado === "recibido") {
+    const { error } = await ctx.supabase.rpc("eliminar_pedido", { p_pedido: id });
+    if (error) return { ok: false, error: error.message.startsWith("Ya se vendieron") ? error.message : "No pudimos eliminar el pedido recibido." };
+  } else if (actual.estado !== "anulado") {
+    const r = await cambiarEstadoPedido(id, "anulado");
+    if (!r.ok) return r;
+  }
+  revalidatePath("/pipeline"); revalidatePath("/pedidos"); revalidatePath(`/pedidos/${id}`); revalidatePath("/pagos"); revalidatePath("/stock"); revalidatePath("/");
+  return { ok: true };
+}
+
+export async function saldoPedido(id: string) {
+  const ctx = await getContext();
+  const [{ data: p }, { data: pagos }] = await Promise.all([
+    ctx.supabase.from("pedidos_compra").select("total, envio_proveedor, otros_cargos, impuestos_adicionales").eq("id", id).maybeSingle(),
+    ctx.supabase.from("pagos").select("monto").eq("pedido_id", id).eq("estado", "pagado"),
+  ]);
+  if (!p || !pagos) return null;
+  return { total: Number(p.total), envio: Number(p.envio_proveedor), otros: Number(p.otros_cargos), impuestos: Number(p.impuestos_adicionales), pagado: pagos.reduce((s, m) => s + Math.round(Number(m.monto) * 100), 0) / 100 };
+}
+
+export async function recibirPedido(id: string, recibido: Record<string, number>, motivoSaldo = ""): Promise<Resultado> {
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
   const p = z.record(z.uuid(), z.number().min(0, "La cantidad recibida no puede ser negativa.")).safeParse(recibido);
   if (!p.success) return { ok: false, error: "Revisá las cantidades recibidas." };
+  // Con saldo sin pagar solo se recibe dejando el motivo por escrito. Se calcula acá, no se confía en la pantalla.
+  const [cuenta, items] = await Promise.all([saldoPedido(id), itemsPedido(id)]);
+  if (!cuenta) return { ok: false, error: "No pudimos verificar el saldo del pedido." };
+  const ajuste = items.reduce((s, i) => s + Number(i.precio_unitario) * ((p.data[i.id] ?? Number(i.cantidad)) - Number(i.cantidad)), 0);
+  if (Math.round((cuenta.total + ajuste - cuenta.pagado) * 100) > 0) {
+    const motivo = motivoSaldo.trim();
+    if (!motivo) return { ok: false, error: "Queda saldo sin pagar: escribí el motivo para recibirlo igual." };
+    const { error: e } = await ctx.supabase.from("pedidos_compra").update({ motivo_saldo: motivo.slice(0, 300) }).eq("id", id);
+    if (e) return { ok: false, error: "No pudimos guardar el motivo, así que no se recibió." };
+  }
   const { error } = await ctx.supabase.rpc("recibir_pedido", { p_pedido: id, p_recibido: p.data });
   if (error) return { ok: false, error: error.message.length < 160 ? error.message : "No pudimos recibir el pedido." };
-  revalidatePath("/pedidos"); revalidatePath(`/pedidos/${id}`); revalidatePath("/stock"); revalidatePath("/pagos"); revalidatePath("/costos");
+  revalidatePath("/pedidos"); revalidatePath("/pipeline"); revalidatePath(`/pedidos/${id}`); revalidatePath("/stock"); revalidatePath("/pagos"); revalidatePath("/costos");
   return { ok: true };
 }
 
@@ -87,7 +195,7 @@ export type OrdenImprimible = {
   empresa: { nombre: string; cuit: string | null; domicilio: string | null; telefono: string | null };
   proveedor: { nombre: string; cuit: string | null; direccion: string | null; telefono: string | null; email: string | null };
   items: { codigo: string; descripcion: string; color: string; cantidad: number; precio: number; subtotal: number }[];
-  subtotal: number; envio: number; otros: number; impuestos: number; total: number;
+  subtotal: number; iva: number; envio: number; otros: number; impuestos: number; total: number;
 };
 
 /** Lo que se le manda al proveedor: siempre lo PEDIDO, también si después llegó otra cantidad. */
@@ -100,12 +208,19 @@ export async function datosOrden(id: string): Promise<OrdenImprimible | null> {
   ]);
   if (!p || !p.proveedores) return null;
   const subtotal = (items ?? []).reduce((s, i) => s + Math.round(Number(i.subtotal) * 100), 0) / 100;
+  // Igual que en pantalla: precios sin IVA y el IVA sumado aparte. Sin crédito fiscal el precio ya es el final.
+  const discrimina = !CONDICIONES_SIN_DISCRIMINAR.includes(p.condicion_iva ?? "");
+  const lineas = (items ?? []).map((i) => {
+    const cantidad = Number(i.cantidad), precio = discrimina ? sinIva(Number(i.precio_unitario), Number(i.iva_alicuota)) : Number(i.precio_unitario);
+    return { codigo: i.codigo_proveedor ?? "", descripcion: i.descripcion, color: i.color ?? "", cantidad, precio, subtotal: discrimina ? Math.round(precio * cantidad * 100) / 100 : Number(i.subtotal) };
+  });
+  const neto = lineas.reduce((s, i) => s + Math.round(i.subtotal * 100), 0) / 100;
   const envio = Number(p.envio_proveedor), otros = Number(p.otros_cargos), impuestos = Number(p.impuestos_adicionales);
   return {
     numero: p.numero, fecha: p.fecha, observaciones: p.observaciones,
     empresa: { nombre: org?.razon_social || org?.nombre || ctx.orgNombre, cuit: org?.cuit ?? null, domicilio: org?.domicilio ?? null, telefono: org?.telefono ?? null },
     proveedor: p.proveedores,
-    items: (items ?? []).map((i) => ({ codigo: i.codigo_proveedor ?? "", descripcion: i.descripcion, color: i.color ?? "", cantidad: Number(i.cantidad), precio: Number(i.precio_unitario), subtotal: Number(i.subtotal) })),
-    subtotal, envio, otros, impuestos, total: Math.round((subtotal + envio + otros + impuestos) * 100) / 100,
+    items: lineas,
+    subtotal: neto, iva: Math.round((subtotal - neto) * 100) / 100, envio, otros, impuestos, total: Math.round((subtotal + envio + otros + impuestos) * 100) / 100,
   };
 }

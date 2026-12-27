@@ -13,7 +13,9 @@ export function CountUp({ value, decimals = 0, prefix = "", suffix = "", classNa
 
   useEffect(() => mv.on("change", setText), [mv]);
   useEffect(() => {
-    if (inView && !reduce) {
+    if (reduce) {
+      mv.set(value); // sin animación, pero el número tiene que actualizarse igual
+    } else if (inView) {
       const c = animate(mv, value, { duration: 1.6, ease: [0.16, 1, 0.3, 1] });
       return () => c.stop();
     }

@@ -501,6 +501,7 @@ export type Database = {
           pedido_item_id: string | null
           producto_id: string
           tipo: string
+          venta_item_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -530,6 +531,13 @@ export type Database = {
           tipo?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "movimientos_stock_venta_item_id_fkey"
+            columns: ["venta_item_id"]
+            isOneToOne: false
+            referencedRelation: "venta_items"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "movimientos_stock_org_id_fkey"
             columns: ["org_id"]
@@ -698,6 +706,151 @@ export type Database = {
           telefono?: string | null
         }
         Relationships: []
+      }
+      ventas: {
+        Row: {
+          anulada_at: string | null
+          cliente: string | null
+          created_at: string
+          created_by: string | null
+          fecha: string
+          id: string
+          numero: number
+          org_id: string
+          total: number
+        }
+        Insert: {
+          anulada_at?: string | null
+          cliente?: string | null
+          created_at?: string
+          created_by?: string | null
+          fecha?: string
+          id?: string
+          numero?: number
+          org_id?: string
+          total?: number
+        }
+        Update: {
+          anulada_at?: string | null
+          cliente?: string | null
+          created_at?: string
+          created_by?: string | null
+          fecha?: string
+          id?: string
+          numero?: number
+          org_id?: string
+          total?: number
+        }
+        Relationships: [
+        ]
+      }
+      venta_items: {
+        Row: {
+          cantidad: number
+          id: string
+          org_id: string
+          precio_unitario: number
+          producto_id: string
+          venta_id: string
+        }
+        Insert: {
+          cantidad?: number
+          id?: string
+          org_id?: string
+          precio_unitario?: number
+          producto_id?: string
+          venta_id?: string
+        }
+        Update: {
+          cantidad?: number
+          id?: string
+          org_id?: string
+          precio_unitario?: number
+          producto_id?: string
+          venta_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "venta_items_venta_id_fkey"
+            columns: ["venta_id"]
+            isOneToOne: false
+            referencedRelation: "ventas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "venta_items_producto_id_fkey"
+            columns: ["producto_id"]
+            isOneToOne: false
+            referencedRelation: "productos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      controles_calidad: {
+        Row: {
+          aprobadas: number | null
+          cantidad: number
+          controlado_at: string | null
+          created_at: string
+          descripcion: string
+          id: string
+          motivo: string | null
+          org_id: string
+          pedido_id: string
+          pedido_item_id: string
+          rechazadas: number
+          reclamo: string | null
+          reclamo_nota: string | null
+          resuelto_at: string | null
+        }
+        Insert: {
+          aprobadas?: number | null
+          cantidad?: number
+          controlado_at?: string | null
+          created_at?: string
+          descripcion?: string
+          id?: string
+          motivo?: string | null
+          org_id?: string
+          pedido_id?: string
+          pedido_item_id?: string
+          rechazadas?: number
+          reclamo?: string | null
+          reclamo_nota?: string | null
+          resuelto_at?: string | null
+        }
+        Update: {
+          aprobadas?: number | null
+          cantidad?: number
+          controlado_at?: string | null
+          created_at?: string
+          descripcion?: string
+          id?: string
+          motivo?: string | null
+          org_id?: string
+          pedido_id?: string
+          pedido_item_id?: string
+          rechazadas?: number
+          reclamo?: string | null
+          reclamo_nota?: string | null
+          resuelto_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "controles_calidad_pedido_id_fkey"
+            columns: ["pedido_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_compra"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "controles_calidad_pedido_item_id_fkey"
+            columns: ["pedido_item_id"]
+            isOneToOne: true
+            referencedRelation: "pedido_items"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       pagos: {
         Row: {
@@ -872,6 +1025,7 @@ export type Database = {
           fecha_recepcion: string | null
           id: string
           impuestos_adicionales: number
+          motivo_saldo: string | null
           numero: number
           observaciones: string | null
           org_id: string
@@ -895,6 +1049,7 @@ export type Database = {
           fecha_recepcion?: string | null
           id?: string
           impuestos_adicionales?: number
+          motivo_saldo?: string | null
           numero?: number
           observaciones?: string | null
           org_id: string
@@ -917,6 +1072,7 @@ export type Database = {
           fecha_recepcion?: string | null
           id?: string
           impuestos_adicionales?: number
+          motivo_saldo?: string | null
           numero?: number
           observaciones?: string | null
           org_id?: string
@@ -1644,6 +1800,42 @@ export type Database = {
       es_cuit_valido: { Args: { c: string }; Returns: boolean }
       guardar_pedido: { Args: { p_data: Json; p_id: string }; Returns: string }
       guardar_receta: { Args: { p_data: Json; p_id: string }; Returns: string }
+      eliminar_pedido: {
+        Args: { p_pedido: string }
+        Returns: undefined
+      }
+      editar_reclamo: {
+        Args: { p_control: string; p_motivo?: string; p_rechazadas: number }
+        Returns: undefined
+      }
+      anular_venta: {
+        Args: { p_venta: string }
+        Returns: undefined
+      }
+      registrar_venta: {
+        Args: { p_cliente: string; p_fecha: string; p_items: Json }
+        Returns: number
+      }
+      enviar_a_control: {
+        Args: { p_pedido: string }
+        Returns: number
+      }
+      controlar_item: {
+        Args: { p_aprobadas: number; p_control: string; p_motivo?: string }
+        Returns: undefined
+      }
+      resolver_reclamo: {
+        Args: { p_control: string; p_nota?: string; p_resultado: string }
+        Returns: undefined
+      }
+      enviar_a_stock: {
+        Args: { p_pedido: string }
+        Returns: number
+      }
+      registrar_pago_pedido: {
+        Args: { p_monto: number; p_motivo: string; p_pedido: string }
+        Returns: undefined
+      }
       marcar_pago: {
         Args: { p_fecha: string; p_id: string; p_medio: string }
         Returns: undefined

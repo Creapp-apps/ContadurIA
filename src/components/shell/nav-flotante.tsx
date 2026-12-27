@@ -10,6 +10,7 @@ import { Logo, LogoMark } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 import { GRUPOS, esActivo, type ItemNav } from "./nav-datos";
 import { anchoStore, modoStore, type Modo } from "./nav-store";
+import { useNovedades, visto } from "./proyectil";
 
 const MUELLE = { type: "spring", stiffness: 260, damping: 30 } as const;
 const LEJOS = 1e6;
@@ -22,11 +23,13 @@ function ItemDock({ it, activo, modo, colapsado, mouseX }: { it: ItemNav; activo
   const escala = useSpring(useTransform(distancia, [-120, 0, 120], [1, 1.45, 1]), { stiffness: 420, damping: 28 });
   const alza = useTransform(escala, [1, 1.45], [0, -9]);
   const mostrarTexto = !inferior && !colapsado;
+  const nuevos = useNovedades(it.href);
+  useEffect(() => { if (activo) visto(it.href); }, [activo, nuevos, it.href]);
 
   return (
     <motion.div layout="position" transition={MUELLE} className={cn("group relative", inferior ? "size-11" : "h-9 w-full")}>
       <motion.div style={inferior ? { scale: escala, y: alza } : undefined} className="h-full w-full">
-        <Link ref={ref} href={it.href} aria-label={it.label} aria-current={activo ? "page" : undefined}
+        <Link ref={ref} href={it.href} data-nav={it.href} aria-label={nuevos ? `${it.label}, ${nuevos} nuevo${nuevos > 1 ? "s" : ""}` : it.label} aria-current={activo ? "page" : undefined}
           className={cn("group/item relative flex h-full w-full items-center overflow-hidden rounded-xl outline-none transition-[color,background-color,transform,box-shadow] duration-200 focus-visible:ring-2 focus-visible:ring-ink/30",
             inferior ? "justify-center" : "gap-3 pl-3 pr-3", activo ? "text-white hover:-translate-y-px hover:shadow-[0_10px_22px_rgba(28,25,23,.34)]" : "text-ink-60 hover:bg-[#c2410c]/[.07] hover:text-[#c2410c] active:scale-[.98]")}>
           {activo && <motion.span layoutId="nav-activo" transition={MUELLE} className="absolute inset-0 rounded-xl bg-ink shadow-[0_6px_16px_rgba(28,25,23,.28)]" />}
@@ -38,6 +41,16 @@ function ItemDock({ it, activo, modo, colapsado, mouseX }: { it: ItemNav; activo
           )}
         </Link>
       </motion.div>
+      <AnimatePresence>
+        {nuevos > 0 && (
+          <motion.span aria-hidden initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={{ type: "spring", stiffness: 600, damping: 14 }}
+            className={cn("pointer-events-none absolute z-10", mostrarTexto ? "right-3 top-2" : "-right-1 -top-1")}>
+            <motion.span animate={{ scale: [1, 1.9], opacity: [0.6, 0] }} transition={{ duration: 1.4, repeat: Infinity, ease: "easeOut" }} className="absolute inset-0 rounded-full bg-[#c2410c]" />
+            <motion.span key={nuevos} initial={{ scale: 1.8 }} animate={{ scale: [1, 1.15, 1] }} transition={{ duration: 1.4, repeat: Infinity }}
+              className="relative grid h-5 min-w-5 place-items-center rounded-full bg-[#c2410c] px-1 text-[11px] font-semibold tabular-nums text-white shadow-[0_2px_8px_rgba(194,65,12,.5)]">{nuevos}</motion.span>
+          </motion.span>
+        )}
+      </AnimatePresence>
       {!mostrarTexto && (
         <span role="tooltip" className={cn("pointer-events-none absolute z-40 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-xs text-white opacity-0 shadow-lg transition-all duration-150 group-hover:opacity-100 group-focus-within:opacity-100",
           inferior ? "bottom-full left-1/2 mb-4 -translate-x-1/2 translate-y-1 group-hover:translate-y-0" : "left-full top-1/2 ml-3 -translate-y-1/2")}>{it.label}</span>

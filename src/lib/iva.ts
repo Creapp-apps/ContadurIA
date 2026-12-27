@@ -28,7 +28,12 @@ export function estadoIva(p: Pick<PrecioIva, "incluye_iva" | "iva_alicuota">, r:
   };
 }
 
-/** Precio con IVA incluido, que es como se cargan los pedidos. Sin confirmar se toma tal cual. */
+const centavos = (n: number) => Math.round(n * 100) / 100;
+/** El pedido se ve y se carga sin IVA, pero se guarda con IVA: estas dos convierten en cada sentido. */
+export const conIva = (neto: number, alicuota: number) => centavos((neto * (100 + alicuota)) / 100);
+export const sinIva = (bruto: number, alicuota: number) => centavos((bruto * 100) / (100 + alicuota));
+
+/** Precio de lista con IVA incluido. Sin confirmar se toma tal cual. */
 export function precioFinal(p: PrecioIva, r: ReglaIva) {
   const { incluido, alicuota } = estadoIva(p, r);
   return incluido === false ? Math.round(Number(p.precio) * (100 + alicuota)) / 100 : Number(p.precio);

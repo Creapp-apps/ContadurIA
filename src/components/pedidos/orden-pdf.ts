@@ -33,7 +33,7 @@ export async function descargarOrden(o: OrdenImprimible) {
   autoTable(doc, {
     startY: y + 10,
     margin: { left: m, right: m },
-    head: [["Código", "Producto", ...(conColor ? ["Color"] : []), "Cantidad", "Precio unit.", "Subtotal"]],
+    head: [["Código", "Producto", ...(conColor ? ["Color"] : []), "Cantidad", "Precio de lista", "Subtotal"]],
     body: o.items.map((i) => [i.codigo || "-", i.descripcion, ...(conColor ? [i.color || "-"] : []), i.cantidad.toLocaleString("es-AR"), formatPesos(i.precio), formatPesos(i.subtotal)]),
     styles: { fontSize: 9, cellPadding: 5 },
     headStyles: { fillColor: [28, 25, 23] },
@@ -42,12 +42,12 @@ export async function descargarOrden(o: OrdenImprimible) {
   });
 
   y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 18;
-  const totales: [string, number][] = [["Mercadería", o.subtotal], ["Envío", o.envio], ["Otros cargos", o.otros], ["Impuestos adicionales", o.impuestos]];
+  const totales: [string, number][] = [["Mercadería", o.subtotal], ["IVA", o.iva], ["Envío", o.envio], ["Otros cargos", o.otros], ["Impuestos adicionales", o.impuestos]];
   if (y > alto - 160) { doc.addPage(); y = 50; }
   for (const [l, v] of totales.filter(([l, v]) => l === "Mercadería" || v > 0)) { doc.text(l, ancho - 220, y); doc.text(formatPesos(v), ancho - m, y, { align: "right" }); y += 15; }
   doc.setFontSize(12); y += 4;
   doc.text("TOTAL", ancho - 220, y); doc.text(formatPesos(o.total), ancho - m, y, { align: "right" });
   doc.setFontSize(9); doc.setTextColor(90);
-  bloque(m, y + 30, ["Precios con IVA incluido.", o.observaciones && `Observaciones: ${o.observaciones}`, "Por favor, confirmar precios y disponibilidad. Documento no válido como factura."]);
+  bloque(m, y + 30, [o.iva > 0 ? "Precios de lista sin IVA." : "Precios finales.", o.observaciones && `Observaciones: ${o.observaciones}`, "Por favor, confirmar precios y disponibilidad. Documento no válido como factura."]);
   doc.save(`orden-de-pedido-${numero}.pdf`);
 }

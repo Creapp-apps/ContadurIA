@@ -1,0 +1,33 @@
+import { Suspense } from "react";
+import { PipelineView } from "@/components/pipeline/pipeline-view";
+import { Cargando } from "@/components/shell/cargando";
+import { getContext } from "@/lib/auth";
+
+async function Datos() {
+  const { supabase, puedeEscribir, orgNombre } = await getContext();
+  const columnas = "id, numero, fecha, estado, total, envio_proveedor, otros_cargos, proveedor_id, proveedores(nombre, nombre_contacto, telefono), pedido_items(id, descripcion, color, cantidad, cantidad_recibida, movimientos_stock(id)), pagos(id, monto, estado, observaciones, fecha_pago, created_at)";
+  // Todo lo abierto, y solo lo último recibido para que la columna no crezca sin fin.
+  const [abiertos, recibidos, controles] = await Promise.all([
+    supabase.from("pedidos_compra").select(columnas).in("estado", ["borrador", "confirmado", "en_camino"]).order("numero", { ascending: false }),
+    supabase.from("pedidos_compra").select(columnas).eq("estado", "recibido").order("numero", { ascending: false }).limit(15),
+    supabase.from("controles_calidad").select("pedido_item_id"),
+  ]);
+  const enControl = new Set((controles.data ?? []).map((c) => c.pedido_item_id));
+  const tarjetas = [...(abiertos.data ?? []), ...(recibidos.data ?? [])].map((p) => ({
+    id: p.id, numero: p.numero, fecha: p.fecha, estado: p.estado, total: Number(p.total), envio: Number(p.envio_proveedor), otros: Number(p.otros_cargos),
+    proveedorId: p.proveedor_id, proveedor: p.proveedores?.nombre ?? "—", contacto: p.proveedores?.nombre_contacto ?? "", telefono: p.proveedores?.telefono ?? null,
+    movimientos: p.pagos.filter((m) => m.estado === "pagado").sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .map((m) => ({ id: m.id, monto: Number(m.monto), motivo: m.observaciones || "Pago", fecha: m.fecha_pago ?? m.created_at.slice(0, 10) })),
+    porStockear: p.estado === "recibido" ? p.pedido_items.filter((i) => Number(i.cantidad_recibida ?? i.cantidad) > 0 && i.movimientos_stock.length === 0 && !enControl.has(i.id)).length : 0,
+    items: p.pedido_items.map((i) => `${Number(i.cantidad).toLocaleString("es-AR")} × ${i.descripcion}${i.color ? ` (${i.color})` : ""}`),
+  }));
+  return <PipelineView tarjetas={tarjetas} empresa={orgNombre} puedeEscribir={puedeEscribir} />;
+}
+
+export default function Page() {
+  return (
+    <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6">
+      <Suspense fallback={<Cargando ruta="/pipeline" />}><Datos /></Suspense>
+    </main>
+  );
+}

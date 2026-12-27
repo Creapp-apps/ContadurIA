@@ -16,6 +16,9 @@ const BLOQUES = [
 
 const INICIO: Record<string, string> = {
   "/": "Armando tu resumen…", "/proveedores": "Llamando a los proveedores…", "/pedidos": "Revisando los pedidos de compra…",
+  "/informes": "Sumando todas las compras…",
+  "/ventas": "Sumando las ventas…",
+  "/control": "Revisando lo que llegó…",
   "/stock": "Contando lo que hay en el depósito…", "/costos": "Calculando el costo real de cada mate…", "/impuestos": "Separando IVA de percepciones…",
   "/pagos": "Mirando qué vence esta semana…", "/auditoria": "Leyendo el historial de cambios…", "/configuracion": "Preparando tu configuración…",
 };

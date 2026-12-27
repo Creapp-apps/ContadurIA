@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liquid sign-in · spike ContadurIA</title>
+<style>
+  :root { --g1:#fb923c; --g2:#c2410c; --sph:255,255,255; --on-g:#fff; --drop:#fdba74; --ink:#1c1917; --line:#e7e5e4; }
+  body.lima { --g1:#d8ff2e; --g2:#b4ee00; --sph:200,255,60; --on-g:#10140a; --drop:#c8ff00; }
+  * { box-sizing:border-box; margin:0 }
+  body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; color:var(--ink); min-height:100dvh; display:grid; place-items:center; padding:28px 16px;
+    background: radial-gradient(60% 40% at 20% 0%, rgba(251,146,60,.16), transparent 70%), radial-gradient(50% 40% at 90% 100%, rgba(194,65,12,.10), transparent 70%), #f5f4f2; }
+  body.lima { background: radial-gradient(60% 40% at 20% 0%, rgba(200,255,0,.22), transparent 70%), radial-gradient(50% 40% at 90% 100%, rgba(180,238,0,.14), transparent 70%), #f5f6f2; }
+  .wrap { width:min(100%,600px); display:grid; gap:18px }
+  header { display:flex; justify-content:space-between; align-items:flex-start }
+  h1 { font-size:34px; letter-spacing:-.03em; font-weight:700; line-height:1.05 }
+  header p { color:#78716c; font-size:13px; margin-top:6px }
+  .chips { display:flex; gap:6px }
+  .chip { border:1px solid var(--line); background:#fff; border-radius:999px; padding:6px 12px; font-size:12px; cursor:pointer; color:#57534e }
+  .chip[aria-pressed=true] { background:var(--ink); color:#fff; border-color:var(--ink) }
+
+  .card { position:relative; height:420px; border-radius:22px; overflow:hidden; background:#fff; border:1px solid rgba(0,0,0,.06); box-shadow:0 30px 70px -30px rgba(28,25,23,.35) }
+  .form, .verde { position:absolute; inset:0 }
+  .form { display:flex; justify-content:flex-end }
+  .form.der { justify-content:flex-start }
+  .form .col { width:56%; padding:34px 34px 26px; display:flex; flex-direction:column; justify-content:center; gap:10px; transition:opacity .05s }
+  .form h2 { font-size:25px; letter-spacing:-.02em; font-weight:700 }
+  .form .sub { font-size:12.5px; color:#78716c; margin-top:-4px; margin-bottom:6px }
+  label { font-size:10px; letter-spacing:.08em; color:#a8a29e; font-weight:600; display:block; margin-bottom:5px }
+  .inp { height:36px; border-radius:9px; background:#f5f5f4; border:1px solid transparent; padding:0 12px; font:inherit; font-size:12.5px; width:100%; color:var(--ink); outline:none }
+  .inp:focus { border-color:var(--g2); background:#fff; box-shadow:0 0 0 3px rgba(251,146,60,.2) }
+  body.lima .inp:focus { box-shadow:0 0 0 3px rgba(190,240,0,.3); border-color:#9bd000 }
+  .hint { font-size:10.5px; color:#a8a29e; margin-top:-2px; min-height:13px }
+  .btn { height:40px; border-radius:10px; background:var(--ink); color:#fff; border:0; font:inherit; font-size:13px; font-weight:600; display:flex; align-items:center; justify-content:space-between; padding:0 16px; cursor:pointer; margin-top:6px; transition:transform .15s }
+  .btn:active { transform:scale(.98) }
+  .alt { text-align:center; font-size:11px; color:#a8a29e; margin-top:6px }
+  .alt button { display:block; margin:2px auto 0; background:none; border:0; font:inherit; font-size:12px; font-weight:600; color:var(--ink); cursor:pointer }
+  .alt button:hover { text-decoration:underline }
+
+  .verde { background:linear-gradient(180deg,var(--g1),var(--g2)); color:var(--on-g); will-change:clip-path }
+  .verde .col { position:absolute; top:0; bottom:0; width:44%; padding:30px 30px 118px; display:flex; flex-direction:column }
+  .verde .col.izq { left:0 } .verde .col.der { right:0 }
+  .marca { display:flex; align-items:center; gap:8px; font-weight:700; font-size:15px; letter-spacing:-.02em }
+  .marca svg { width:26px; height:26px }
+  .verde h3 { margin-top:auto; font-size:31px; line-height:1.02; letter-spacing:-.03em; font-weight:800 }
+  .verde .t { font-size:12px; margin-top:10px; opacity:.8; max-width:170px }
+  .verde hr { border:0; height:1px; background:currentColor; opacity:.25; margin:22px 0 0 }
+  .esfera { position:absolute; border-radius:50%; background:radial-gradient(circle at 32% 28%, rgba(255,255,255,.75), rgba(var(--sph),.30) 38%, rgba(var(--sph),.10) 70%); box-shadow:inset -10px -14px 26px rgba(0,0,0,.10); pointer-events:none }
+  .ok { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:12px; color:var(--on-g); opacity:0; pointer-events:none; transition:opacity .3s; text-align:center }
+  .ok.on { opacity:1 }
+  .ok p { font-size:22px; font-weight:800; letter-spacing:-.02em }
+  .ok circle, .ok path { stroke-dasharray:150; stroke-dashoffset:150 }
+  .ok.on circle { animation:dib .6s .1s ease-out forwards } .ok.on path { stroke-dasharray:40; stroke-dashoffset:40; animation:dib .4s .55s ease-out forwards }
+  @keyframes dib { to { stroke-dashoffset:0 } }
+  canvas { position:absolute; inset:0; pointer-events:none; width:100%; height:100% }
+
+  .nota { font-size:12px; color:#78716c }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>Liquid sign-in.</h1><p>Un poco de movimiento cambia todo. · Spike para ContadurIA</p></div>
+    <div class="chips" role="group" aria-label="Paleta">
+      <button class="chip" id="p-naranja" aria-pressed="true">Naranja</button>
+      <button class="chip" id="p-lima" aria-pressed="false">Lima</button>
+    </div>
+  </header>
+
+  <div class="card" id="card">
+    <div class="form" id="form">
+      <div class="col" id="formCol">
+        <h2 id="fTitulo"></h2><p class="sub" id="fSub"></p>
+        <div><label>EMAIL</label><input class="inp" placeholder="vos@empresa.com" autocomplete="off"></div>
+        <div><label>CONTRASEÑA</label><input class="inp" type="password" value="••••••••••" autocomplete="off"></div>
+        <p class="hint" id="fHint"></p>
+        <button class="btn" id="fBtn"><span id="fBtnT"></span><span>→</span></button>
+        <p class="alt"><span id="fAlt"></span><button id="cambiar"></button></p>
+      </div>
+    </div>
+    <div class="verde" id="verde">
+      <div class="col izq" id="vCol">
+        <div class="marca">
+          <svg viewBox="0 0 136 136" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M 108 32 A 54 54 0 1 0 108 104" stroke="currentColor" stroke-width="22"/><path d="M 46 70 L 64 88 L 122 52" stroke="currentColor" stroke-width="16" opacity=".75"/></svg>
+          ContadurIA
+        </div>
+        <h3 id="vTitulo"></h3><p class="t" id="vSub"></p><hr>
+      </div>
+      <div class="esfera" id="e1" style="width:112px;height:112px;bottom:-26px"></div>
+      <div class="esfera" id="e2" style="width:74px;height:74px;bottom:-22px"></div>
+    </div>
+    <div class="ok" id="ok" aria-live="polite"><svg viewBox="0 0 52 52" width="76" height="76" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><circle id="okc" cx="26" cy="26" r="23" opacity=".55"/><path id="okt" d="M15 27l8 8 14-16"/></svg><p id="okp"></p></div>
+    <canvas id="gotas"></canvas>
+  </div>
+
+  <p class="nota">Tocá el botón principal para ver el cierre de éxito, o «Crear cuenta» / «Ingresar» para cruzar de lado. También funciona con <b>Espacio</b>.</p>
+</div>
+
+<script>
+(() => {
+  const TXT = {
+    ingresar: { fTitulo:'Bienvenido de nuevo.', fSub:'Ingresá a tu empresa.', hint:'', btn:'Ingresar', alt:'¿Primera vez en ContadurIA?', cambiar:'Crear cuenta', vTitulo:'Qué bueno<br>verte.', vSub:'Tus números te esperan.' },
+    crear:    { fTitulo:'Crear cuenta', fSub:'Empecemos.', hint:'Mínimo 8 caracteres', btn:'Crear cuenta', alt:'¿Ya tenés cuenta?', cambiar:'Ingresar', vTitulo:'Hola,<br>bienvenido.', vSub:'Es hora de ordenar tus números.' },
+  };
+  const $ = (id) => document.getElementById(id);
+  const card = $('card'), verde = $('verde'), form = $('form'), vCol = $('vCol'), cv = $('gotas'), ctx = cv.getContext('2d');
+  let modo = 'ingresar', lado = 'izq';           // lado: de qué borde de la tarjeta cuelga el verde
+  const REPOSO = 0.45, CUBRE = 1.14, N = 30;     // N+1 nodos a lo largo del borde
+  const K = 62, C = 8.6, S = 150, DT = 1 / 120;  // rigidez, amortiguación (subamortiguado: rebota), acople entre vecinos
+  const x = new Float32Array(N + 1).fill(REPOSO), v = new Float32Array(N + 1), ti = new Float32Array(N + 1).fill(REPOSO), arma = new Float32Array(N + 1);
+  const reducido = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let tipo = 'cambiar', sosten = 0, fase = 'reposo', objetivo = REPOSO, t = 0, W = 0, H = 0, dpr = 1, acc = 0, last = performance.now();
+  const gotas = [];
+
+  function texto() {
+    const d = TXT[modo];
+    $('fTitulo').textContent = d.fTitulo; $('fSub').textContent = d.fSub; $('fHint').textContent = d.hint; $('fBtnT').textContent = d.btn;
+    $('fAlt').textContent = d.alt; $('cambiar').textContent = d.cambiar; $('vTitulo').innerHTML = d.vTitulo; $('vSub').textContent = d.vSub;
+    vCol.className = 'col ' + lado; form.className = 'form ' + (lado === 'izq' ? '' : 'der');
+    const sg = lado === 'izq' ? 1 : -1;
+    $('e1').style.cssText += ';' + (lado === 'izq' ? 'left:46px;right:auto' : 'right:46px;left:auto');
+    $('e2').style.cssText += ';' + (lado === 'izq' ? 'left:150px;right:auto' : 'right:150px;left:auto');
+  }
+  function medir() {
+    const r = card.getBoundingClientRect(); W = r.width; H = r.height; dpr = Math.min(devicePixelRatio || 1, 2);
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function lanzar(nuevo) {
+    objetivo = nuevo;
+    for (let i = 0; i <= N; i++) {
+      // Retardo ondulado a lo largo del borde: el frente no avanza recto, se curva como un líquido.
+      arma[i] = t + 0.22 * (0.5 + 0.5 * Math.sin(i * 0.33 + (nuevo > 1 ? 0 : 2.2))) + i * 0.0035;
+    }
+  }
+  function ir(t2 = 'cambiar') {
+    if (fase !== 'reposo') return;
+    tipo = t2; fase = 'cubre'; lanzar(CUBRE);
+  }
+  function paso() {
+    t += DT;
+    for (let i = 0; i <= N; i++) if (t >= arma[i]) ti[i] = objetivo;
+    for (let i = 0; i <= N; i++) {
+      const a = x[i > 0 ? i - 1 : 1], b = x[i < N ? i + 1 : N - 1];
+      const f = K * (ti[i] - x[i]) - C * v[i] + S * (a + b - 2 * x[i]);
+      v[i] += f * DT; x[i] += v[i] * DT;
+    }
+    if (fase === 'cubre') {
+      let min = 9; for (let i = 0; i <= N; i++) if (x[i] < min) min = x[i];
+      if (min > 1.0) {
+        if (tipo === 'cambiar') {                        // el verde cubre todo: cambia el contenido y el lado
+          modo = modo === 'ingresar' ? 'crear' : 'ingresar'; lado = lado === 'izq' ? 'der' : 'izq'; texto();
+          fase = 'vuelve'; lanzar(REPOSO);
+        } else {                                         // envío: el verde se queda cubriendo y muestra el éxito
+          $('okp').textContent = modo === 'ingresar' ? 'Ingresando a tu empresa…' : '¡Cuenta creada!';
+          $('ok').classList.add('on'); fase = 'sostiene'; sosten = t + 1.9;
+        }
+      }
+    } else if (fase === 'sostiene') {
+      if (t > sosten) { $('ok').classList.remove('on'); fase = 'vuelve'; lanzar(REPOSO); }
+    } else if (fase === 'vuelve') {
+      let max = 0, vel = 0; for (let i = 0; i <= N; i++) { max = Math.max(max, Math.abs(x[i] - REPOSO)); vel = Math.max(vel, Math.abs(v[i])); }
+      if (t > arma[N] + 0.3 && max < 0.004 && vel < 0.01) fase = 'reposo';
+    }
+    // Gotas que salen despedidas del frente cuando se mueve rápido.
+    if (fase !== 'reposo') for (let i = 0; i <= N; i += 2) {
+      if (Math.abs(v[i]) > 1.1 && Math.random() < 0.05) {
+        const dir = Math.sign(v[i]) * (lado === 'izq' ? 1 : -1), ex = (lado === 'izq' ? x[i] : 1 - x[i]) * W;
+        gotas.push({ x: ex, y: (i / N) * H, vx: dir * (90 + Math.random() * 190), vy: (Math.random() - 0.5) * 140, r: 3 + Math.random() * 5, rot: Math.random() * 3, vr: (Math.random() - 0.5) * 8, vida: 0.7 + Math.random() * 0.5, edad: 0 });
+      }
+    }
+  }
+  function dibujar() {
+    // Borde del verde: curva suave por los nodos.
+    const px = (i) => (lado === 'izq' ? x[i] : 1 - x[i]) * W, py = (i) => (i / N) * H;
+    const ancla = lado === 'izq' ? 0 : W;
+    let d = `M${ancla},0 L${px(0).toFixed(1)},0`;
+    for (let i = 1; i <= N; i++) { const mx = (px(i - 1) + px(i)) / 2, my = (py(i - 1) + py(i)) / 2; d += ` Q${px(i - 1).toFixed(1)},${py(i - 1).toFixed(1)} ${mx.toFixed(1)},${my.toFixed(1)}`; }
+    d += ` L${px(N).toFixed(1)},${H} L${ancla},${H} Z`;
+    verde.style.clipPath = `path("${d}")`;
+
+    // El texto del lado verde se apaga cuando el frente pasa por encima y vuelve al retirarse.
+    let m = 0; for (let i = 0; i <= N; i++) m += x[i]; m /= N + 1;
+    const a = Math.max(0, Math.min(1, 1 - (m - REPOSO) / 0.32));
+    vCol.style.opacity = a; $('formCol').style.opacity = lado === 'izq' ? Math.max(0, Math.min(1, 1 - (m - REPOSO) / 0.5)) : Math.max(0, Math.min(1, 1 - (m - REPOSO) / 0.5));
+    const sg = lado === 'izq' ? 1 : -1;
+    $('e1').style.transform = `translateX(${(m - REPOSO) * 60 * sg}px)`; $('e2').style.transform = `translateX(${(m - REPOSO) * 90 * sg}px)`;
+
+    ctx.clearRect(0, 0, W, H);
+    const col = getComputedStyle(document.body).getPropertyValue('--drop').trim() || '#fdba74';
+    for (let i = gotas.length - 1; i >= 0; i--) {
+      const g = gotas[i]; g.edad += 1 / 60; if (g.edad > g.vida) { gotas.splice(i, 1); continue; }
+      g.x += g.vx / 60; g.y += g.vy / 60; g.vy += 220 / 60; g.vx *= 0.985; g.rot += g.vr / 60;
+      ctx.globalAlpha = 1 - g.edad / g.vida; ctx.fillStyle = col;
+      ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(g.rot); ctx.beginPath(); ctx.ellipse(0, 0, g.r * 1.6, g.r, 0, 0, 7); ctx.fill(); ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+  function bucle(now) {
+    acc += Math.min(0.05, (now - last) / 1000); last = now;
+    while (acc >= DT) { paso(); acc -= DT; }
+    dibujar(); requestAnimationFrame(bucle);
+  }
+
+  $('cambiar').onclick = (e) => { e.preventDefault(); reducido ? (modo = modo === 'ingresar' ? 'crear' : 'ingresar', lado = lado === 'izq' ? 'der' : 'izq', texto(), x.fill(REPOSO), ti.fill(REPOSO)) : ir('cambiar'); };
+  $('fBtn').onclick = (e) => { e.preventDefault(); if (!reducido) ir('enviar'); };
+  addEventListener('keydown', (e) => { if (e.code === 'Space' && !/INPUT/.test(e.target.tagName)) { e.preventDefault(); $('cambiar').click(); } });
+  addEventListener('resize', medir);
+  const pal = (l) => { document.body.classList.toggle('lima', l); $('p-lima').setAttribute('aria-pressed', l); $('p-naranja').setAttribute('aria-pressed', !l); };
+  $('p-naranja').onclick = () => pal(false); $('p-lima').onclick = () => pal(true);
+  if (location.hash === '#lima') pal(true);
+  texto(); medir(); requestAnimationFrame(bucle);
+  window.__ir = ir; window.__go = (t) => ir(t); window.__estado = () => ({ fase, modo, lado });
+})();
+</script>
+</body>
+</html>

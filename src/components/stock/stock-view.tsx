@@ -1,18 +1,20 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { Boxes, Pencil, Plus, SlidersHorizontal } from "lucide-react";
+import { Boxes, Pencil, Plus, RotateCcw, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
-import { ajustarStock, guardarProducto } from "@/app/(app)/stock/actions";
+import { ajustarStock, eliminarProducto, guardarProducto, restaurarProducto } from "@/app/(app)/stock/actions";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Drawer } from "@/components/ui/drawer";
 import { Field, SelectField } from "@/components/ui/fields";
 import { Badge, Empty, PageHeader, Segmented, Stat, btnGhost, btnPrimary, td, th } from "@/components/ui/page";
+import { confirmar } from "@/lib/confirmar";
 import { formatARS, formatNum } from "@/lib/format";
 import { parseNum } from "@/lib/num";
 import type { Database } from "@/types/database";
 import { cn } from "@/lib/utils";
 
-export type FilaStock = Omit<Database["public"]["Tables"]["productos"]["Row"], "costo_actual" | "precio_venta" | "stock_minimo"> & { costo_actual: number; precio_venta: number | null; stock_minimo: number; stock: number };
+export type FilaStock = Omit<Database["public"]["Tables"]["productos"]["Row"], "costo_actual" | "precio_venta" | "stock_minimo"> & { costo_actual: number; precio_venta: number | null; stock_minimo: number; stock: number; compra: Compra | null };
+export type Compra = { numero: number; base: number; envio: number; otros: number; impuestos: number; real: number };
 const TIPOS = [["materia_prima", "Materia prima"], ["insumo", "Insumo"], ["producto_terminado", "Producto terminado"]] as const;
 const tipoLabel = Object.fromEntries(TIPOS);
 
@@ -21,6 +23,15 @@ export function StockView({ filas, puedeEscribir }: { filas: FilaStock[]; puedeE
   const [edit, setEdit] = useState<{ abierto: boolean; p: FilaStock | null }>({ abierto: false, p: null });
   const [ajuste, setAjuste] = useState<FilaStock | null>(null);
 
+  const [error, setError] = useState<string | null>(null);
+  const [borrando, startBorrado] = useTransition();
+  const eliminar = async (f: FilaStock) => {
+    const mensaje = `Sale del stock${f.stock ? ` y su cantidad (${formatNum(f.stock, f.stock % 1 ? 2 : 0)} ${f.unidad}) queda en cero` : ""}. Las compras y el historial no se borran.`;
+    if (!(await confirmar({ titulo: `¿Eliminar ${f.nombre}?`, mensaje, confirmar: "Eliminar", peligro: true }))) return;
+    setError(null);
+    startBorrado(async () => { const r = await eliminarProducto(f.id); if (!r.ok) setError(r.error); });
+  };
+  const restaurar = (f: FilaStock) => startBorrado(async () => { setError(null); const r = await restaurarProducto(f.id); if (!r.ok) setError(r.error); });
   const visibles = useMemo(() => filas.filter((f) => filtro === "todos" ? f.activo : filtro === "reponer" ? f.activo && f.stock < f.stock_minimo : filtro === "inactivos" ? !f.activo : f.activo && f.tipo === filtro), [filas, filtro]);
   const activos = filas.filter((f) => f.activo);
   const bajos = activos.filter((f) => f.stock < f.stock_minimo);
@@ -37,7 +48,8 @@ export function StockView({ filas, puedeEscribir }: { filas: FilaStock[]; puedeE
         <Stat i={3} tone="violet" label="Terminados" value={activos.filter((f) => f.tipo === "producto_terminado").length} />
       </div>
       <Segmented id="filtro-stock" value={filtro} onChange={setFiltro}
-        options={[["todos", "Todos"], ["reponer", `Reponer (${bajos.length})`], ["materia_prima", "Materia prima"], ["insumo", "Insumos"], ["producto_terminado", "Terminados"], ["inactivos", "Inactivos"]]} />
+        options={[["todos", "Todos"], ["reponer", `Reponer (${bajos.length})`], ["materia_prima", "Materia prima"], ["insumo", "Insumos"], ["producto_terminado", "Terminados"], ["inactivos", "Eliminados"]]} />
+      {error && <p role="alert" className="rounded-xl bg-snow-red px-4 py-2 text-sm text-[#c0392b]">{error}</p>}
       {filas.length === 0 ? (
         <Empty icon={Boxes} title="Todavía no cargaste productos" text="Cargá tus materias primas, insumos y productos terminados.">
           {puedeEscribir && <button onClick={() => setEdit({ abierto: true, p: null })} className={btnPrimary + " mx-auto"}>Nuevo producto</button>}
@@ -62,13 +74,16 @@ export function StockView({ filas, puedeEscribir }: { filas: FilaStock[]; puedeE
                         <span className="mt-1 ml-auto block h-1 w-20 overflow-hidden rounded bg-black/10"><motion.span initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} transition={{ duration: 0.9, delay: 0.2 }} className={cn("block h-full", bajo ? "bg-[#e57373]" : "bg-ink")} /></span>
                       </td>
                       <td className={td + " text-right tabular-nums text-ink-60"}>{formatNum(f.stock_minimo, 0)}</td>
-                      <td className={td + " text-right tabular-nums"}>{formatARS(f.costo_actual)}</td>
+                      <td className={td + " text-right tabular-nums"}><b className="font-semibold">{formatARS(f.costo_actual)}</b>{f.compra && <Desglose c={f.compra} />}</td>
                       <td className={td + " text-right tabular-nums"}>{formatARS(Math.max(f.stock, 0) * f.costo_actual)}</td>
-                      <td className={td}>{!f.activo ? <Badge>Inactivo</Badge> : bajo ? <Badge tone="red">Reponer {formatNum(falta, 0)}</Badge> : <Badge tone="green">En stock</Badge>}</td>
+                      <td className={td}>{!f.activo ? <Badge>Eliminado</Badge> : bajo ? <Badge tone="red">Reponer {formatNum(falta, 0)}</Badge> : <Badge tone="green">En stock</Badge>}</td>
                       <td className={td + " text-right"}>
                         <span className="inline-flex gap-1">
                           {puedeEscribir && <button aria-label={`Ajustar stock de ${f.nombre}`} title="Ajustar stock" onClick={() => setAjuste(f)} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><SlidersHorizontal className="size-4" /></button>}
                           <button aria-label={`Editar ${f.nombre}`} onClick={() => setEdit({ abierto: true, p: f })} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><Pencil className="size-4" /></button>
+                          {puedeEscribir && (f.activo
+                            ? <button aria-label={`Eliminar ${f.nombre}`} title="Eliminar" disabled={borrando} onClick={() => void eliminar(f)} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-snow-red hover:text-[#c0392b]"><Trash2 className="size-4" /></button>
+                            : <button aria-label={`Restaurar ${f.nombre}`} title="Restaurar" disabled={borrando} onClick={() => restaurar(f)} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><RotateCcw className="size-4" /></button>)}
                         </span>
                       </td>
                     </motion.tr>
@@ -87,6 +102,23 @@ export function StockView({ filas, puedeEscribir }: { filas: FilaStock[]; puedeE
         {ajuste && <AjusteForm key={ajuste.id} p={ajuste} onDone={() => setAjuste(null)} />}
       </Drawer>
     </>
+  );
+}
+
+/** De qué se compone el costo real por unidad en la última compra. */
+function Desglose({ c }: { c: Compra }) {
+  const partes = [["Precio", c.base, "#1c1917"], ["Envío", c.envio, "#ea580c"], ["Otros cargos", c.otros, "#7c3aed"], ["Impuestos", c.impuestos, "#0891b2"]] as const;
+  const visibles = partes.filter(([n, v]) => v > 0 || n === "Envío");
+  return (
+    <span className="mt-1 ml-auto block w-44 text-xs font-normal">
+      <span className="flex h-1.5 overflow-hidden rounded-full bg-black/10" aria-hidden>
+        {visibles.map(([n, v, color]) => <motion.span key={n} initial={{ width: 0 }} animate={{ width: `${(v / (c.real || 1)) * 100}%` }} transition={{ duration: 0.8, delay: 0.2 }} style={{ background: color }} className="block h-full" />)}
+      </span>
+      {visibles.map(([n, v, color]) => (
+        <span key={n} className="mt-0.5 flex items-center gap-1.5 text-ink-60"><span className="size-1.5 flex-none rounded-full" style={{ background: color }} />{n}<span className="ml-auto">{formatARS(v)}</span></span>
+      ))}
+      <span className="mt-0.5 block text-ink-40">Compra #{String(c.numero).padStart(5, "0")}</span>
+    </span>
   );
 }
 

@@ -8,13 +8,13 @@ import { fechaCorta, formatARS } from "@/lib/format";
 
 export type FilaPedido = { id: string; numero: number; fecha: string; estado: string; total: number; proveedor: string };
 export const ESTADOS: Record<string, [string, Tono]> = {
-  borrador: ["Borrador", "gray"], confirmado: ["Confirmado", "blue"], en_camino: ["En camino", "yellow"], recibido: ["Recibido", "green"], anulado: ["Anulado", "red"],
+  borrador: ["En proceso", "blue"], confirmado: ["En proceso", "blue"], en_camino: ["En camino", "yellow"], recibido: ["Recibido", "green"], anulado: ["Anulado", "red"],
 };
 
 export function PedidosView({ filas, puedeEscribir }: { filas: FilaPedido[]; puedeEscribir: boolean }) {
   const [filtro, setFiltro] = useState<string>("todos");
-  const visibles = useMemo(() => filas.filter((f) => filtro === "todos" || f.estado === filtro), [filas, filtro]);
-  const porRecibir = filas.filter((f) => f.estado === "confirmado" || f.estado === "en_camino");
+  const visibles = useMemo(() => filas.filter((f) => filtro === "todos" || f.estado === filtro || (filtro === "borrador" && f.estado === "confirmado")), [filas, filtro]);
+  const porRecibir = filas.filter((f) => f.estado === "en_camino");
   const total = (xs: FilaPedido[]) => xs.reduce((s, f) => s + f.total, 0);
 
   return (
@@ -23,12 +23,12 @@ export function PedidosView({ filas, puedeEscribir }: { filas: FilaPedido[]; pue
         action={puedeEscribir && <Link href="/pedidos/nuevo" className={btnPrimary}><Plus className="size-4" /> Nuevo pedido</Link>} />
       <div className="grid grid-cols-4 gap-4">
         <Stat i={0} tone="blue" label="Por recibir" value={porRecibir.length} hint={formatARS(total(porRecibir))} />
-        <Stat i={1} label="En borrador" value={filas.filter((f) => f.estado === "borrador").length} />
+        <Stat i={1} label="En proceso" value={filas.filter((f) => f.estado === "borrador" || f.estado === "confirmado").length} />
         <Stat i={2} tone="green" label="Recibidos" value={filas.filter((f) => f.estado === "recibido").length} hint={formatARS(total(filas.filter((f) => f.estado === "recibido")))} />
         <Stat i={3} tone="violet" label="Total comprometido" value={formatARS(total(filas.filter((f) => ["confirmado", "en_camino", "recibido"].includes(f.estado))))} />
       </div>
       <Segmented id="filtro-pedidos" value={filtro} onChange={setFiltro}
-        options={[["todos", "Todos"], ["borrador", "Borrador"], ["confirmado", "Confirmados"], ["en_camino", "En camino"], ["recibido", "Recibidos"], ["anulado", "Anulados"]]} />
+        options={[["todos", "Todos"], ["borrador", "En proceso"], ["en_camino", "En camino"], ["recibido", "Recibidos"], ["anulado", "Anulados"]]} />
       {filas.length === 0 ? (
         <Empty icon={ClipboardList} title="Todavía no hay pedidos" text="Cargá el primero: el costo real se calcula solo.">
           {puedeEscribir && <Link href="/pedidos/nuevo" className={btnPrimary + " mx-auto w-fit"}>Nuevo pedido</Link>}
@@ -43,7 +43,7 @@ export function PedidosView({ filas, puedeEscribir }: { filas: FilaPedido[]; pue
                   const [label, tone] = ESTADOS[f.estado] ?? [f.estado, "gray" as Tono];
                   return (
                     <motion.tr key={f.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ delay: Math.min(i, 12) * 0.03 }}
-                      className="border-t border-line transition-colors hover:bg-black/[.03]">
+                      className="relative border-t border-line transition-colors hover:bg-black/[.03]">
                       <td className={td + " tabular-nums"}><Link href={`/pedidos/${f.id}`} className="inline-flex rounded-md bg-wash px-2 py-0.5 font-medium transition-colors duration-200 after:absolute after:inset-0 hover:bg-[#c2410c] hover:text-white">{String(f.numero).padStart(5, "0")}</Link></td>
                       <td className={td}>{fechaCorta(f.fecha)}</td>
                       <td className={td}>{f.proveedor}</td>
