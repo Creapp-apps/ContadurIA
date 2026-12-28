@@ -40,5 +40,6 @@ export const proveedorSchema = z.object({
   condicion_pago: txt,
   plazo_pago_dias: entero,
   medio_pago: txt, condiciones_envio: txt, observaciones: txt,
+  cotiza_usd: z.string().optional().transform((v) => v === "on"),
 });
 export type ProveedorInput = z.output<typeof proveedorSchema>;

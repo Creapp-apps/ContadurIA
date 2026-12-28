@@ -12,15 +12,14 @@ import { guardarProveedor, type FormState } from "@/app/(app)/proveedores/action
 import { AJUSTES_POR_CONDICION, FIJOS_PROVEEDOR, GRUPO_DEFECTO, SECCIONES_FIJAS, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
 import { CONDICIONES_IVA, TIPOS } from "@/lib/proveedor-schema";
 import type { Fila } from "./proveedores-view";
-import { PestanaComprobantes } from "./pestana-comprobantes";
 import { PestanaDocumentos } from "./pestana-documentos";
 import { PestanaPrecios } from "./pestana-precios";
 
 const ROJO = " border-[#c0392b] bg-[#c0392b]/[.04] ring-2 ring-[#c0392b]/25";
 const baseSinAncho = "h-10 rounded-lg border border-line bg-white px-3 outline-none transition-shadow placeholder:text-ink-40 focus:ring-2 focus:ring-ink/20";
 
-type Pestana = "datos" | "precios" | "comprobantes" | "documentos";
-const PESTANAS: { id: Pestana; titulo: string }[] = [{ id: "datos", titulo: "Datos generales" }, { id: "precios", titulo: "Lista de precios" }, { id: "comprobantes", titulo: "Comprobantes" }, { id: "documentos", titulo: "Documentos" }];
+type Pestana = "datos" | "precios" | "documentos";
+const PESTANAS: { id: Pestana; titulo: string }[] = [{ id: "datos", titulo: "Datos generales" }, { id: "precios", titulo: "Lista de precios" }, { id: "documentos", titulo: "Documentos" }];
 
 function MensajeError({ id, children }: { id?: string; children: React.ReactNode }) {
   return (
@@ -285,19 +284,22 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
         })}
       </div>
       <div role="tabpanel" id="panel-precios" aria-labelledby="tab-precios" hidden={pestana !== "precios"} className="flex-1 overflow-auto px-6 py-6">
-        {p && <PestanaPrecios proveedorId={p.id} puedeEscribir />}
-      </div>
-      <div role="tabpanel" id="panel-comprobantes" aria-labelledby="tab-comprobantes" hidden={pestana !== "comprobantes"} className="flex-1 overflow-auto px-6 py-6">
-        {p && <PestanaComprobantes proveedorId={p.id} puedeEscribir activa={pestana === "comprobantes"} />}
+        {p && <PestanaPrecios proveedorId={p.id} puedeEscribir usd={p.cotiza_usd} />}
       </div>
       <div role="tabpanel" id="panel-documentos" aria-labelledby="tab-documentos" hidden={pestana !== "documentos"} className="flex-1 overflow-auto px-6 py-6">
-        {p && <PestanaDocumentos proveedorId={p.id} puedeEscribir />}
+        {p && <PestanaDocumentos proveedorId={p.id} puedeEscribir activa={pestana === "documentos"} />}
       </div>
       <div role="tabpanel" id="panel-datos" aria-labelledby="tab-datos" hidden={pestana !== "datos"} className={cn("flex-1 space-y-6 overflow-auto px-6 pb-6 pt-5", pestana !== "datos" && "hidden")}>
         {secciones.map((s) => (
           <section key={s.titulo} className="space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">{s.titulo}</h3>
             <div className="grid grid-cols-2 gap-3">{s.items}</div>
+            {s.titulo === "Condiciones comerciales" && (
+              <label className="flex items-start gap-2 rounded-xl bg-wash p-3 text-sm">
+                <input type="checkbox" name="cotiza_usd" defaultChecked={p?.cotiza_usd} className="mt-0.5 size-4 accent-ink" />
+                <span>Cotiza en dólares<span className="block text-xs text-ink-40">Su lista de precios está en US$. Se le paga en pesos al dólar blue vendedor del día de cada pago.</span></span>
+              </label>
+            )}
           </section>
         ))}
       </div>

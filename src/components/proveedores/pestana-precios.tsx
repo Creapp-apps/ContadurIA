@@ -13,13 +13,15 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { ZonaCarga, type CargaArchivo } from "@/components/ui/zona-carga";
 import { avisar, confirmar } from "@/lib/confirmar";
 import { formatPesos, parsePesos } from "@/lib/pesos";
+import { formatUsd } from "@/lib/use-dolar";
 
 type Borrador = { id: string; codigo: string; colores: string; producto: string; unidad: string; precio: string; iva: string; incluye: boolean | null; alicuota: number | null; origen: string; id_planilla?: string; destino?: string };
 const celda = "h-9 w-full rounded-md border border-transparent bg-transparent px-2 outline-none hover:border-line focus:border-line focus:bg-white focus:ring-2 focus:ring-ink/10";
 const MAX = 4 * 1024 * 1024;
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.csv,application/pdf,image/jpeg,image/png,image/webp";
 
-export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: string; puedeEscribir: boolean }) {
+export function PestanaPrecios({ proveedorId, puedeEscribir, usd = false }: { proveedorId: string; puedeEscribir: boolean; usd?: boolean }) {
+  const precioTxt = (n: number) => (usd ? formatUsd(Number(n)) : formatPesos(n));
   const [guardados, setGuardados] = useState<Precio[] | null>(null);
   const [cargas, setCargas] = useState<CargaArchivo[]>([]);
   const [borrador, setBorrador] = useState<Borrador[]>([]);
@@ -53,7 +55,7 @@ export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: st
     const actual = (guardados ?? []).find((g) => g.id === destinoDe(b));
     if (!actual) return { texto: "Nuevo", tono: "bg-snow-green" };
     const precio = parsePesos(b.precio);
-    if (precio !== Number(actual.precio)) return { texto: `${formatPesos(Number(actual.precio))} → ${formatPesos(precio || 0)}`, tono: "bg-snow-yellow" };
+    if (precio !== Number(actual.precio)) return { texto: `${precioTxt(Number(actual.precio))} → ${precioTxt(precio || 0)}`, tono: "bg-snow-yellow" };
     const e = estadoIva(actual, regla);
     return ivaDe(b) !== codigoIva(e.incluido, e.alicuota) ? { texto: "Cambia el IVA", tono: "bg-snow-yellow" } : { texto: "Mismo precio", tono: "bg-wash" };
   };
@@ -221,7 +223,7 @@ export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: st
 
       <section>
         <div className="mb-2 flex items-center gap-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">Lista vigente{guardados ? ` · ${guardados.length}` : ""}</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">Lista vigente{usd ? " en dólares" : ""}{guardados ? ` · ${guardados.length}` : ""}</h3>
           {!!guardados?.length && <button type="button" onClick={() => descargarPlanilla(guardados, regla).catch(() => avisar("No se pudo descargar", "Probá de nuevo."))} className="ml-auto flex h-8 items-center gap-1.5 rounded-lg bg-wash px-3 text-sm text-ink-60 hover:text-ink"><Download className="size-4" /> Descargar Excel</button>}
           {admin && <button type="button" onClick={() => setEditando("nuevo")} className="flex h-8 items-center gap-1.5 rounded-lg bg-wash px-3 text-sm text-ink-60 hover:text-ink"><Plus className="size-4" /> Agregar a mano</button>}
           {(guardados?.length ?? 0) > 6 && (
@@ -251,7 +253,7 @@ export function PestanaPrecios({ proveedorId, puedeEscribir }: { proveedorId: st
                         <td className="w-28 px-3 py-2.5 text-ink-60 tabular-nums">{g.codigo ?? "-"}</td>
                         <td className="px-3 py-2.5"><b className="font-medium">{g.producto}</b>{g.colores.length > 0 && <span className="block text-xs text-ink-40">Colores: {g.colores.join(", ")}</span>}{g.origen && <span className="block text-xs text-ink-40">de {g.origen}</span>}</td>
                         <td className="px-3 py-2.5 text-ink-60">{g.unidad ?? "—"}</td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums">{formatPesos(g.precio)}<span className="block text-xs font-normal text-ink-40">{estadoIva(g, regla).incluido == null ? "IVA sin confirmar" : estadoIva(g, regla).incluido ? "IVA incluido" : `+ IVA = ${formatPesos(precioFinal(g, regla))}`}</span></td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums">{precioTxt(g.precio)}<span className="block text-xs font-normal text-ink-40">{estadoIva(g, regla).incluido == null ? "IVA sin confirmar" : estadoIva(g, regla).incluido ? "IVA incluido" : `+ IVA = ${precioTxt(precioFinal(g, regla))}`}</span></td>
                         <td className="w-28 px-1"><span className="flex justify-end">
                           <Tooltip texto="Cambios de precio"><button type="button" aria-label={`Cambios de precio de ${g.producto}`} aria-expanded={historial === g.id} onClick={() => setHistorial(historial === g.id ? null : g.id)} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5 hover:text-ink"><History className="size-4" /></button></Tooltip>
                           {admin && <Tooltip texto="Editar precio"><button type="button" aria-label={`Editar ${g.producto}`} onClick={() => setEditando(g.id)} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5 hover:text-ink"><Pencil className="size-4" /></button></Tooltip>}

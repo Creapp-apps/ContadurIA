@@ -8,7 +8,6 @@ export type Res = { ok: true } | { ok: false; error: string; campo?: string };
 const num = (msg: string, min = 0) => z.number({ error: msg }).min(min, msg);
 const producto = z.object({
   id: z.string().nullable(),
-  sku: z.string().trim().min(1, "El SKU es obligatorio."),
   nombre: z.string().trim().min(1, "El nombre es obligatorio."),
   color: z.string().trim(),
   tipo: z.enum(["materia_prima", "insumo", "producto_terminado"]),
@@ -32,7 +31,7 @@ export async function guardarProducto(payload: unknown): Promise<Res> {
     if (error) return { ok: false, error: "No pudimos guardar el producto." };
   } else {
     const { data, error } = await ctx.supabase.from("productos").insert({ ...fila, org_id: ctx.orgId }).select("id").single();
-    if (error) return { ok: false, error: error.code === "23505" ? "Ya existe un producto con ese SKU." : "No pudimos crear el producto.", campo: error.code === "23505" ? "sku" : undefined };
+    if (error) return { ok: false, error: "No pudimos crear el producto." };
     if (stock_inicial && stock_inicial > 0) {
       await ctx.supabase.from("movimientos_stock").insert({ org_id: ctx.orgId, producto_id: data.id, tipo: "ajuste", cantidad: stock_inicial, costo_unitario: fila.costo_actual, nota: "Stock inicial" });
     }

@@ -21,6 +21,7 @@ import { formatARS } from "@/lib/format";
 import { conIva, estadoIva, precioFinal, REGLA_SIN_DATOS, sinIva, type ReglaIva } from "@/lib/iva";
 import { formatPesos } from "@/lib/pesos";
 import { parseNum } from "@/lib/num";
+import { formatUsd, useDolar } from "@/lib/use-dolar";
 import type { Database } from "@/types/database";
 import { cn } from "@/lib/utils";
 import { ESTADOS } from "./pedidos-view";
@@ -35,7 +36,7 @@ type Pedido = Database["public"]["Tables"]["pedidos_compra"]["Row"] & {
   items: Database["public"]["Tables"]["pedido_items"]["Row"][];
   impuestos: Database["public"]["Tables"]["impuestos_pedido"]["Row"][];
 };
-type Prov = { id: string; nombre: string; condicion_iva: string | null; plazo_pago_dias: number | null; regla: ReglaIva };
+type Prov = { id: string; nombre: string; cotiza_usd: boolean; condicion_iva: string | null; plazo_pago_dias: number | null; regla: ReglaIva };
 type Prod = { id: string; sku: string; nombre: string; color: string | null; costo_actual: number };
 type Item = { key: string; lista_id: string; producto_id: string; codigo_proveedor: string; descripcion: string; color: string; precio: string; cantidad: string; iva: string; bruto?: number };
 type Imp = { key: string; tipo: string; descripcion: string; monto: string; recuperable: boolean };
@@ -63,11 +64,21 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, hi
   const [otros, setOtros] = useState(pedido ? String(Number(pedido.otros_cargos) || "") : "");
   const [obs, setObs] = useState(pedido?.observaciones ?? "");
   const [items, setItems] = useState<Item[]>(pedido?.items.length
-    ? pedido.items.map((i) => ({ key: nuevaKey(), lista_id: "", producto_id: i.producto_id ?? "", codigo_proveedor: i.codigo_proveedor ?? "", descripcion: i.descripcion, color: i.color ?? "", precio: String(CONDICIONES_SIN_DISCRIMINAR.includes(pedido.condicion_iva ?? "") ? Number(i.precio_unitario) : sinIva(Number(i.precio_unitario), Number(i.iva_alicuota))).replace(".", ","), cantidad: String(Number(i.cantidad)), iva: String(Number(i.iva_alicuota)), bruto: Number(i.precio_unitario) }))
+    ? pedido.items.map((i) => {
+        const bruto = Number(pedido.moneda === "USD" ? i.precio_usd : i.precio_unitario);
+        const precio = CONDICIONES_SIN_DISCRIMINAR.includes(pedido.condicion_iva ?? "") ? bruto : sinIva(bruto, Number(i.iva_alicuota));
+        return { key: nuevaKey(), lista_id: "", producto_id: i.producto_id ?? "", codigo_proveedor: i.codigo_proveedor ?? "", descripcion: i.descripcion, color: i.color ?? "", precio: String(precio).replace(".", ","), cantidad: String(Number(i.cantidad)), iva: String(Number(i.iva_alicuota)), bruto };
+      })
     : [itemVacio()]);
   const [imps, setImps] = useState<Imp[]>((pedido?.impuestos ?? []).map((i) => ({ key: nuevaKey(), tipo: i.tipo, descripcion: i.descripcion ?? "", monto: String(Number(i.monto)), recuperable: i.recuperable })));
 
   const estado = pedido?.estado ?? "borrador";
+  // En dólares, los precios de cada ítem se cargan en US$ y los pesos son una estimación al blue del día.
+  const enDolares = pedido && pedido.proveedor_id === proveedorId ? pedido.moneda === "USD" : !!proveedores.find((p) => p.id === proveedorId)?.cotiza_usd;
+  const dolar = useDolar();
+  const cotizacion = !enDolares ? null : (estado === "recibido" || estado === "anulado" ? null : dolar?.venta) ?? (Number(pedido?.cotizacion) || null);
+  const factor = enDolares ? cotizacion ?? 0 : 1;
+  const enPesos = (usd: number) => Math.round(usd * factor * 100) / 100;
   const editable = puedeEscribir && (!pedido || ["borrador", "confirmado", "en_camino"].includes(estado));
 
   // Monotributo, exento y consumidor final no dan crédito fiscal: el IVA nunca es recuperable.
@@ -81,7 +92,8 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, hi
   const calc = useMemo(() => {
     const filas = items.map((i) => {
       const precio = parseNum(i.precio) || 0, cant = parseNum(i.cantidad) || 0, iva = parseNum(i.iva) || 0;
-      return { iva, sub: Math.round(precio * cant * 100) / 100, bruto: Math.round(aGuardar(precio, iva, i.bruto) * cant * 100) / 100 };
+      const propio = Math.round(precio * cant * 100) / 100;
+      return { iva, propio, sub: enPesos(propio), bruto: Math.round(enPesos(aGuardar(precio, iva, i.bruto)) * cant * 100) / 100 };
     });
     const subtotal = filas.reduce((s, f) => s + f.sub, 0);
     const bruto = filas.reduce((s, f) => s + f.bruto, 0);
@@ -92,7 +104,8 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, hi
     for (const f of filas) { const iva = sinCredito ? f.bruto - f.bruto / (1 + f.iva / 100) : f.bruto - f.sub; if (iva > 0.004) porAlicuota.set(f.iva, (porAlicuota.get(f.iva) ?? 0) + iva); }
     const ivaTotal = [...porAlicuota.values()].reduce((s, v) => s + v, 0);
     return { filas, subtotal, bruto, e, o, impTotal, total: bruto + e + o + impTotal, ivaTotal, netoTotal: bruto - ivaTotal, porAlicuota: [...porAlicuota.entries()].sort((a, b) => a[0] - b[0]) };
-  }, [items, envio, otros, imps, sinCredito]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- aGuardar y enPesos dependen solo de sinCredito y factor
+  }, [items, envio, otros, imps, sinCredito, factor]);
 
   const setItem = (key: string, patch: Partial<Item>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
   // Lista de precios del proveedor elegido (se carga sola y se guarda para no volver a pedirla).
@@ -111,7 +124,8 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, hi
     if (!l) return [];
     const { incluido, alicuota } = estadoIva(l, regla);
     if (incluido == null) return [`${l.producto}: la lista no dice si incluye IVA; se toma sin IVA. Confirmalo en la ficha del proveedor.`];
-    return incluido && !sinCredito ? [`${l.producto}: la lista trae ${formatPesos(Number(l.precio))} con IVA; sin IVA son ${formatPesos(sinIva(Number(l.precio), alicuota))}.`] : [];
+    const ver = enDolares ? formatUsd : formatPesos;
+    return incluido && !sinCredito ? [`${l.producto}: la lista trae ${ver(Number(l.precio))} con IVA; sin IVA son ${ver(sinIva(Number(l.precio), alicuota))}.`] : [];
   });
   // "Color" es una variable opcional: solo se pide si el producto elegido la tiene (o si un ítem ya guardado trae color).
   const coloresDe = (it: Item) => lista.find((l) => l.id === it.lista_id)?.colores ?? [];
@@ -137,18 +151,21 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, hi
     }
     setProveedorId(id);
     const p = proveedores.find((x) => x.id === id);
+    if (!!p?.cotiza_usd !== enDolares) setItems((xs) => xs.map((x) => ({ ...x, precio: "", bruto: undefined })));
     if (p?.condicion_iva) setCondicion(p.condicion_iva);
   };
 
   const guardar = () => {
     setError(null); setOkMsg(null);
+    if (enDolares && !cotizacion) { setError("No pudimos leer la cotización del dólar. Probá de nuevo en un momento."); return; }
     const nums = [...items.flatMap((i) => [i.precio, i.cantidad, i.iva]), envio, otros, ...imps.map((i) => i.monto)];
     if (nums.some((n) => Number.isNaN(parseNum(n)))) { setError("Hay un número mal escrito. Usá solo dígitos, punto o coma."); return; }
     start(async () => {
       const r = await guardarPedido({
         id: pedido?.id ?? null, proveedor_id: proveedorId, fecha, condicion_iva: condicion,
         envio_proveedor: parseNum(envio), otros_cargos: parseNum(otros), observaciones: obs,
-        items: items.map((i) => ({ producto_id: i.producto_id || null, codigo_proveedor: i.codigo_proveedor, descripcion: i.descripcion, color: i.color, precio_unitario: aGuardar(parseNum(i.precio), parseNum(i.iva), i.bruto), cantidad: parseNum(i.cantidad), iva_alicuota: parseNum(i.iva), iva_recuperable: recup() })),
+        moneda: enDolares ? "USD" : "ARS", cotizacion,
+        items: items.map((i) => ({ producto_id: i.producto_id || null, codigo_proveedor: i.codigo_proveedor, descripcion: i.descripcion, color: i.color, precio_unitario: enPesos(aGuardar(parseNum(i.precio), parseNum(i.iva), i.bruto)), precio_usd: enDolares ? aGuardar(parseNum(i.precio), parseNum(i.iva), i.bruto) : null, cantidad: parseNum(i.cantidad), iva_alicuota: parseNum(i.iva), iva_recuperable: recup() })),
         impuestos: imps.map((i) => ({ tipo: i.tipo, descripcion: i.descripcion, monto: parseNum(i.monto), recuperable: i.recuperable })),
       });
       if (!r.ok) { setError(r.error); return; }
@@ -230,7 +247,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, hi
             </colgroup>
             <thead>
               <tr className="bg-ink text-left text-xs font-medium text-white">
-                {[["Cód. producto", false], ["Producto", false], ...(mostrarColor ? [["Color", false]] : []), ["Precio de lista", true], ["Cant.", true], ["IVA %", true], ["Subtotal", true], ["", false]].map(([h, der], i, a) => (
+                {[["Cód. producto", false], ["Producto", false], ...(mostrarColor ? [["Color", false]] : []), [enDolares ? "Precio unit. US$" : "Precio unitario", true], ["Cant.", true], ["IVA %", true], ["Subtotal", true], ["", false]].map(([h, der], i, a) => (
                   <th key={String(h) + i} className={cn("px-2 py-2.5 font-medium", i === 0 && "rounded-l-lg", i === a.length - 1 && "rounded-r-lg", der && "text-right")}>{h}</th>
                 ))}
               </tr>
@@ -255,12 +272,12 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, hi
                             : <span className="block px-2 text-ink-40">-</span>}
                       </td>
                     )}
-                    <td className="p-1"><InputMask mascara="importe" aria-label="Precio de lista" value={it.precio} onChange={(e) => setItem(it.key, { precio: e.target.value })} className={celda + " text-right tabular-nums"} /></td>
+                    <td className="p-1"><InputMask mascara="importe" aria-label="Precio unitario" value={it.precio} onChange={(e) => setItem(it.key, { precio: e.target.value })} className={celda + " text-right tabular-nums"} /></td>
                     <td className="p-1"><InputMask mascara="cantidad" aria-label="Cantidad" value={it.cantidad} onChange={(e) => setItem(it.key, { cantidad: e.target.value })} className={celda + " text-right tabular-nums"} /></td>
                     <td className="p-1">
                       <Select aria-label="Alícuota de IVA" value={it.iva} onChange={(v) => setItem(it.key, { iva: v })} placeholder={null} right options={IVAS.map((v) => [v, `${v.replace(".", ",")}%`] as const)} className={celda} />
                     </td>
-                    <td className="truncate px-2 py-2.5 text-right tabular-nums">{formatARS(calc.filas[idx].sub)}</td>
+                    <td className="truncate px-2 py-2.5 text-right tabular-nums">{enDolares ? formatUsd(calc.filas[idx].propio) : formatARS(calc.filas[idx].sub)}</td>
                     <td className="p-1 text-right">
                       {items.length > 1 && editable && <button type="button" aria-label="Quitar ítem" onClick={() => setItems((xs) => xs.filter((x) => x.key !== it.key))} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5 hover:text-ink"><Trash2 className="size-4" /></button>}
                     </td>
@@ -304,6 +321,12 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, hi
 
           <section className="rounded-card bg-wash p-5">
             <dl className="space-y-2">
+              {enDolares && (
+                <div className="rounded-lg bg-white p-3 text-sm">
+                  <div className="flex justify-between font-semibold"><dt>Mercadería en dólares</dt><dd className="tabular-nums">{formatUsd(calc.filas.reduce((s, f, i) => s + Math.round(aGuardar(parseNum(items[i].precio) || 0, f.iva, items[i].bruto) * (parseNum(items[i].cantidad) || 0) * 100), 0) / 100)}</dd></div>
+                  <p className="mt-1 text-xs text-ink-60">{cotizacion ? `Pesos estimados al blue vendedor ${formatPesos(cotizacion)}. El valor final es el del día de cada pago.` : "Cargando la cotización del dólar…"}</p>
+                </div>
+              )}
               <div className="flex justify-between"><dt>{sinCredito ? "Total mercadería" : "Mercadería sin IVA"}</dt><dd className="tabular-nums">{formatARS(calc.subtotal)}</dd></div>
               {calc.subtotal > 0 && (
                 <div className={cn("rounded-lg p-3 transition-colors", sinCredito ? "border-2 border-[#c0392b]/50 bg-[#c0392b]/[.06]" : "bg-white")}>

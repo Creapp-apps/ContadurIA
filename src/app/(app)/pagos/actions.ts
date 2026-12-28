@@ -6,13 +6,13 @@ import { getContext } from "@/lib/auth";
 export type Res = { ok: true } | { ok: false; error: string };
 const MEDIOS = ["transferencia", "cheque", "echeq", "efectivo", "tarjeta", "otro"] as const;
 
-export async function registrarPago(id: string, fecha: string, medio: string): Promise<Res> {
+export async function registrarPago(id: string, fecha: string, medio: string, cotizacion?: number): Promise<Res> {
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
   if (medio && !MEDIOS.includes(medio as (typeof MEDIOS)[number])) return { ok: false, error: "Medio de pago inválido." };
-  const { error } = await ctx.supabase.rpc("marcar_pago", { p_id: id, p_fecha: (fecha || null) as unknown as string, p_medio: medio });
+  const { error } = await ctx.supabase.rpc("marcar_pago", { p_id: id, p_fecha: (fecha || null) as unknown as string, p_medio: medio, ...(cotizacion ? { p_cotizacion: cotizacion } : {}) });
   if (error) return { ok: false, error: error.message.length < 140 ? error.message : "No pudimos registrar el pago." };
-  revalidatePath("/pagos");
+  revalidatePath("/pagos"); revalidatePath("/pedidos"); revalidatePath("/pipeline"); revalidatePath("/costos"); revalidatePath("/stock"); revalidatePath("/");
   return { ok: true };
 }
 

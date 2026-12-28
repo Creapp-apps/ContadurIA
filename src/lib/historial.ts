@@ -95,7 +95,8 @@ export function historialPedido(filas: FilaAuditoria[], autores: Map<string, str
         const a = antes.splice(j, 1)[0];
         const mod = (campo: string, de: string, hasta: string) => { if (de !== hasta) d.push({ tipo: "modificado", titulo: `${nombre(n)} · ${campo}`, de, a: hasta }); };
         mod("cantidad", num(a.cantidad), num(n.cantidad));
-        mod("precio de lista", precio(a), precio(n));
+        // En dólares los pesos se mueven solos con cada pago: solo es un cambio si cambió el precio en US$.
+        if (n.precio_usd == null || a.precio_usd !== n.precio_usd) mod("precio", precio(a), precio(n));
         mod("IVA", `${num(a.iva_alicuota)}%`, `${num(n.iva_alicuota)}%`);
       }
       for (const a of antes) d.push({ tipo: "quitado", titulo: `Quitó ${num(a.cantidad)} × ${nombre(a)}` });

@@ -12,6 +12,7 @@ async function Datos() {
   const filas = (pagos ?? []).map((p) => ({
     id: p.id!, proveedor: p.proveedor_nombre ?? "—", comprobante: p.comprobante, monto: Number(p.monto), vencimiento: p.fecha_vencimiento!,
     estado: p.estado!, medio: p.medio, fecha_pago: p.fecha_pago, dias: Number(p.dias ?? 0),
+    usd: p.saldo_usd == null ? null : { saldo: Number(p.saldo_usd), restoArs: Number(p.resto_ars) },
   }));
   return <PagosView filas={filas} proveedores={provs ?? []} puedeEscribir={puedeEscribir} />;
 }

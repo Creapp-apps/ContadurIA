@@ -8,6 +8,8 @@ import { anularMovimiento, despacharPedido, eliminarPedido, enviarAControl, guar
 import { EliminarPedido } from "./eliminar-pedido";
 import { Despacho } from "@/components/pedidos/despacho";
 import { Recepcion } from "@/components/pedidos/recepcion";
+import { CampoCotizacion, useCotizacion } from "@/components/ui/campo-cotizacion";
+import { formatUsd } from "@/lib/use-dolar";
 import { Drawer } from "@/components/ui/drawer";
 import { inputCls } from "@/components/ui/fields";
 import { InputPesos, numeroAPesos, pesosANumero } from "@/components/ui/input-pesos";
@@ -25,6 +27,7 @@ export type Tarjeta = {
   proveedorId: string; proveedor: string; contacto: string; telefono: string | null; items: string[];
   movimientos: { id: string; monto: number; motivo: string; fecha: string }[];
   porStockear: number;
+  usd: { saldo: number; restoArs: number } | null;
 };
 const pagado = (t: Tarjeta) => t.movimientos.reduce((s, m) => s + Math.round(m.monto * 100), 0) / 100;
 const saldoDe = (t: Tarjeta) => Math.round((t.total - pagado(t)) * 100) / 100;
@@ -206,6 +209,7 @@ function Pieza({ t, empresa, puedeEscribir, onSobre, onSoltar, onAvanzar, onStoc
             <motion.span initial={{ width: 0 }} animate={{ width: `${Math.min(100, (yaPagado / (t.total || 1)) * 100)}%` }} transition={REBOTE} className="block h-full rounded-full bg-[#16a34a]" />
           </div>
         )}
+        {t.usd && t.usd.saldo > 0 && <p className="mt-1.5 text-right text-xs text-ink-60">Faltan {formatUsd(t.usd.saldo)} · pesos estimados</p>}
         {columna === "recibido" && saldo > 0 && <p className="mt-2 rounded-md bg-snow-red px-2 py-1 text-xs font-medium text-[#c0392b]">⚠ Recibido con saldo pendiente</p>}
       </div>
 
@@ -288,15 +292,18 @@ function Pagos({ t, puedeEscribir }: { t: Tarjeta; puedeEscribir: boolean }) {
   const [motivo, setMotivo] = useState("");
   const [monto, setMonto] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const saldo = saldoDe(t);
+  const cot = useCotizacion();
+  // En dólares el saldo en pesos depende de la cotización de este pago.
+  const saldo = t.usd && cot.valor ? Math.round((t.usd.restoArs + t.usd.saldo * cot.valor) * 100) / 100 : saldoDe(t);
   const guardar = (e: React.FormEvent) => {
     e.preventDefault(); setError(null);
     const n = pesosANumero(monto);
     if (!motivo.trim()) { setError("Escribí el motivo del pago."); return; }
     if (!(n > 0)) { setError("Ingresá un monto mayor a cero."); return; }
-    if (n > saldo) { setError(`El saldo es ${formatARS(saldo)}: no se puede pagar de más.`); return; }
+    if (t.usd && !cot.valor) { setError("Cargá la cotización del dólar."); return; }
+    if (n > saldo + (t.usd ? 1 : 0)) { setError(`El saldo es ${formatARS(saldo)}: no se puede pagar de más.`); return; }
     start(async () => {
-      const r = await registrarPago(t.id, n, motivo);
+      const r = await registrarPago(t.id, n, motivo, t.usd ? cot.valor! : undefined);
       if (!r.ok) { setError(r.error); return; }
       setMotivo(""); setMonto(""); router.refresh();
     });
@@ -323,6 +330,7 @@ function Pagos({ t, puedeEscribir }: { t: Tarjeta; puedeEscribir: boolean }) {
         {puedeEscribir && saldo > 0 && (
           <form onSubmit={guardar} className="space-y-2">
             <input aria-label="Motivo del pago" placeholder="Motivo: seña 30%, cheque a 30 días…" maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} className={inputCls + " h-8 text-sm"} />
+            {t.usd && <><CampoCotizacion c={cot} /><p className="text-xs text-ink-60">Saldo a este dólar: <b className="tabular-nums">{formatARS(saldo)}</b></p></>}
             <div className="flex gap-2">
               <InputPesos aria-label="Monto pagado" value={monto} onChange={setMonto} className="h-9 text-base" />
               <button type="submit" disabled={pending} className={btnPrimary + " h-8 flex-none px-3 text-xs"}>{pending ? "Guardando…" : "Registrar"}</button>

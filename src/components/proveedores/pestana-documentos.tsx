@@ -1,30 +1,41 @@
 "use client";
 import { motion } from "motion/react";
-import { CircleCheck, Eye, FileText, Trash2 } from "lucide-react";
+import { ChevronDown, CircleCheck, Eye, FileText, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { eliminarDocumento, listarDocumentos, marcarControlado, cambiarCategoria, prepararSubida, registrarDocumento, urlDocumento, type Documento } from "@/app/(app)/proveedores/archivos-actions";
+import { listarComprobantes, type Comprobante } from "@/app/(app)/proveedores/comprobantes-actions";
 import { Select } from "@/components/ui/select";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ZonaCarga, type CargaArchivo } from "@/components/ui/zona-carga";
 import { avisar, confirmar } from "@/lib/confirmar";
 import { TIPOS_DOCUMENTO } from "@/lib/documentos";
+import { nombreComprobante } from "@/lib/comprobantes";
 import { fechaCorta } from "@/lib/format";
+import { formatPesos } from "@/lib/pesos";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { DetalleComprobante } from "./detalle-comprobante";
 
 const MAX = 10 * 1024 * 1024;
 const nombreTipo = (t: string) => TIPOS_DOCUMENTO.find(([k]) => k === t)?.[1] ?? "Sin categoría";
 const tamano = (b: number) => (b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`);
 
-export function PestanaDocumentos({ proveedorId, puedeEscribir }: { proveedorId: string; puedeEscribir: boolean }) {
+export function PestanaDocumentos({ proveedorId, puedeEscribir, activa }: { proveedorId: string; puedeEscribir: boolean; activa: boolean }) {
   const [docs, setDocs] = useState<Documento[] | null>(null);
   const [cargas, setCargas] = useState<CargaArchivo[]>([]);
   const [tipo, setTipo] = useState("otro");
   const [filtro, setFiltro] = useState("todos");
   const timers = useRef(new Map<string, ReturnType<typeof setInterval>>());
 
-  const recargar = useCallback(() => { void listarDocumentos(proveedorId).then(setDocs); }, [proveedorId]);
-  useEffect(() => { let vivo = true; void listarDocumentos(proveedorId).then((d) => vivo && setDocs(d)); return () => { vivo = false; }; }, [proveedorId]);
+  const [comprobantes, setComprobantes] = useState<Comprobante[]>([]);
+  const [abierto, setAbierto] = useState<string | null>(null);
+
+  const recargar = useCallback(() => {
+    void listarDocumentos(proveedorId).then(setDocs);
+    void listarComprobantes(proveedorId).then(setComprobantes);
+  }, [proveedorId]);
+  // Se recarga al entrar a la pestaña: «Cargar comprobante» vive fuera de este formulario.
+  useEffect(() => { if (activa) recargar(); }, [activa, recargar]);
   useEffect(() => { const t = timers.current; return () => t.forEach(clearInterval); }, []);
 
   const actualizar = (id: string, c: Partial<CargaArchivo>) => setCargas((x) => x.map((a) => (a.id === id ? { ...a, ...c } : a)));
@@ -76,6 +87,10 @@ export function PestanaDocumentos({ proveedorId, puedeEscribir }: { proveedorId:
   const conteo = useMemo(() => { const c: Record<string, number> = {}; (docs ?? []).forEach((d) => (c[d.tipo] = (c[d.tipo] ?? 0) + 1)); return c; }, [docs]);
   const visibles = (docs ?? []).filter((d) => filtro === "todos" || d.tipo === filtro);
   const pendientes = (docs ?? []).filter((d) => !d.controlado).length;
+  const porId = new Map(comprobantes.map((c) => [c.id, c]));
+  const conArchivo = new Set((docs ?? []).map((d) => d.comprobante_id));
+  const sinArchivo = comprobantes.filter((c) => !conArchivo.has(c.id));
+  const alternarDetalle = (id: string) => setAbierto((x) => (x === id ? null : id));
 
   return (
     <div className="space-y-6">
@@ -106,13 +121,22 @@ export function PestanaDocumentos({ proveedorId, puedeEscribir }: { proveedorId:
             <div className="grid place-items-center rounded-2xl bg-wash px-6 py-10 text-center"><div><FileText className="mx-auto mb-2 size-7 text-ink-40" strokeWidth={1.5} /><p className="font-semibold">Todavía no hay documentos</p><p className="text-ink-40">Cargá facturas, comprobantes de pago, remitos y contratos de este proveedor.</p></div></div>
           ) : (
             <ul className="space-y-2">
-              {visibles.map((d, i) => (
+              {visibles.map((d, i) => {
+                const c = d.comprobante_id ? porId.get(d.comprobante_id) : undefined;
+                return (
                 <motion.li key={d.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.03 }}
-                  className="flex items-center gap-3 rounded-xl border border-line bg-white p-3">
+                  className="rounded-xl border border-line bg-white">
+                  <div className="flex items-center gap-3 p-3">
                   <span className="grid size-10 flex-none place-items-center rounded-lg bg-wash text-ink-60"><FileText className="size-5" strokeWidth={1.6} /></span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{d.nombre}</p>
                     <p className="text-xs text-ink-40">{fechaCorta(d.fecha_documento)} · {tamano(d.tamano)}</p>
+                    {c && (
+                      <button type="button" aria-expanded={abierto === d.id} onClick={() => alternarDetalle(d.id)} className="mt-0.5 flex items-center gap-1 text-xs font-medium text-ink-60 hover:text-ink">
+                        <ChevronDown className={cn("size-3.5 transition-transform", abierto === d.id && "rotate-180")} />
+                        {c.comprobante_items.length} renglones · {formatPesos(c.total)}
+                      </button>
+                    )}
                   </div>
                   {puedeEscribir
                     ? <Select value={d.tipo} onChange={(v) => recategorizar(d, v)} options={TIPOS_DOCUMENTO} placeholder={null} right aria-label={`Categoría de ${d.nombre}`} className="h-8 w-44 flex-none text-xs" />
@@ -125,12 +149,33 @@ export function PestanaDocumentos({ proveedorId, puedeEscribir }: { proveedorId:
                   </Tooltip>
                   <Tooltip texto="Ver documento"><button type="button" aria-label={`Ver ${d.nombre}`} onClick={() => ver(d)} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><Eye className="size-4" /></button></Tooltip>
                   {puedeEscribir && <Tooltip texto="Eliminar documento"><button type="button" aria-label={`Eliminar ${d.nombre}`} onClick={() => borrar(d)} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-[#c0392b]/10 hover:text-[#c0392b]"><Trash2 className="size-4" /></button></Tooltip>}
+                  </div>
+                  {c && abierto === d.id && <DetalleComprobante c={c} puedeEscribir={puedeEscribir} onBorrado={recargar} />}
                 </motion.li>
-              ))}
+                );
+              })}
               {visibles.length === 0 && <p className="p-6 text-center text-ink-40">No hay documentos de este tipo.</p>}
             </ul>
           )}
       </section>
+
+      {sinArchivo.length > 0 && (
+        <section>
+          <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-ink-40">Comprobantes cargados sin archivo</h3>
+          <ul className="space-y-2">
+            {sinArchivo.map((c) => (
+              <li key={c.id} className="rounded-xl border border-line bg-white">
+                <button type="button" aria-expanded={abierto === c.id} onClick={() => alternarDetalle(c.id)} className="flex w-full items-center gap-3 p-3 text-left">
+                  <ChevronDown className={cn("size-4 flex-none text-ink-40 transition-transform", abierto === c.id && "rotate-180")} />
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{nombreComprobante(c.tipo, c.punto_venta, c.numero)}</span>
+                  <span className="text-sm tabular-nums">{formatPesos(c.total)}</span>
+                </button>
+                {abierto === c.id && <DetalleComprobante c={c} puedeEscribir={puedeEscribir} onBorrado={recargar} />}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

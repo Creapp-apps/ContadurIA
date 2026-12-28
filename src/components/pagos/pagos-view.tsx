@@ -3,6 +3,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { Check, Plus, Wallet, X } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { anularPago, crearPago, registrarPago } from "@/app/(app)/pagos/actions";
+import { CampoCotizacion, useCotizacion } from "@/components/ui/campo-cotizacion";
+import { formatUsd, useDolar } from "@/lib/use-dolar";
 import { Drawer } from "@/components/ui/drawer";
 import { Field, SelectField } from "@/components/ui/fields";
 import { Badge, Empty, PageHeader, Segmented, Stat, btnGhost, btnPrimary, td, th, type Tono } from "@/components/ui/page";
@@ -10,7 +12,7 @@ import { avisar, confirmar } from "@/lib/confirmar";
 import { fechaCorta, formatARS } from "@/lib/format";
 import { parseNum } from "@/lib/num";
 
-export type FilaPago = { id: string; proveedor: string; comprobante: string | null; monto: number; vencimiento: string; estado: string; medio: string | null; fecha_pago: string | null; dias: number };
+export type FilaPago = { id: string; proveedor: string; comprobante: string | null; monto: number; vencimiento: string; estado: string; medio: string | null; fecha_pago: string | null; dias: number; usd: { saldo: number; restoArs: number } | null };
 const MEDIOS = [["transferencia", "Transferencia"], ["cheque", "Cheque"], ["echeq", "eCheq"], ["efectivo", "Efectivo"], ["tarjeta", "Tarjeta"], ["otro", "Otro"]] as const;
 const medioLabel = Object.fromEntries(MEDIOS);
 
@@ -24,6 +26,10 @@ function estadoDe(f: FilaPago): [string, Tono] {
 }
 
 export function PagosView({ filas, proveedores, puedeEscribir }: { filas: FilaPago[]; proveedores: { id: string; nombre: string }[]; puedeEscribir: boolean }) {
+  // Lo que está en dólares se muestra al blue de hoy; sin cotización, el estimado guardado.
+  const hoy = useDolar()?.venta;
+  const cot = useCotizacion();
+  const enPesos = (f: FilaPago, dolar: number | null | undefined) => (f.usd && dolar ? Math.round((f.usd.restoArs + f.usd.saldo * dolar) * 100) / 100 : f.monto);
   const [filtro, setFiltro] = useState("pendientes");
   const [pagar, setPagar] = useState<FilaPago | null>(null);
   const [nuevo, setNuevo] = useState(false);
@@ -33,7 +39,7 @@ export function PagosView({ filas, proveedores, puedeEscribir }: { filas: FilaPa
   const pend = filas.filter((f) => f.estado === "pendiente");
   const vencidos = pend.filter((f) => f.dias < 0);
   const semana = pend.filter((f) => f.dias >= 0 && f.dias <= 7);
-  const suma = (xs: FilaPago[]) => xs.reduce((s, f) => s + f.monto, 0);
+  const suma = (xs: FilaPago[]) => xs.reduce((s, f) => s + enPesos(f, hoy), 0);
   const visibles = useMemo(() => filas.filter((f) =>
     filtro === "pendientes" ? f.estado === "pendiente" : filtro === "vencidos" ? f.estado === "pendiente" && f.dias < 0 :
     filtro === "cheques" ? ["cheque", "echeq"].includes(f.medio ?? "") : filtro === "pagados" ? f.estado === "pagado" : true), [filas, filtro]);
@@ -67,11 +73,11 @@ export function PagosView({ filas, proveedores, puedeEscribir }: { filas: FilaPa
                       <td className={td + " text-ink-60"}>{f.comprobante ?? "—"}</td>
                       <td className={td}>{f.medio ? medioLabel[f.medio] : "—"}</td>
                       <td className={td}><Badge tone={tone}>{label}</Badge>{f.fecha_pago && <span className="ml-2 text-xs text-ink-40">{fechaCorta(f.fecha_pago)}</span>}</td>
-                      <td className={td + " text-right tabular-nums"}>{formatARS(f.monto)}</td>
+                      <td className={td + " text-right tabular-nums"}>{formatARS(enPesos(f, hoy))}{f.usd && <span className="block text-xs text-ink-40">{formatUsd(f.usd.saldo)}{f.usd.restoArs > 0 && ` + ${formatARS(f.usd.restoArs)}`}</span>}</td>
                       <td className={td + " text-right"}>
                         {puedeEscribir && f.estado === "pendiente" && (
                           <span className="inline-flex gap-1">
-                            <button aria-label="Registrar pago" title="Registrar pago" onClick={() => { setErr(null); setPagar(f); }} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><Check className="size-4" /></button>
+                            <button aria-label="Registrar pago" title="Registrar pago" onClick={() => { setErr(null); cot.setTexto(null); setPagar(f); }} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><Check className="size-4" /></button>
                             <button aria-label="Anular pago" title="Anular" disabled={pending} onClick={async () => { if (await confirmar({ titulo: "¿Anular este pago?", mensaje: "Queda registrado como anulado y deja de contar en la deuda.", confirmar: "Anular pago", peligro: true })) start(async () => { const r = await anularPago(f.id); if (!r.ok) await avisar("No se pudo anular el pago", r.error); }); }} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><X className="size-4" /></button>
                           </span>
                         )}
@@ -88,9 +94,10 @@ export function PagosView({ filas, proveedores, puedeEscribir }: { filas: FilaPa
 
       <Drawer open={!!pagar} onClose={() => setPagar(null)} title="Registrar pago" subtitle={pagar?.proveedor} width={440}>
         {pagar && (
-          <form className="flex flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); start(async () => { const r = await registrarPago(pagar.id, String(f.get("fecha") ?? ""), String(f.get("medio") ?? "")); if (!r.ok) setErr(r.error); else setPagar(null); }); }}>
+          <form className="flex flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); if (pagar.usd && !cot.valor) { setErr("Cargá la cotización del dólar."); return; } start(async () => { const r = await registrarPago(pagar.id, String(f.get("fecha") ?? ""), String(f.get("medio") ?? ""), pagar.usd ? cot.valor! : undefined); if (!r.ok) setErr(r.error); else setPagar(null); }); }}>
             <div className="flex-1 space-y-3 px-6">
-              <p className="text-ink-60">Monto: <b className="text-ink">{formatARS(pagar.monto)}</b></p>
+              <p className="text-ink-60">Monto: <b className="text-ink">{formatARS(enPesos(pagar, cot.valor))}</b>{pagar.usd && ` (${formatUsd(pagar.usd.saldo)})`}</p>
+              {pagar.usd && <CampoCotizacion c={cot} />}
               <Field name="fecha" type="date" label="Fecha de pago" hint="Vacío = hoy." />
               <SelectField name="medio" label="Medio de pago" options={MEDIOS} placeholder="Sin definir" />
             </div>

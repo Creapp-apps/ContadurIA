@@ -8,6 +8,7 @@ import { bienvenida } from "@/lib/bienvenida";
 import { salir } from "@/app/login/actions";
 import { Logo, LogoMark } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
+import { DolarIndicador } from "./dolar-indicador";
 import { GRUPOS, esActivo, type ItemNav } from "./nav-datos";
 import { anchoStore, modoStore, type Modo } from "./nav-store";
 import { useNovedades, visto } from "./proyectil";
@@ -142,6 +143,8 @@ export function NavFlotante({ empresa, email }: { empresa: string; email: string
         ))}
 
         {inferior && <div className="mx-1 h-6 w-px flex-none bg-line" />}
+
+        <DolarIndicador compacto={inferior || colapsado} />
 
         <motion.div layout="position" transition={MUELLE} className={cn("flex flex-none", inferior ? "flex-row items-center gap-0.5" : "flex-col gap-1 border-t border-line pt-3 mt-2")}>
           <AnimatePresence initial={false}>

@@ -57,7 +57,7 @@ export function StockView({ filas, puedeEscribir }: { filas: FilaStock[]; puedeE
       ) : (
         <div className="overflow-x-auto rounded-card bg-wash p-2">
           <table className="w-full min-w-[860px]">
-            <thead><tr><th className={th}>SKU</th><th className={th}>Producto</th><th className={th}>Tipo</th><th className={th + " text-right"}>Stock</th><th className={th + " text-right"}>Mínimo</th><th className={th + " text-right"}>Costo real</th><th className={th + " text-right"}>Valor</th><th className={th}>Estado</th><th className={th} /></tr></thead>
+            <thead><tr><th className={th}>Código</th><th className={th}>Producto</th><th className={th}>Tipo</th><th className={th + " text-right"}>Stock</th><th className={th + " text-right"}>Mínimo</th><th className={th + " text-right"}>Costo real</th><th className={th + " text-right"}>Valor</th><th className={th}>Estado</th><th className={th} /></tr></thead>
             <tbody>
               <AnimatePresence initial>
                 {visibles.map((f, i) => {
@@ -132,7 +132,7 @@ function ProductoForm({ p, puedeEscribir, onDone }: { p: FilaStock | null; puede
     const pv = g("precio_venta").trim();
     start(async () => {
       const r = await guardarProducto({
-        id: p?.id ?? null, sku: g("sku"), nombre: g("nombre"), color: g("color"), tipo: g("tipo"), unidad: g("unidad"),
+        id: p?.id ?? null, nombre: g("nombre"), color: g("color"), tipo: g("tipo"), unidad: g("unidad"),
         costo_actual: n("costo_actual"), precio_venta: pv === "" ? null : parseNum(pv), stock_minimo: n("stock_minimo"),
         stock_inicial: p ? null : n("stock_inicial") || null, activo: f.get("activo") === "on",
       });
@@ -143,7 +143,10 @@ function ProductoForm({ p, puedeEscribir, onDone }: { p: FilaStock | null; puede
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
       <fieldset disabled={!puedeEscribir} className="flex-1 space-y-3 overflow-auto px-6 pb-6">
         <div className="grid grid-cols-2 gap-3">
-          <Field name="sku" label="SKU *" defaultValue={p?.sku} required error={err?.campo === "sku" ? err.msg : undefined} />
+          <div>
+            <span className="mb-1 block text-xs text-ink-60">Código interno</span>
+            <p className="flex h-10 items-center rounded-lg bg-wash px-3 tabular-nums text-ink-60">{p?.sku ?? "Se asigna solo"}</p>
+          </div>
           <SelectField name="tipo" label="Tipo" options={TIPOS} placeholder={null} defaultValue={p?.tipo ?? "materia_prima"} />
         </div>
         <Field name="nombre" label="Nombre *" defaultValue={p?.nombre} required autoFocus />

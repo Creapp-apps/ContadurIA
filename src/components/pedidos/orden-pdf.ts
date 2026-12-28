@@ -1,6 +1,7 @@
 import type { OrdenImprimible } from "@/app/(app)/pedidos/actions";
 import { fechaLarga } from "@/lib/format";
 import { formatPesos } from "@/lib/pesos";
+import { formatUsd } from "@/lib/use-dolar";
 
 export async function descargarOrden(o: OrdenImprimible) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
@@ -29,12 +30,14 @@ export async function descargarOrden(o: OrdenImprimible) {
   y = bloque(m, y, [o.proveedor.cuit && `CUIT ${o.proveedor.cuit}`, o.proveedor.direccion, [o.proveedor.telefono, o.proveedor.email].filter(Boolean).join(" · ") || null]);
   doc.setTextColor(0);
 
+  const usd = o.moneda === "USD";
+  const mercaderia = usd ? formatUsd : formatPesos;
   const conColor = o.items.some((i) => i.color);
   autoTable(doc, {
     startY: y + 10,
     margin: { left: m, right: m },
-    head: [["Código", "Producto", ...(conColor ? ["Color"] : []), "Cantidad", "Precio de lista", "Subtotal"]],
-    body: o.items.map((i) => [i.codigo || "-", i.descripcion, ...(conColor ? [i.color || "-"] : []), i.cantidad.toLocaleString("es-AR"), formatPesos(i.precio), formatPesos(i.subtotal)]),
+    head: [["Código", "Producto", ...(conColor ? ["Color"] : []), "Cantidad", "Precio unitario", "Subtotal"]],
+    body: o.items.map((i) => [i.codigo || "-", i.descripcion, ...(conColor ? [i.color || "-"] : []), i.cantidad.toLocaleString("es-AR"), mercaderia(i.precio), mercaderia(i.subtotal)]),
     styles: { fontSize: 9, cellPadding: 5 },
     headStyles: { fillColor: [28, 25, 23] },
     // Cantidades e importes a la derecha, también sus títulos.
@@ -44,10 +47,12 @@ export async function descargarOrden(o: OrdenImprimible) {
   y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 18;
   const totales: [string, number][] = [["Mercadería", o.subtotal], ["IVA", o.iva], ["Envío", o.envio], ["Otros cargos", o.otros], ["Impuestos adicionales", o.impuestos]];
   if (y > alto - 160) { doc.addPage(); y = 50; }
-  for (const [l, v] of totales.filter(([l, v]) => l === "Mercadería" || v > 0)) { doc.text(l, ancho - 220, y); doc.text(formatPesos(v), ancho - m, y, { align: "right" }); y += 15; }
+  const enDolares = (l: string) => usd && (l === "Mercadería" || l === "IVA");
+  for (const [l, v] of totales.filter(([l, v]) => l === "Mercadería" || v > 0)) { doc.text(l, ancho - 220, y); doc.text(enDolares(l) ? formatUsd(v) : formatPesos(v), ancho - m, y, { align: "right" }); y += 15; }
   doc.setFontSize(12); y += 4;
-  doc.text("TOTAL", ancho - 220, y); doc.text(formatPesos(o.total), ancho - m, y, { align: "right" });
+  const enPesos = o.envio + o.otros + o.impuestos;
+  doc.text("TOTAL", ancho - 220, y); doc.text(usd ? formatUsd(o.total) + (enPesos > 0 ? ` + ${formatPesos(enPesos)}` : "") : formatPesos(o.total), ancho - m, y, { align: "right" });
   doc.setFontSize(9); doc.setTextColor(90);
-  bloque(m, y + 30, [o.iva > 0 ? "Precios de lista sin IVA." : "Precios finales.", o.observaciones && `Observaciones: ${o.observaciones}`, "Por favor, confirmar precios y disponibilidad. Documento no válido como factura."]);
+  bloque(m, y + 30, [o.iva > 0 ? "Precios sin IVA." : "Precios finales.", usd ? "Precios en dólares, a pagar en pesos al dólar blue vendedor del día de pago." : null, o.observaciones && `Observaciones: ${o.observaciones}`, "Por favor, confirmar precios y disponibilidad. Documento no válido como factura."]);
   doc.save(`orden-de-pedido-${numero}.pdf`);
 }

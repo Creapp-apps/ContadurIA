@@ -16,6 +16,7 @@ const item = z.object({
   cantidad: z.number().positive("La cantidad debe ser mayor a cero."),
   iva_alicuota: z.number().min(0).max(100),
   iva_recuperable: z.boolean(),
+  precio_usd: z.number().min(0).nullable(),
 });
 const impuesto = z.object({
   tipo: z.enum(["iva", "percepcion_iva", "percepcion_iibb", "percepcion_ganancias", "otro"]),
@@ -31,6 +32,8 @@ const pedido = z.object({
   envio_proveedor: z.number().min(0),
   otros_cargos: z.number().min(0),
   observaciones: z.string(),
+  moneda: z.enum(["ARS", "USD"]),
+  cotizacion: z.number().positive("Falta la cotización del dólar.").nullable(),
   items: z.array(item).min(1, "Cargá al menos un ítem."),
   impuestos: z.array(impuesto),
 });
@@ -105,12 +108,13 @@ function refrescarPagos(id: string) {
   revalidatePath("/pipeline"); revalidatePath("/pedidos"); revalidatePath(`/pedidos/${id}`); revalidatePath("/pagos"); revalidatePath("/");
 }
 
-export async function registrarPago(id: string, monto: number, motivo: string): Promise<Resultado> {
+export async function registrarPago(id: string, monto: number, motivo: string, cotizacion?: number): Promise<Resultado> {
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
   const p = z.object({ id: z.uuid(), monto: z.number().positive("Ingresá un monto mayor a cero."), motivo: z.string().trim().min(1, "Escribí el motivo del pago.").max(300, "El motivo es muy largo.") }).safeParse({ id, monto, motivo });
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
-  const { error } = await ctx.supabase.rpc("registrar_pago_pedido", { p_pedido: p.data.id, p_monto: p.data.monto, p_motivo: p.data.motivo });
+  if (cotizacion !== undefined && !(cotizacion > 0)) return { ok: false, error: "Falta la cotización del dólar." };
+  const { error } = await ctx.supabase.rpc("registrar_pago_pedido", { p_pedido: p.data.id, p_monto: p.data.monto, p_motivo: p.data.motivo, ...(cotizacion ? { p_cotizacion: cotizacion } : {}) });
   if (error) return { ok: false, error: error.message.length < 140 ? error.message : "No pudimos registrar el pago." };
   refrescarPagos(id);
   return { ok: true };
@@ -162,11 +166,17 @@ export async function eliminarPedido(id: string): Promise<Resultado> {
 export async function saldoPedido(id: string) {
   const ctx = await getContext();
   const [{ data: p }, { data: pagos }] = await Promise.all([
-    ctx.supabase.from("pedidos_compra").select("total, envio_proveedor, otros_cargos, impuestos_adicionales").eq("id", id).maybeSingle(),
+    ctx.supabase.from("pedidos_compra").select("total, envio_proveedor, otros_cargos, impuestos_adicionales, moneda").eq("id", id).maybeSingle(),
     ctx.supabase.from("pagos").select("monto").eq("pedido_id", id).eq("estado", "pagado"),
   ]);
   if (!p || !pagos) return null;
-  return { total: Number(p.total), envio: Number(p.envio_proveedor), otros: Number(p.otros_cargos), impuestos: Number(p.impuestos_adicionales), pagado: pagos.reduce((s, m) => s + Math.round(Number(m.monto) * 100), 0) / 100 };
+  let usd: { saldo: number; restoArs: number; cotizacion: number } | null = null;
+  if (p.moneda === "USD") {
+    const { data: e } = await ctx.supabase.rpc("estado_usd", { p_pedido: id });
+    if (!e) return null;
+    usd = { saldo: Number(e.saldo_usd), restoArs: Number(e.resto_ars), cotizacion: Number(e.cot_ref) };
+  }
+  return { usd, total: Number(p.total), envio: Number(p.envio_proveedor), otros: Number(p.otros_cargos), impuestos: Number(p.impuestos_adicionales), pagado: pagos.reduce((s, m) => s + Math.round(Number(m.monto) * 100), 0) / 100 };
 }
 
 export async function recibirPedido(id: string, recibido: Record<string, number>, motivoSaldo = ""): Promise<Resultado> {
@@ -178,7 +188,11 @@ export async function recibirPedido(id: string, recibido: Record<string, number>
   const [cuenta, items] = await Promise.all([saldoPedido(id), itemsPedido(id)]);
   if (!cuenta) return { ok: false, error: "No pudimos verificar el saldo del pedido." };
   const ajuste = items.reduce((s, i) => s + Number(i.precio_unitario) * ((p.data[i.id] ?? Number(i.cantidad)) - Number(i.cantidad)), 0);
-  if (Math.round((cuenta.total + ajuste - cuenta.pagado) * 100) > 0) {
+  // En dólares se compara en dólares: los pesos cambian con la cotización.
+  const debe = cuenta.usd
+    ? cuenta.usd.restoArs > 0 || cuenta.usd.saldo + items.reduce((s, i) => s + Number(i.precio_usd) * ((p.data[i.id] ?? Number(i.cantidad)) - Number(i.cantidad)), 0) >= 0.01
+    : Math.round((cuenta.total + ajuste - cuenta.pagado) * 100) > 0;
+  if (debe) {
     const motivo = motivoSaldo.trim();
     if (!motivo) return { ok: false, error: "Queda saldo sin pagar: escribí el motivo para recibirlo igual." };
     const { error: e } = await ctx.supabase.from("pedidos_compra").update({ motivo_saldo: motivo.slice(0, 300) }).eq("id", id);
@@ -195,6 +209,8 @@ export type OrdenImprimible = {
   empresa: { nombre: string; cuit: string | null; domicilio: string | null; telefono: string | null };
   proveedor: { nombre: string; cuit: string | null; direccion: string | null; telefono: string | null; email: string | null };
   items: { codigo: string; descripcion: string; color: string; cantidad: number; precio: number; subtotal: number }[];
+  /** En "USD", precios, subtotal e IVA van en dólares; envío, otros e impuestos en pesos. `total` es solo mercadería + IVA. */
+  moneda: "ARS" | "USD";
   subtotal: number; iva: number; envio: number; otros: number; impuestos: number; total: number;
 };
 
@@ -207,12 +223,15 @@ export async function datosOrden(id: string): Promise<OrdenImprimible | null> {
     ctx.supabase.from("organizations").select("nombre, razon_social, cuit, domicilio, telefono").eq("id", ctx.orgId).maybeSingle(),
   ]);
   if (!p || !p.proveedores) return null;
-  const subtotal = (items ?? []).reduce((s, i) => s + Math.round(Number(i.subtotal) * 100), 0) / 100;
+  const usd = p.moneda === "USD";
+  const unitario = (i: { precio_unitario: number; precio_usd: number | null }) => Number(usd ? i.precio_usd : i.precio_unitario);
+  const bruto = (i: Parameters<typeof unitario>[0] & { cantidad: number }) => Math.round(unitario(i) * Number(i.cantidad) * 100) / 100;
+  const subtotal = (items ?? []).reduce((s, i) => s + Math.round(bruto(i) * 100), 0) / 100;
   // Igual que en pantalla: precios sin IVA y el IVA sumado aparte. Sin crédito fiscal el precio ya es el final.
   const discrimina = !CONDICIONES_SIN_DISCRIMINAR.includes(p.condicion_iva ?? "");
   const lineas = (items ?? []).map((i) => {
-    const cantidad = Number(i.cantidad), precio = discrimina ? sinIva(Number(i.precio_unitario), Number(i.iva_alicuota)) : Number(i.precio_unitario);
-    return { codigo: i.codigo_proveedor ?? "", descripcion: i.descripcion, color: i.color ?? "", cantidad, precio, subtotal: discrimina ? Math.round(precio * cantidad * 100) / 100 : Number(i.subtotal) };
+    const cantidad = Number(i.cantidad), precio = discrimina ? sinIva(unitario(i), Number(i.iva_alicuota)) : unitario(i);
+    return { codigo: i.codigo_proveedor ?? "", descripcion: i.descripcion, color: i.color ?? "", cantidad, precio, subtotal: discrimina ? Math.round(precio * cantidad * 100) / 100 : bruto(i) };
   });
   const neto = lineas.reduce((s, i) => s + Math.round(i.subtotal * 100), 0) / 100;
   const envio = Number(p.envio_proveedor), otros = Number(p.otros_cargos), impuestos = Number(p.impuestos_adicionales);
@@ -221,6 +240,6 @@ export async function datosOrden(id: string): Promise<OrdenImprimible | null> {
     empresa: { nombre: org?.razon_social || org?.nombre || ctx.orgNombre, cuit: org?.cuit ?? null, domicilio: org?.domicilio ?? null, telefono: org?.telefono ?? null },
     proveedor: p.proveedores,
     items: lineas,
-    subtotal: neto, iva: Math.round((subtotal - neto) * 100) / 100, envio, otros, impuestos, total: Math.round((subtotal + envio + otros + impuestos) * 100) / 100,
+    subtotal: neto, iva: Math.round((subtotal - neto) * 100) / 100, envio, otros, impuestos, moneda: usd ? "USD" : "ARS", total: Math.round((usd ? subtotal : subtotal + envio + otros + impuestos) * 100) / 100,
   };
 }

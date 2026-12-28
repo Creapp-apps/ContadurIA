@@ -5,7 +5,7 @@ import { getContext } from "@/lib/auth";
 
 async function Datos() {
   const { supabase, puedeEscribir, orgNombre } = await getContext();
-  const columnas = "id, numero, fecha, estado, total, envio_proveedor, otros_cargos, proveedor_id, proveedores(nombre, nombre_contacto, telefono), pedido_items(id, descripcion, color, cantidad, cantidad_recibida, movimientos_stock(id)), pagos(id, monto, estado, observaciones, fecha_pago, created_at)";
+  const columnas = "id, numero, fecha, estado, total, envio_proveedor, otros_cargos, moneda, proveedor_id, proveedores(nombre, nombre_contacto, telefono), pedido_items(id, descripcion, color, cantidad, cantidad_recibida, movimientos_stock(id)), pagos(id, monto, estado, observaciones, fecha_pago, created_at)";
   // Todo lo abierto, y solo lo último recibido para que la columna no crezca sin fin.
   const [abiertos, recibidos, controles] = await Promise.all([
     supabase.from("pedidos_compra").select(columnas).in("estado", ["borrador", "confirmado", "en_camino"]).order("numero", { ascending: false }),
@@ -13,7 +13,13 @@ async function Datos() {
     supabase.from("controles_calidad").select("pedido_item_id"),
   ]);
   const enControl = new Set((controles.data ?? []).map((c) => c.pedido_item_id));
-  const tarjetas = [...(abiertos.data ?? []), ...(recibidos.data ?? [])].map((p) => ({
+  const pedidos = [...(abiertos.data ?? []), ...(recibidos.data ?? [])];
+  const cuentasUsd = new Map(await Promise.all(pedidos.filter((p) => p.moneda === "USD").map(async (p) => {
+    const { data } = await supabase.rpc("estado_usd", { p_pedido: p.id });
+    return [p.id, data ? { saldo: Number(data.saldo_usd), restoArs: Number(data.resto_ars) } : null] as const;
+  })));
+  const tarjetas = pedidos.map((p) => ({
+    usd: cuentasUsd.get(p.id) ?? null,
     id: p.id, numero: p.numero, fecha: p.fecha, estado: p.estado, total: Number(p.total), envio: Number(p.envio_proveedor), otros: Number(p.otros_cargos),
     proveedorId: p.proveedor_id, proveedor: p.proveedores?.nombre ?? "—", contacto: p.proveedores?.nombre_contacto ?? "", telefono: p.proveedores?.telefono ?? null,
     movimientos: p.pagos.filter((m) => m.estado === "pagado").sort((a, b) => a.created_at.localeCompare(b.created_at))

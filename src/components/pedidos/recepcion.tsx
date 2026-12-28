@@ -27,7 +27,9 @@ export function Recepcion({ pedidoId, items, onCancel, onDone }: { pedidoId: str
   const [asumo, setAsumo] = useState(false);
   useEffect(() => { void saldoPedido(pedidoId).then(setCuenta); }, [pedidoId]);
   // El saldo se mueve con lo que llegó: si faltó mercadería, se debe menos.
-  const saldo = cuenta ? Math.round((cuenta.total - cuenta.pagado + items.reduce((s, i) => s + Number(i.precio_unitario) * ((Number.isNaN(leido(i)) ? Number(i.cantidad) : leido(i)) - Number(i.cantidad)), 0)) * 100) / 100 : 0;
+  // En dólares el pendiente se mide en US$ y los pesos se estiman a la última cotización.
+  const saldoUsd = cuenta?.usd ? cuenta.usd.saldo + items.reduce((s, i) => s + Number(i.precio_usd) * ((Number.isNaN(leido(i)) ? Number(i.cantidad) : leido(i)) - Number(i.cantidad)), 0) : 0;
+  const saldo = cuenta?.usd ? Math.round((cuenta.usd.restoArs + Math.max(0, saldoUsd < 0.01 ? 0 : saldoUsd) * cuenta.usd.cotizacion) * 100) / 100 : cuenta ? Math.round((cuenta.total - cuenta.pagado + items.reduce((s, i) => s + Number(i.precio_unitario) * ((Number.isNaN(leido(i)) ? Number(i.cantidad) : leido(i)) - Number(i.cantidad)), 0)) * 100) / 100 : 0;
   const debe = saldo > 0;
   const falta = !cuenta || (debe && (!motivo.trim() || !asumo));
   const llego = (i: Item) => (Number.isNaN(leido(i)) ? Number(i.cantidad) : leido(i));

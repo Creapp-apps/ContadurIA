@@ -5,7 +5,7 @@ import { TIPOS_DOCUMENTO } from "@/lib/documentos";
 import { reglaIva, REGLA_SIN_DATOS, type ReglaIva } from "@/lib/iva";
 
 export type Precio = { id: string; codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number; incluye_iva: boolean | null; iva_alicuota: number | null; origen: string | null; created_at: string };
-export type Documento = { id: string; nombre: string; tipo: string; mime: string | null; tamano: number; fecha_documento: string; controlado: boolean; created_at: string };
+export type Documento = { id: string; nombre: string; tipo: string; mime: string | null; tamano: number; fecha_documento: string; controlado: boolean; comprobante_id: string | null; created_at: string };
 export type Resultado = { ok: boolean; message?: string };
 
 const BUCKET = "proveedores-docs";
@@ -121,7 +121,7 @@ export async function historialPrecio(precioId: string): Promise<CambioPrecio[]>
 // ─────────── Documentos ───────────
 export async function listarDocumentos(proveedorId: string): Promise<Documento[]> {
   const ctx = await getContext();
-  const { data } = await ctx.supabase.from("proveedor_documentos").select("id, nombre, tipo, mime, tamano, fecha_documento, controlado, created_at")
+  const { data } = await ctx.supabase.from("proveedor_documentos").select("id, nombre, tipo, mime, tamano, fecha_documento, controlado, comprobante_id, created_at")
     .eq("proveedor_id", proveedorId).order("created_at", { ascending: false }).limit(500);
   return (data ?? []) as Documento[];
 }

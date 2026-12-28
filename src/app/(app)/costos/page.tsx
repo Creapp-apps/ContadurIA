@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { Cargando } from "@/components/shell/cargando";
+import { dolarBlue } from "@/lib/dolar";
 import { getContext } from "@/lib/auth";
 import { CostosView } from "@/components/costos/costos-view";
 import type { Compra } from "@/components/costos/historial-compras";
@@ -39,6 +40,7 @@ async function Datos() {
     if (data.length < 1000) break;
   }
   const lista_precios: DeLista[] = [];
+  const dolar = await dolarBlue();
   const cambios = new Map<string, string>(); // precio_id → último cambio
   for (let desde = 0; ; desde += 1000) {
     const { data, error } = await supabase.from("proveedor_precios_historial").select("precio_id, created_at").order("created_at").order("id").range(desde, desde + 999);
@@ -47,9 +49,9 @@ async function Datos() {
     if (data.length < 1000) break;
   }
   for (let desde = 0; ; desde += 1000) {
-    const { data, error } = await supabase.from("proveedor_precios").select("id, proveedor_id, codigo, producto, precio, incluye_iva, iva_alicuota, created_at, proveedores(condicion_iva, campos_extra)").order("id").range(desde, desde + 999);
+    const { data, error } = await supabase.from("proveedor_precios").select("id, proveedor_id, codigo, producto, precio, incluye_iva, iva_alicuota, created_at, proveedores(condicion_iva, campos_extra, cotiza_usd)").order("id").range(desde, desde + 999);
     if (error) throw new Error("No pudimos leer las listas de precios.");
-    lista_precios.push(...data.map((l) => ({ proveedorId: l.proveedor_id, codigo: l.codigo, producto: l.producto, precio: precioFinal(l, l.proveedores ? reglaIva(l.proveedores) : REGLA_SIN_DATOS), vigenteDesde: cambios.get(l.id) ?? l.created_at })));
+    lista_precios.push(...data.filter((l) => !l.proveedores?.cotiza_usd || dolar).map((l) => ({ proveedorId: l.proveedor_id, codigo: l.codigo, producto: l.producto, precio: precioFinal(l, l.proveedores ? reglaIva(l.proveedores) : REGLA_SIN_DATOS) * (l.proveedores?.cotiza_usd ? dolar!.venta : 1), vigenteDesde: cambios.get(l.id) ?? l.created_at })));
     if (data.length < 1000) break;
   }
   const costoDe = new Map((costos ?? []).map((c) => [c.receta_id, c]));

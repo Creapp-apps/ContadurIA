@@ -854,6 +854,7 @@ export type Database = {
       }
       pagos: {
         Row: {
+          cotizacion: number | null
           comprobante: string | null
           created_at: string
           estado: string
@@ -870,6 +871,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          cotizacion?: number | null
           comprobante?: string | null
           created_at?: string
           estado?: string
@@ -885,6 +887,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          cotizacion?: number | null
           comprobante?: string | null
           created_at?: string
           estado?: string
@@ -932,6 +935,7 @@ export type Database = {
       }
       pedido_items: {
         Row: {
+          precio_usd: number | null
           cantidad_recibida: number | null
           cantidad: number
           codigo_proveedor: string | null
@@ -949,6 +953,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          precio_usd?: number | null
           cantidad_recibida?: number | null
           cantidad: number
           codigo_proveedor?: string | null
@@ -965,6 +970,7 @@ export type Database = {
           subtotal?: never
         }
         Update: {
+          precio_usd?: number | null
           cantidad_recibida?: number | null
           cantidad?: number
           codigo_proveedor?: string | null
@@ -1013,6 +1019,8 @@ export type Database = {
       }
       pedidos_compra: {
         Row: {
+          moneda: string
+          cotizacion: number | null
           proveedor_cuit: string | null
           proveedor_nombre: string | null
           total_pedido: number | null
@@ -1037,6 +1045,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          moneda?: string
+          cotizacion?: number | null
           proveedor_cuit?: string | null
           proveedor_nombre?: string | null
           total_pedido?: number | null
@@ -1060,6 +1070,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          moneda?: string
+          cotizacion?: number | null
           proveedor_cuit?: string | null
           proveedor_nombre?: string | null
           total_pedido?: number | null
@@ -1134,7 +1146,7 @@ export type Database = {
           nombre: string
           org_id: string
           precio_venta?: number | null
-          sku: string
+          sku?: string  // lo asigna la base
           stock_minimo?: number
           tipo?: string
           unidad?: string
@@ -1324,6 +1336,7 @@ export type Database = {
       }
       proveedores: {
         Row: {
+          cotiza_usd: boolean
           campos_extra: NonNullable<Json>
           ciudad: string | null
           codigo: number
@@ -1354,6 +1367,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          cotiza_usd?: boolean
           campos_extra?: NonNullable<Json>
           ciudad?: string | null
           codigo?: number
@@ -1383,6 +1397,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          cotiza_usd?: boolean
           campos_extra?: NonNullable<Json>
           ciudad?: string | null
           codigo?: number
@@ -1658,6 +1673,9 @@ export type Database = {
       }
       v_pagos: {
         Row: {
+          cotizacion: number | null
+          saldo_usd: number | null
+          resto_ars: number | null
           comprobante: string | null
           created_at: string | null
           dias: number | null
@@ -1833,12 +1851,16 @@ export type Database = {
         Returns: number
       }
       registrar_pago_pedido: {
-        Args: { p_monto: number; p_motivo: string; p_pedido: string }
+        Args: { p_monto: number; p_motivo: string; p_pedido: string; p_cotizacion?: number }
         Returns: undefined
       }
       marcar_pago: {
-        Args: { p_fecha: string; p_id: string; p_medio: string }
+        Args: { p_fecha: string; p_id: string; p_medio: string; p_cotizacion?: number }
         Returns: undefined
+      }
+      estado_usd: {
+        Args: { p_pedido: string }
+        Returns: { total_usd: number; pagado_usd: number; saldo_usd: number; resto_ars: number; pagado_mercaderia: number; cot_ref: number }
       }
       mcp_activar: { Args: { p_token: string }; Returns: Json }
       mcp_configurar: {
