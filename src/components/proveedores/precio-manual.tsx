@@ -17,8 +17,8 @@ export function FilaEdicion({ proveedorId, precio, regla, onFin }: { proveedorId
   const iva = regla.siempreIncluido ? "inc" : elegido || codigoIva(actual.incluido, actual.alicuota);
   const [guardando, setGuardando] = useState(false);
 
-  async function guardar(e: React.FormEvent) {
-    e.preventDefault();
+  async function guardar() {
+    if (guardando) return;
     const valor = f.precio.replace(/[$\s]/g, "") ? parsePesos(f.precio) : NaN;
     if (Number.isNaN(valor)) { setError("Ingresá un precio válido."); return; }
     if (!iva) { setError("Indicá si el precio incluye IVA."); return; }
@@ -30,7 +30,11 @@ export function FilaEdicion({ proveedorId, precio, regla, onFin }: { proveedorId
   }
 
   return (
-    <form onSubmit={guardar} className="space-y-2">
+    // Sin <form>: esta fila vive dentro del formulario del proveedor y un formulario anidado recarga la página sin guardar.
+    <div className="space-y-2" onKeyDown={(e) => {
+      if (e.key !== "Enter" || e.nativeEvent.isComposing || (e.target as HTMLElement).tagName !== "INPUT") return;
+      e.preventDefault(); e.stopPropagation(); void guardar();
+    }}>
       <div className="grid grid-cols-[6rem_1fr_5rem_7rem_9rem] gap-2">
         <input className={input} aria-label="Código de producto" placeholder="Código" value={f.codigo} onChange={(e) => setF({ ...f, codigo: e.target.value })} />
         <input className={input} aria-label="Producto" placeholder="Producto" autoFocus={!precio} value={f.producto} onChange={(e) => setF({ ...f, producto: e.target.value })} />
@@ -41,9 +45,9 @@ export function FilaEdicion({ proveedorId, precio, regla, onFin }: { proveedorId
       <div className="flex items-center justify-end gap-2">
         {error && <p role="alert" className="mr-auto text-xs text-[#c0392b]">{error}</p>}
         <button type="button" className={btnGhost + " h-9"} onClick={() => onFin(false)}>Cancelar</button>
-        <button type="submit" disabled={guardando} className={btnPrimary + " h-9"}>{guardando ? "Guardando…" : "Guardar"}</button>
+        <button type="button" onClick={() => void guardar()} disabled={guardando} className={btnPrimary + " h-9"}>{guardando ? "Guardando…" : "Guardar"}</button>
       </div>
-    </form>
+    </div>
   );
 }
 
