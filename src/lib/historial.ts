@@ -74,6 +74,7 @@ export function historialPedido(filas: FilaAuditoria[], autores: Map<string, str
         : { tipo: "estado", titulo: "Cambió el estado", de: ESTADO[String(c.de)] ?? String(c.de), a: ESTADO[String(c.a)] ?? String(c.a) });
       const dato = (titulo: string, de: string, a: string) => d.push({ tipo: "dato", titulo, de, a });
       if ((c = cambio("proveedor_id"))) dato("Proveedor", proveedores.get(String(c.de)) ?? "otro", proveedores.get(String(c.a)) ?? "otro");
+      if ((c = cambio("correccion_proveedor")) && c.a) d.push({ tipo: "dato", titulo: `Corrigió el proveedor: ${c.a}` });
       if ((c = cambio("fecha"))) dato("Fecha", fecha(c.de), fecha(c.a));
       if ((c = cambio("envio_proveedor"))) dato("Envío", plata(c.de), plata(c.a));
       if ((c = cambio("otros_cargos"))) dato("Otros cargos", plata(c.de), plata(c.a));

@@ -163,6 +163,16 @@ export async function eliminarPedido(id: string): Promise<Resultado> {
   return { ok: true };
 }
 
+export async function corregirProveedor(id: string, proveedorId: string, motivo: string): Promise<Resultado> {
+  const ctx = await getContext();
+  if (!ctx.esAdmin) return { ok: false, error: "Solo el dueño o un administrador pueden corregir el proveedor." };
+  if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(proveedorId).success) return { ok: false, error: "Elegí el proveedor." };
+  const { error } = await ctx.supabase.rpc("corregir_proveedor", { p_pedido: id, p_proveedor: proveedorId, p_motivo: motivo.slice(0, 300) });
+  if (error) return { ok: false, error: /^(Solo|Escrib|El proveedor|Ese ya|No se puede)/.test(error.message) ? error.message : "No pudimos corregir el proveedor." };
+  ["/pedidos", `/pedidos/${id}`, "/pipeline", "/pagos", "/costos", "/control", "/informes", "/"].forEach((r) => revalidatePath(r));
+  return { ok: true };
+}
+
 export async function saldoPedido(id: string) {
   const ctx = await getContext();
   const [{ data: p }, { data: pagos }] = await Promise.all([

@@ -6,14 +6,14 @@ import { useMemo, useState } from "react";
 import { Badge, Empty, PageHeader, Segmented, Stat, btnPrimary, td, th, type Tono } from "@/components/ui/page";
 import { fechaCorta, formatARS } from "@/lib/format";
 
-export type FilaPedido = { id: string; numero: number; fecha: string; estado: string; total: number; proveedor: string };
+export type FilaPedido = { id: string; numero: number; fecha: string; estado: string; total: number; proveedor: string; finalizado: boolean };
 export const ESTADOS: Record<string, [string, Tono]> = {
   borrador: ["En proceso", "blue"], confirmado: ["En proceso", "blue"], en_camino: ["En camino", "yellow"], recibido: ["Recibido", "green"], anulado: ["Anulado", "red"],
 };
 
 export function PedidosView({ filas, puedeEscribir }: { filas: FilaPedido[]; puedeEscribir: boolean }) {
   const [filtro, setFiltro] = useState<string>("todos");
-  const visibles = useMemo(() => filas.filter((f) => filtro === "todos" || f.estado === filtro || (filtro === "borrador" && f.estado === "confirmado")), [filas, filtro]);
+  const visibles = useMemo(() => filas.filter((f) => filtro === "todos" || (filtro === "finalizado" && f.finalizado) || f.estado === filtro || (filtro === "borrador" && f.estado === "confirmado")), [filas, filtro]);
   const porRecibir = filas.filter((f) => f.estado === "en_camino");
   const total = (xs: FilaPedido[]) => xs.reduce((s, f) => s + f.total, 0);
 
@@ -28,7 +28,7 @@ export function PedidosView({ filas, puedeEscribir }: { filas: FilaPedido[]; pue
         <Stat i={3} tone="violet" label="Total comprometido" value={formatARS(total(filas.filter((f) => ["confirmado", "en_camino", "recibido"].includes(f.estado))))} />
       </div>
       <Segmented id="filtro-pedidos" value={filtro} onChange={setFiltro}
-        options={[["todos", "Todos"], ["borrador", "En proceso"], ["en_camino", "En camino"], ["recibido", "Recibidos"], ["anulado", "Anulados"]]} />
+        options={[["todos", "Todos"], ["borrador", "En proceso"], ["en_camino", "En camino"], ["recibido", "Recibidos"], ["finalizado", "Finalizados"], ["anulado", "Anulados"]]} />
       {filas.length === 0 ? (
         <Empty icon={ClipboardList} title="Todavía no hay pedidos" text="Cargá el primero: el costo real se calcula solo.">
           {puedeEscribir && <Link href="/pedidos/nuevo" className={btnPrimary + " mx-auto w-fit"}>Nuevo pedido</Link>}
@@ -40,7 +40,7 @@ export function PedidosView({ filas, puedeEscribir }: { filas: FilaPedido[]; pue
             <tbody>
               <AnimatePresence initial>
                 {visibles.map((f, i) => {
-                  const [label, tone] = ESTADOS[f.estado] ?? [f.estado, "gray" as Tono];
+                  const [label, tone]: [string, Tono] = f.finalizado ? ["Finalizado", "violet"] : ESTADOS[f.estado] ?? [f.estado, "gray"];
                   return (
                     <motion.tr key={f.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ delay: Math.min(i, 12) * 0.03 }}
                       className="relative border-t border-line transition-colors hover:bg-black/[.03]">
@@ -55,7 +55,12 @@ export function PedidosView({ filas, puedeEscribir }: { filas: FilaPedido[]; pue
               </AnimatePresence>
             </tbody>
           </table>
-          {visibles.length === 0 && <p className="p-8 text-center text-ink-40">No hay pedidos con ese estado.</p>}
+          {visibles.length === 0 && <p className="p-8 text-center text-ink-40">{filtro === "finalizado" ? "Todavía no hay órdenes finalizadas: se cierran cuando pasan el control de calidad sin reclamos abiertos." : "No hay pedidos con ese estado."}</p>}
+          {filtro === "finalizado" && visibles.length > 0 && (
+            <p className="flex justify-between border-t border-line px-3 py-3 font-semibold tabular-nums">
+              <span>{visibles.length} {visibles.length === 1 ? "orden finalizada" : "órdenes finalizadas"}</span><span>{formatARS(total(visibles))}</span>
+            </p>
+          )}
         </div>
       )}
     </>

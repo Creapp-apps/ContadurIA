@@ -1,6 +1,6 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, Ban, Check, FileText, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Ban, Check, FileText, Plus, Trash2, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -17,7 +17,7 @@ import { inputCls } from "@/components/ui/fields";
 import { Badge, btnGhost, btnPrimary } from "@/components/ui/page";
 import { CONDICIONES_SIN_DISCRIMINAR } from "@/lib/campos";
 import { confirmar } from "@/lib/confirmar";
-import { formatARS } from "@/lib/format";
+import { fechaCorta, formatARS } from "@/lib/format";
 import { conIva, estadoIva, precioFinal, REGLA_SIN_DATOS, sinIva, type ReglaIva } from "@/lib/iva";
 import { formatPesos } from "@/lib/pesos";
 import { parseNum } from "@/lib/num";
@@ -31,6 +31,8 @@ import type { Suceso } from "@/lib/historial";
 import { lanzar } from "@/components/shell/proyectil";
 import { Recepcion, ResumenRecepcion } from "./recepcion";
 import { Drawer } from "@/components/ui/drawer";
+import { CorregirProveedor } from "./corregir-proveedor";
+import { otrosQueVenden, type Vende } from "@/lib/quien-vende";
 
 type Pedido = Database["public"]["Tables"]["pedidos_compra"]["Row"] & {
   items: Database["public"]["Tables"]["pedido_items"]["Row"][];
@@ -48,12 +50,13 @@ let seq = 0;
 const nuevaKey = () => `k${++seq}`;
 const itemVacio = (): Item => ({ key: nuevaKey(), lista_id: "", producto_id: "", codigo_proveedor: "", descripcion: "", color: "", precio: "", cantidad: "1", iva: "21" });
 
-export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, historial }: { pedido: Pedido | null; proveedores: Prov[]; productos: Prod[]; puedeEscribir: boolean; historial?: Suceso[] }) {
+export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, esAdmin, pagado = false, vende, historial }: { esAdmin: boolean; pagado?: boolean; vende: Vende[]; pedido: Pedido | null; proveedores: Prov[]; productos: Prod[]; puedeEscribir: boolean; historial?: Suceso[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [okMsg, setOkMsg] = useState<string | null>(null);
   const [recibiendo, setRecibiendo] = useState(false);
+  const [corrigiendo, setCorrigiendo] = useState(false);
   const [despachando, setDespachando] = useState(false);
   const [generando, setGenerando] = useState(false);
 
@@ -127,6 +130,18 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, hi
     const ver = enDolares ? formatUsd : formatPesos;
     return incluido && !sinCredito ? [`${l.producto}: la lista trae ${ver(Number(l.precio))} con IVA; sin IVA son ${ver(sinIva(Number(l.precio), alicuota))}.`] : [];
   });
+  // Producto escrito a mano que este proveedor no vende, pero otro sí.
+  const avisoProveedor = (it: Item) => {
+    if (!editable || !proveedorId || it.lista_id || !it.descripcion.trim()) return null;
+    const otros = otrosQueVenden(it.descripcion, proveedorId, vende, pedido?.id);
+    const nombres = otros.flatMap((o) => {
+      const p = proveedores.find((x) => x.id === o.proveedorId);
+      return p ? [`${p.nombre}${o.fecha ? ` (último pedido ${fechaCorta(o.fecha)})` : " (en su lista)"}`] : [];
+    });
+    if (!nombres.length) return null;
+    const elegido = proveedores.find((x) => x.id === proveedorId)?.nombre ?? "Este proveedor";
+    return `${elegido} no tiene cargado “${it.descripcion.trim()}”. Lo venden: ${nombres.slice(0, 2).join(", ")}${nombres.length > 2 ? ` y ${nombres.length - 2} más` : ""}. ¿Es el proveedor correcto?`;
+  };
   // "Color" es una variable opcional: solo se pide si el producto elegido la tiene (o si un ítem ya guardado trae color).
   const coloresDe = (it: Item) => lista.find((l) => l.id === it.lista_id)?.colores ?? [];
   const mostrarColor = items.some((it) => coloresDe(it).length > 0 || (!it.lista_id && it.color !== ""));
@@ -161,6 +176,9 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, hi
     const nums = [...items.flatMap((i) => [i.precio, i.cantidad, i.iva]), envio, otros, ...imps.map((i) => i.monto)];
     if (nums.some((n) => Number.isNaN(parseNum(n)))) { setError("Hay un número mal escrito. Usá solo dígitos, punto o coma."); return; }
     start(async () => {
+      // Última oportunidad de ver un proveedor equivocado antes de que el pedido salga.
+      const dudas = items.flatMap((i) => avisoProveedor(i) ?? []);
+      if (dudas.length && !(await confirmar({ titulo: "Revisá el proveedor antes de guardar", mensaje: dudas.join(" "), confirmar: "Guardar igual", peligro: true }))) return;
       const r = await guardarPedido({
         id: pedido?.id ?? null, proveedor_id: proveedorId, fecha, condicion_iva: condicion,
         envio_proveedor: parseNum(envio), otros_cargos: parseNum(otros), observaciones: obs,
@@ -262,6 +280,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, hi
                         placeholder={!proveedorId ? "Elegí primero un proveedor" : cargandoLista ? "Cargando lista…" : lista.length ? "Otro (escribir a mano)" : "Sin lista de precios (escribir a mano)"}
                         options={lista.map((l) => [l.id, `${l.codigo ? l.codigo + " · " : ""}${l.producto}`] as const)} className={celda} />
                       {!it.lista_id && <input aria-label="Descripción" placeholder="Descripción" value={it.descripcion} onChange={(e) => setItem(it.key, { descripcion: e.target.value })} className={celda + " mt-1"} />}
+                      {avisoProveedor(it) && <p role="status" className="mt-1 flex gap-1.5 rounded-md bg-snow-yellow px-2 py-1.5 text-xs"><TriangleAlert className="size-3.5 flex-none" />{avisoProveedor(it)}</p>}
                     </td>
                     {mostrarColor && (
                       <td className="p-1">
@@ -375,6 +394,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, hi
           {okMsg && !error && <motion.p key="o" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-sm text-ink-60">{okMsg}</motion.p>}
         </AnimatePresence>
         <div className="ml-auto flex gap-2">
+          {pedido && esAdmin && estado === "recibido" && <button type="button" className={btnGhost} onClick={() => setCorrigiendo(true)}>Corregir proveedor</button>}
           {pedido && estado !== "anulado" && <button type="button" className={btnGhost + " bg-wash"} disabled={generando || pending} onClick={pdf}><FileText className="size-4" /> {generando ? "Generando…" : "PDF para el proveedor"}</button>}
           {pedido && puedeEscribir && ["borrador", "confirmado"].includes(estado) && <button className={btnPrimary} disabled={pending} type="button" onClick={() => { const v = parseNum(envio) || 0; if (v > 0) transicion(() => despacharPedido(pedido.id, v)); else setDespachando(true); }}>Marcar en camino</button>}
           {pedido && puedeEscribir && estado === "en_camino" && <button className={btnPrimary} disabled={pending} onClick={() => setRecibiendo(true)}>Recibir mercadería</button>}
@@ -382,6 +402,10 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, hi
           {editable && <button className={pedido ? btnGhost + " bg-wash" : btnPrimary} disabled={pending} onClick={guardar}>{pending ? "Guardando…" : pedido ? "Guardar cambios" : "Crear pedido"}</button>}
         </div>
       </div>
+      <Drawer open={corrigiendo} onClose={() => setCorrigiendo(false)} title="Corregir proveedor" subtitle={pedido ? `#${String(pedido.numero).padStart(5, "0")}` : undefined} width={460}>
+        {pedido && corrigiendo && <CorregirProveedor pedidoId={pedido.id} actual={pedido.proveedor_id} pagado={pagado} proveedores={proveedores} onCancel={() => setCorrigiendo(false)}
+          onDone={() => { setCorrigiendo(false); setProveedorId(""); window.location.reload(); }} />}
+      </Drawer>
       <Drawer open={despachando} onClose={() => setDespachando(false)} title="¿El proveedor ya despachó?" subtitle={pedido ? `#${String(pedido.numero).padStart(5, "0")}` : undefined} width={440}>
         {pedido && despachando && <Despacho envio={parseNum(envio) || 0} onCancel={() => setDespachando(false)} onConfirm={(v) => { setDespachando(false); transicion(() => despacharPedido(pedido.id, v)); }} />}
       </Drawer>

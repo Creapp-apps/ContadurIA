@@ -1,14 +1,25 @@
 import { getContext } from "@/lib/auth";
+import { todo } from "@/lib/capas";
+import type { Vende } from "@/lib/quien-vende";
 import { reglaIva } from "@/lib/iva";
 
 export async function cargarEditor() {
   const ctx = await getContext();
-  const [{ data: proveedores }, { data: productos }] = await Promise.all([
+  const [{ data: proveedores }, { data: productos }, listas, comprados] = await Promise.all([
     ctx.supabase.from("proveedores").select("id, nombre, condicion_iva, campos_extra, plazo_pago_dias, estado, cotiza_usd").order("nombre"),
     ctx.supabase.from("productos").select("id, sku, nombre, color, costo_actual").eq("activo", true).order("nombre"),
+    todo((d) => ctx.supabase.from("proveedor_precios").select("proveedor_id, producto").order("id").range(d, d + 999)),
+    todo((d) => ctx.supabase.from("pedido_items").select("descripcion, pedidos_compra!inner(id, proveedor_id, fecha, estado)")
+      .neq("pedidos_compra.estado", "anulado").order("id").range(d, d + 999)),
   ]);
+  const vende: Vende[] = [
+    ...listas.map((l) => ({ proveedorId: l.proveedor_id, producto: l.producto, pedido: null, fecha: null })),
+    ...comprados.map((i) => ({ proveedorId: i.pedidos_compra.proveedor_id, producto: i.descripcion, pedido: i.pedidos_compra.id, fecha: i.pedidos_compra.fecha })),
+  ];
   return {
     puedeEscribir: ctx.puedeEscribir,
+    vende,
+    esAdmin: ctx.esAdmin,
     proveedores: (proveedores ?? []).filter((p) => p.estado === "activo").map(({ campos_extra, ...p }) => ({ ...p, regla: reglaIva({ condicion_iva: p.condicion_iva, campos_extra }) })),
     productos: (productos ?? []).map((p) => ({ ...p, costo_actual: Number(p.costo_actual) })),
   };

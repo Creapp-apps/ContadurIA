@@ -24,7 +24,8 @@ async function Datos({ params }: { params: Promise<{ id: string }> }) {
     supabase.rpc("miembros_de", { p_org: orgId }),
   ]);
   const historial = historialPedido(filas ?? [], new Map((miembros ?? []).map((m) => [m.user_id, m.nombre || m.email])), new Map(d.proveedores.map((x) => [x.id, x.nombre])), p.condicion_iva);
-  return <PedidoEditor historial={historial} {...d} pedido={{ ...p, items: items ?? [], impuestos: impuestos ?? [] }} />;
+  const { count } = await supabase.from("pagos").select("id", { count: "exact", head: true }).eq("pedido_id", p.id).eq("estado", "pagado");
+  return <PedidoEditor pagado={!!count} historial={historial} {...d} pedido={{ ...p, items: items ?? [], impuestos: impuestos ?? [] }} />;
 }
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   return <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6"><Suspense fallback={<Cargando ruta="/pedidos" />}><Datos params={params} /></Suspense></main>;

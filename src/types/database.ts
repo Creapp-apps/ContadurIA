@@ -1025,6 +1025,7 @@ export type Database = {
           proveedor_nombre: string | null
           total_pedido: number | null
           condicion_iva: string | null
+          correccion_proveedor: string | null
           created_at: string
           created_by: string | null
           envio_proveedor: number
@@ -1051,6 +1052,7 @@ export type Database = {
           proveedor_nombre?: string | null
           total_pedido?: number | null
           condicion_iva?: string | null
+          correccion_proveedor?: string | null
           created_at?: string
           created_by?: string | null
           envio_proveedor?: number
@@ -1076,6 +1078,7 @@ export type Database = {
           proveedor_nombre?: string | null
           total_pedido?: number | null
           condicion_iva?: string | null
+          correccion_proveedor?: string | null
           created_at?: string
           created_by?: string | null
           envio_proveedor?: number
@@ -1833,6 +1836,10 @@ export type Database = {
       registrar_venta: {
         Args: { p_cliente: string; p_fecha: string; p_items: Json }
         Returns: number
+      }
+      corregir_proveedor: {
+        Args: { p_pedido: string; p_proveedor: string; p_motivo: string }
+        Returns: undefined
       }
       enviar_a_control: {
         Args: { p_pedido: string }
