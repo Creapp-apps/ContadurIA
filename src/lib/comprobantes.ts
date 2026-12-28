@@ -13,8 +13,24 @@ export const nombreComprobante = (tipo: string, pv: number | null, numero: numbe
 export const categoriaDocumento = (tipo: string) =>
   tipo.startsWith("factura") || tipo === "ticket" ? "factura" : tipo === "nota_credito" ? "nota_credito" : tipo === "remito" ? "remito" : "otro";
 
+/** ¿El comprobante está dirigido a la empresa? Acepta el DNI contenido en su CUIT (facturas a consumidor final). */
+export type ControlReceptor = "coincide" | "no_coincide" | "sin_dato" | "sin_cuit_empresa";
+export function controlReceptor(receptor: string | null, empresa: string | null): ControlReceptor {
+  const e = empresa?.replace(/\D/g, "") ?? "", r = receptor?.replace(/\D/g, "") ?? "";
+  if (e.length !== 11) return "sin_cuit_empresa";
+  if (r.length < 7) return "sin_dato";
+  return r === e || (r.length <= 8 && Number(r) === Number(e.slice(2, 10))) ? "coincide" : "no_coincide";
+}
+
+/** ¿Se está cargando en un proveedor con otro CUIT que el de quien emitió? Sin alguno de los dos no se puede saber. */
+export function otroEmisor(emisor: string | null, proveedor: string | null) {
+  const e = emisor?.replace(/\D/g, "") ?? "", p = proveedor?.replace(/\D/g, "") ?? "";
+  return e.length === 11 && p.length === 11 && e !== p;
+}
+
 export type ComprobanteLeido = {
   emisor: { nombre: string | null; cuit: string | null; condicion_iva: string | null; direccion: string | null };
+  receptor: { nombre: string | null; cuit: string | null };
   tipo: TipoComprobante;
   punto_venta: number | null; numero: number | null;
   fecha: string | null; fecha_vencimiento: string | null; cae: string | null;

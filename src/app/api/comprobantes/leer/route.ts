@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getContext } from "@/lib/auth";
+import { controlReceptor } from "@/lib/comprobantes";
 import { leerComprobante } from "@/lib/gemini-comprobante";
 import { MAX_BYTES_IA, MIMES_IA } from "@/lib/gemini-precios";
 
@@ -25,7 +26,8 @@ export async function POST(req: Request) {
     const cuit = datos.emisor.cuit?.replace(/\D/g, "") ?? "";
     const p = (cuit.length === 11 ? data?.find((x) => x.cuit?.replace(/\D/g, "") === cuit) : undefined)
       ?? (datos.emisor.nombre ? data?.find((x) => clave(x.nombre) === clave(datos.emisor.nombre!)) : undefined);
-    return NextResponse.json({ datos, proveedorId: p?.id ?? null });
+    const { data: org } = await ctx.supabase.from("organizations").select("cuit").eq("id", ctx.orgId).single();
+    return NextResponse.json({ datos, proveedorId: p?.id ?? null, control: controlReceptor(datos.receptor.cuit, org?.cuit ?? null), empresaCuit: org?.cuit ?? null });
   } catch (e) {
     return fallo(e instanceof Error ? e.message : "No pudimos leer el comprobante.", 502);
   }

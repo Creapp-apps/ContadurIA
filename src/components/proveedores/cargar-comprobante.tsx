@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/ui/date-picker";
 import { btnGhost, btnPrimary } from "@/components/ui/page";
 import { Select } from "@/components/ui/select";
-import { categoriaDocumento, nombreComprobante, TIPOS_COMPROBANTE, type ComprobanteLeido, type TipoComprobante } from "@/lib/comprobantes";
+import { categoriaDocumento, nombreComprobante, otroEmisor, TIPOS_COMPROBANTE, type ComprobanteLeido, type ControlReceptor, type TipoComprobante } from "@/lib/comprobantes";
 import { formatPesos, parsePesos } from "@/lib/pesos";
 import { CONDICIONES_IVA } from "@/lib/proveedor-schema";
 import { createClient } from "@/lib/supabase/client";
@@ -76,6 +76,26 @@ function alertas(f: Form): string[] {
   return out;
 }
 
+type Destino = { control: ControlReceptor; empresaCuit: string | null; nombre: string | null; cuit: string | null; emisor: ComprobanteLeido["emisor"] };
+
+function AvisoDestino({ d, aceptado, onAceptar }: { d: Destino; aceptado: boolean; onAceptar: (v: boolean) => void }) {
+  if (d.control === "coincide") return <p className="flex items-center gap-2 text-sm text-[#2f855a]"><Check className="size-4 flex-none" /> Está emitido al CUIT de la empresa.</p>;
+  if (d.control === "no_coincide") return (
+    <div role="alert" className="space-y-2 rounded-xl border border-[#c0392b]/40 bg-snow-red p-3 text-sm">
+      <p className="flex gap-2 font-semibold text-[#c0392b]"><TriangleAlert className="mt-0.5 size-4 flex-none" /> El CUIT no corresponde: este comprobante no está emitido a tu empresa.</p>
+      <p>Está dirigido a {d.nombre ?? "otra persona"} ({d.cuit}). El CUIT de la empresa es {d.empresaCuit}. Revisá que no hayas adjuntado otro archivo.</p>
+      <Checkbox checked={aceptado} onChange={onAceptar} label="Revisé el comprobante y quiero cargarlo igual" />
+    </div>
+  );
+  return (
+    <p className="flex gap-2 rounded-xl bg-snow-yellow p-3 text-sm"><TriangleAlert className="mt-0.5 size-4 flex-none" />
+      {d.control === "sin_cuit_empresa"
+        ? "No se puede verificar a quién está emitido: falta el CUIT de la empresa en Configuración → Empresa."
+        : `No se ve el CUIT del destinatario${d.nombre ? ` (figura “${d.nombre}”)` : ""}. Verificá que este comprobante sea de la empresa.`}
+    </p>
+  );
+}
+
 function Campo({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
   return <label className={cn("block", className)}><span className="mb-1 block text-xs text-ink-60">{label}</span>{children}</label>;
 }
@@ -87,6 +107,9 @@ export function CargarComprobante({ proveedores, onDone, onSucio }: { proveedore
   const [leyendo, setLeyendo] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [destino, setDestino] = useState<Destino | null>(null);
+  const [aceptado, setAceptado] = useState(false);
+  const [aceptadoEn, setAceptadoEn] = useState<string | null>(null); // proveedor para el que se confirmó la diferencia
   const [fin, setFin] = useState<{ nuevo: boolean; aviso: string | null } | null>(null);
   const foto = useRef<HTMLInputElement>(null);
   const elegir = useRef<HTMLInputElement>(null);
@@ -95,7 +118,7 @@ export function CargarComprobante({ proveedores, onDone, onSucio }: { proveedore
   useEffect(() => { onSucio(!!archivo && !fin); }, [archivo, fin, onSucio]);
 
   async function leer(file: File) {
-    setError(null); setForm(null); setFin(null);
+    setError(null); setForm(null); setFin(null); setDestino(null); setAceptado(false); setAceptadoEn(null);
     if (file.size > MAX_ORIGINAL) { setError("El archivo supera los 10 MB."); return; }
     setArchivo(file); setVista(URL.createObjectURL(file)); setLeyendo(true);
     try {
@@ -107,6 +130,7 @@ export function CargarComprobante({ proveedores, onDone, onSucio }: { proveedore
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.message ?? "No se pudo leer el comprobante.");
       setForm(desdeLectura(j.datos, j.proveedorId ?? ""));
+      setDestino({ control: j.control, empresaCuit: j.empresaCuit, nombre: j.datos.receptor.nombre, cuit: j.datos.receptor.cuit, emisor: j.datos.emisor });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Falló la conexión. Probá de nuevo.");
     } finally { setLeyendo(false); }
@@ -117,8 +141,12 @@ export function CargarComprobante({ proveedores, onDone, onSucio }: { proveedore
   const setItem = (id: string, c: Partial<Item>) => setForm((f) => f && { ...f, items: f.items.map((i) => (i.id === id ? { ...i, ...c } : i)) });
   const reformatear = (k: "neto" | "iva" | "percepciones" | "otros" | "total") => () => { const n = aNumero(form![k]); if (n != null && !Number.isNaN(n)) set({ [k]: formatPesos(n) }); };
 
+  const elegido = proveedores.find((p) => p.id === form?.proveedorId);
+  const cruzado = !!elegido && otroEmisor(destino?.emisor.cuit ?? null, elegido.cuit);
+  const bloqueado = (destino?.control === "no_coincide" && !aceptado) || (cruzado && aceptadoEn !== elegido?.id);
+
   async function guardar() {
-    if (!form || !archivo) return;
+    if (!form || !archivo || bloqueado) return;
     setError(null);
     const montos = [form.neto, form.iva, form.percepciones, form.otros, form.total, ...form.items.flatMap((i) => [i.cantidad, i.precio_unitario, i.alicuota_iva, i.importe])];
     if (montos.some((v) => Number.isNaN(aNumero(v)))) { setError("Hay un número mal escrito. Usá coma para los decimales."); return; }
@@ -183,7 +211,6 @@ export function CargarComprobante({ proveedores, onDone, onSucio }: { proveedore
   );
 
   const avisos = form ? alertas(form) : [];
-  const existente = proveedores.find((p) => p.id === form?.proveedorId);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -212,10 +239,19 @@ export function CargarComprobante({ proveedores, onDone, onSucio }: { proveedore
             <>
               <p className="flex items-center gap-2 rounded-xl border border-[#c2410c]/30 bg-[#c2410c]/[.04] p-3 text-sm"><Sparkles className="size-4 flex-none text-[#c2410c]" /> Compará cada dato con la imagen antes de guardar: la IA puede equivocarse.</p>
 
+              {destino && <AvisoDestino d={destino} aceptado={aceptado} onAceptar={setAceptado} />}
+
               <section className="space-y-3">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">Proveedor</h3>
                 <Select value={form.proveedorId} onChange={(v) => set({ proveedorId: v })} options={proveedores.map((p) => [p.id, p.nombre] as const)} placeholder="➕ Crear proveedor nuevo" aria-label="Proveedor" />
-                {existente ? <p className="text-xs text-ink-40">Ya está cargado{existente.cuit ? ` · CUIT ${existente.cuit}` : ""}. Sus datos no se modifican.</p> : (
+                {cruzado && (
+                  <div role="alert" className="space-y-2 rounded-xl border border-[#c0392b]/40 bg-snow-red p-3 text-sm">
+                    <p className="flex gap-2 font-semibold text-[#c0392b]"><TriangleAlert className="mt-0.5 size-4 flex-none" /> Esta factura es de {destino!.emisor.nombre ?? "otro proveedor"} y la estás cargando en {elegido.nombre}.</p>
+                    <p>El CUIT de quien la emitió es {destino!.emisor.cuit} y el del proveedor elegido es {elegido.cuit}.</p>
+                    <Checkbox checked={aceptadoEn === elegido.id} onChange={(v) => setAceptadoEn(v ? elegido.id : null)} label="Revisé y quiero cargarla en este proveedor igual" />
+                  </div>
+                )}
+                {elegido ? <p className="text-xs text-ink-40">Ya está cargado{elegido.cuit ? ` · CUIT ${elegido.cuit}` : ""}. Sus datos no se modifican.</p> : (
                   <div className="grid grid-cols-2 gap-3">
                     <Campo label="Nombre"><input className={input} value={form.nombre} onChange={(e) => set({ nombre: e.target.value })} /></Campo>
                     <Campo label="CUIT"><input className={input} value={form.cuit} onChange={(e) => set({ cuit: e.target.value })} /></Campo>
@@ -281,7 +317,7 @@ export function CargarComprobante({ proveedores, onDone, onSucio }: { proveedore
         <div className="flex items-center gap-3 border-t border-line px-6 py-4">
           {error && <p role="alert" className="text-sm text-[#c0392b]">{error}</p>}
           <button type="button" className={cn(btnGhost, "ml-auto")} disabled={guardando} onClick={reiniciar}>Descartar</button>
-          <button type="button" className={btnPrimary} disabled={guardando} onClick={guardar}>{guardando ? "Guardando…" : "Confirmar y guardar"}</button>
+          <button type="button" className={cn(btnPrimary, "disabled:opacity-50")} disabled={guardando || bloqueado} onClick={guardar}>{guardando ? "Guardando…" : "Confirmar y guardar"}</button>
         </div>
       )}
     </div>

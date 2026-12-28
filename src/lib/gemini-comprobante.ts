@@ -6,6 +6,7 @@ const MODELO = process.env.GEMINI_MODEL || "gemini-3.5-flash";
 const PROMPT = `Sos un asistente contable argentino. La imagen o PDF adjunto es un comprobante de COMPRA (factura, factura X, presupuesto, remito, ticket, nota de crédito o débito). Transcribí sus datos.
 Reglas:
 - "emisor": el que VENDE y emite el comprobante, nunca el cliente o receptor.
+- "receptor": el cliente, A QUIEN se le emite el comprobante, con su CUIT o DNI. Nunca pongas ahí el CUIT del emisor. Si no figura, null.
 - NUNCA inventes, calcules ni completes datos. Si algo no figura o no se lee con claridad, devolvé null.
 - "tipo": según la letra o el título. "X" o "documento no válido como factura" es factura_x; un presupuesto o cotización es presupuesto.
 - "punto_venta" y "numero": de "0003-00001234" son 3 y 1234.
@@ -18,6 +19,7 @@ const txt = { type: "STRING", nullable: true } as const, num = { type: "NUMBER",
 const obj = (properties: Record<string, unknown>, required = Object.keys(properties)) => ({ type: "OBJECT", properties, required });
 const ESQUEMA = obj({
   emisor: obj({ nombre: txt, cuit: txt, condicion_iva: { type: "STRING", nullable: true, enum: ["responsable_inscripto", "monotributo", "exento", "consumidor_final"] }, direccion: txt }),
+  receptor: obj({ nombre: txt, cuit: txt }),
   tipo: { type: "STRING", enum: TIPOS_COMPROBANTE.map(([k]) => k) },
   punto_venta: num, numero: num, fecha: txt, fecha_vencimiento: txt, cae: txt,
   neto: num, iva: num, percepciones: num, otros: num, total: num,
@@ -42,5 +44,5 @@ export async function leerComprobante(buf: Buffer, mime: string): Promise<Compro
   if (j.candidates?.[0]?.finishReason === "MAX_TOKENS") throw new Error("El comprobante es demasiado largo y la lectura quedó incompleta. Subilo por partes.");
   if (!texto) throw new Error("La IA no devolvió resultados.");
   const d = JSON.parse(texto) as ComprobanteLeido;
-  return { ...d, emisor: d.emisor ?? { nombre: null, cuit: null, condicion_iva: null, direccion: null }, items: (d.items ?? []).filter((i) => i.descripcion?.trim()) };
+  return { ...d, emisor: d.emisor ?? { nombre: null, cuit: null, condicion_iva: null, direccion: null }, receptor: d.receptor ?? { nombre: null, cuit: null }, items: (d.items ?? []).filter((i) => i.descripcion?.trim()) };
 }
