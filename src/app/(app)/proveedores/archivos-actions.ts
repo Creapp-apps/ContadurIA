@@ -66,6 +66,7 @@ export async function guardarPrecios(proveedorId: string, filas: FilaCarga[]): P
     const { error } = await ctx.supabase.from("proveedor_precios").insert(altas);
     if (error) return { ok: false, message: `Se actualizaron ${actualizados} productos, pero no pudimos agregar los nuevos.` };
   }
+  revalidatePath("/proveedores");
   return { ok: true, nuevos: altas.length, actualizados, sinCambios, sinPermiso: bloqueados };
 }
 
@@ -73,7 +74,9 @@ export async function eliminarPrecio(id: string): Promise<Resultado> {
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return sinPermiso;
   const { error } = await ctx.supabase.from("proveedor_precios").delete().eq("id", id);
-  return error ? { ok: false, message: "No pudimos eliminar el producto." } : { ok: true };
+  if (error) return { ok: false, message: "No pudimos eliminar el producto." };
+  revalidatePath("/proveedores");
+  return { ok: true };
 }
 
 /** Vacía la lista del proveedor para cargar una nueva. Los pedidos y el historial de cambios no se tocan. */
@@ -139,6 +142,7 @@ export async function guardarPrecioManual(proveedorId: string, fila: { id?: stri
     ? await ctx.supabase.from("proveedor_precios").update(datos).eq("id", fila.id).eq("proveedor_id", proveedorId).select("id")
     : await ctx.supabase.from("proveedor_precios").insert({ ...datos, org_id: ctx.orgId, proveedor_id: proveedorId }).select("id");
   if (error || !data?.length) return { ok: false, message: "No pudimos guardar el precio." };
+  revalidatePath("/proveedores");
   return { ok: true };
 }
 
