@@ -1,7 +1,7 @@
 "use client";
 import { motion } from "motion/react";
 import { ChevronDown, CircleCheck, Eye, FileText, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { eliminarDocumento, listarDocumentos, marcarControlado, cambiarCategoria, prepararSubida, registrarDocumento, urlDocumento, type Documento } from "@/app/(app)/proveedores/archivos-actions";
 import { listarComprobantes, type Comprobante } from "@/app/(app)/proveedores/comprobantes-actions";
 import { Select } from "@/components/ui/select";
@@ -20,8 +20,23 @@ const MAX = 10 * 1024 * 1024;
 const nombreTipo = (t: string) => TIPOS_DOCUMENTO.find(([k]) => k === t)?.[1] ?? "Sin categoría";
 const tamano = (b: number) => (b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`);
 
-export function PestanaDocumentos({ proveedorId, puedeEscribir, activa }: { proveedorId: string; puedeEscribir: boolean; activa: boolean }) {
-  const [docs, setDocs] = useState<Documento[] | null>(null);
+/** En un proveedor nuevo los archivos esperan acá; el formulario los sube cuando ya existe. Devuelve los que fallaron. */
+export type DocumentosPendientes = { subirA: (proveedorId: string) => Promise<string[]> };
+
+/** Sube el archivo al legajo. Si algo falla, lanza el motivo y no deja el archivo suelto. */
+async function guardarArchivo(proveedorId: string, file: File, tipo: string) {
+  const prep = await prepararSubida(proveedorId, file.name);
+  if (!prep.ok || !prep.path) throw new Error(prep.message);
+  const sb = createClient();
+  const { error } = await sb.storage.from("proveedores-docs").upload(prep.path, file, { contentType: file.type || undefined });
+  if (error) throw new Error("No se pudo subir el archivo.");
+  const reg = await registrarDocumento({ proveedorId, path: prep.path, nombre: file.name, tipo, mime: file.type, tamano: file.size, fecha: new Date().toISOString().slice(0, 10) });
+  if (!reg.ok) { await sb.storage.from("proveedores-docs").remove([prep.path]); throw new Error(reg.message); }
+}
+
+export function PestanaDocumentos({ proveedorId = "", puedeEscribir, activa, ref }: { /** Vacío mientras el proveedor todavía no se creó. */ proveedorId?: string; puedeEscribir: boolean; activa: boolean; ref?: React.Ref<DocumentosPendientes> }) {
+  const enEspera = useRef(new Map<string, { file: File; tipo: string }>());
+  const [docs, setDocs] = useState<Documento[] | null>(proveedorId ? null : []);
   const [cargas, setCargas] = useState<CargaArchivo[]>([]);
   const [tipo, setTipo] = useState("otro");
   const [filtro, setFiltro] = useState("todos");
@@ -31,6 +46,7 @@ export function PestanaDocumentos({ proveedorId, puedeEscribir, activa }: { prov
   const [abierto, setAbierto] = useState<string | null>(null);
 
   const recargar = useCallback(() => {
+    if (!proveedorId) return;
     void listarDocumentos(proveedorId).then(setDocs);
     void listarComprobantes(proveedorId).then(setComprobantes);
   }, [proveedorId]);
@@ -45,15 +61,14 @@ export function PestanaDocumentos({ proveedorId, puedeEscribir, activa }: { prov
     const id = crypto.randomUUID();
     setCargas((c) => [...c, { id, nombre: file.name, tamano: file.size, progreso: 8, estado: "procesando" }]);
     if (file.size > MAX) { actualizar(id, { estado: "error", detalle: "Supera los 10 MB." }); return; }
+    if (!proveedorId) {
+      enEspera.current.set(id, { file, tipo: tipoDoc });
+      actualizar(id, { estado: "listo", progreso: 100, detalle: `Se sube al crear el proveedor · ${nombreTipo(tipoDoc)}` });
+      return;
+    }
     timers.current.set(id, setInterval(() => setCargas((c) => c.map((x) => (x.id === id && x.progreso < 90 ? { ...x, progreso: x.progreso + Math.max(1, (90 - x.progreso) / 8) } : x))), 300));
     try {
-      const prep = await prepararSubida(proveedorId, file.name);
-      if (!prep.ok || !prep.path) throw new Error(prep.message);
-      const sb = createClient();
-      const { error } = await sb.storage.from("proveedores-docs").upload(prep.path, file, { contentType: file.type || undefined });
-      if (error) throw new Error("No se pudo subir el archivo.");
-      const reg = await registrarDocumento({ proveedorId, path: prep.path, nombre: file.name, tipo: tipoDoc, mime: file.type, tamano: file.size, fecha: new Date().toISOString().slice(0, 10) });
-      if (!reg.ok) { await sb.storage.from("proveedores-docs").remove([prep.path]); throw new Error(reg.message); }
+      await guardarArchivo(proveedorId, file, tipoDoc);
       frenar(id); actualizar(id, { estado: "listo", progreso: 100, detalle: `Guardado · ${nombreTipo(tipoDoc)}` });
       recargar();
       setTimeout(() => setCargas((c) => c.filter((x) => x.id !== id)), 3500);
@@ -61,6 +76,15 @@ export function PestanaDocumentos({ proveedorId, puedeEscribir, activa }: { prov
       frenar(id); actualizar(id, { estado: "error", detalle: e instanceof Error && e.message ? e.message : "No se pudo subir el archivo." });
     }
   }
+
+  useImperativeHandle(ref, () => ({
+    async subirA(id: string) {
+      const fallidos: string[] = [];
+      for (const { file, tipo: t } of enEspera.current.values()) await guardarArchivo(id, file, t).catch(() => fallidos.push(file.name));
+      enEspera.current.clear();
+      return fallidos;
+    },
+  }));
 
   async function ver(d: Documento) {
     const w = window.open("", "_blank"); // se abre antes del await para que el navegador no lo bloquee
@@ -100,12 +124,12 @@ export function PestanaDocumentos({ proveedorId, puedeEscribir, activa }: { prov
             <span className="text-sm text-ink-60">Categoría de lo que subas</span>
             <Select value={tipo} onChange={setTipo} options={TIPOS_DOCUMENTO} placeholder={null} className="w-56" aria-label="Categoría" />
           </div>
-          <ZonaCarga archivos={cargas} onArchivos={(f) => f.forEach((x) => subir(x, tipo))} onQuitar={(id) => { frenar(id); setCargas((c) => c.filter((x) => x.id !== id)); }}
+          <ZonaCarga archivos={cargas} onArchivos={(f) => f.forEach((x) => subir(x, tipo))} onQuitar={(id) => { frenar(id); enEspera.current.delete(id); setCargas((c) => c.filter((x) => x.id !== id)); }}
             titulo="Arrastrá cualquier documento del proveedor" ayuda="Cualquier tipo de archivo de hasta 10 MB: facturas, comprobantes, remitos, contratos… Los guarda tal cual, sin análisis automático. La categoría la elegís vos y la podés cambiar después." />
         </div>
       )}
 
-      <section>
+      {proveedorId && <section>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <h3 className="mr-auto text-xs font-semibold uppercase tracking-wide text-ink-40">
             Legajo{docs ? ` · ${docs.length} documentos` : ""}{pendientes > 0 && <span className="ml-2 rounded-full bg-[#c2410c]/10 px-2 py-0.5 normal-case tracking-normal text-[#c2410c]">{pendientes} sin controlar</span>}
@@ -157,7 +181,7 @@ export function PestanaDocumentos({ proveedorId, puedeEscribir, activa }: { prov
               {visibles.length === 0 && <p className="p-6 text-center text-ink-40">No hay documentos de este tipo.</p>}
             </ul>
           )}
-      </section>
+      </section>}
 
       {sinArchivo.length > 0 && (
         <section>

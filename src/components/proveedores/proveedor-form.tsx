@@ -1,7 +1,7 @@
 "use client";
 import { TriangleAlert } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { startTransition, useActionState, useEffect, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InputMask } from "@/components/ui/input-mask";
@@ -9,12 +9,15 @@ import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { MASCARAS, type Mascara } from "@/lib/mascaras";
 import { guardarProveedor, type FormState } from "@/app/(app)/proveedores/actions";
-import { AJUSTES_POR_CONDICION, FIJOS_PROVEEDOR, GRUPO_DEFECTO, SECCIONES_FIJAS, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
+import { AJUSTES_POR_CONDICION, BLOQUEADOS_SIN_FACTURA, FIJOS_PROVEEDOR, GRUPO_DEFECTO, SECCIONES_FIJAS, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
 import { EMITE, sinFacturaLegal } from "@/lib/facturas";
 import { CONDICIONES_IVA, TIPOS } from "@/lib/proveedor-schema";
 import type { Fila } from "./proveedores-view";
-import { PestanaDocumentos } from "./pestana-documentos";
-import { PestanaPrecios } from "./pestana-precios";
+import { PestanaDocumentos, type DocumentosPendientes } from "./pestana-documentos";
+import { PestanaPrecios, type FilaNueva, type PreciosPendientes } from "./pestana-precios";
+import { guardarPrecios } from "@/app/(app)/proveedores/archivos-actions";
+import { reglaIva } from "@/lib/iva";
+import { avisar } from "@/lib/confirmar";
 
 const ROJO = " border-[#c0392b] bg-[#c0392b]/[.04] ring-2 ring-[#c0392b]/25";
 const baseSinAncho = "h-10 rounded-lg border border-line bg-white px-3 outline-none transition-shadow placeholder:text-ink-40 focus:ring-2 focus:ring-ink/20";
@@ -120,6 +123,8 @@ const pesosDefecto = (v: string | number | null | undefined) => {
   return Number.isFinite(n) ? "$" + n.toLocaleString("es-AR", { maximumFractionDigits: 2 }) : String(v);
 };
 
+const SIN_DEFINIR = [["", "Sin definir"]] as const;
+
 function Selector({ name, label, opciones, defaultValue, errors, requerido, onChange, valorFijo, nota }: { name: string; label: string; opciones: readonly (readonly [string, string])[]; defaultValue?: string | null; errors?: Record<string, string>; requerido?: boolean; onChange?: (v: string) => void; /** Si se pasa, el campo queda bloqueado con ese valor. */ valorFijo?: string; nota?: string }) {
   const err = errors?.[name];
   return (
@@ -146,11 +151,18 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
   const [condIva, setCondIva] = useState(proveedor?.condicion_iva ?? "");
   const [pestana, setPestana] = useState<Pestana>("datos");
   const [emite, setEmite] = useState(proveedor?.emite ?? "");
+  // Para un proveedor nuevo, la lista se revisa con lo que se va eligiendo en el formulario.
+  const [elegidos, setElegidos] = useState<Record<string, string>>({});
+  const [usd, setUsd] = useState(proveedor?.cotiza_usd ?? false);
+  const precios = useRef<PreciosPendientes>(null);
+  const filasNuevas = useRef<FilaNueva[]>([]);
+  const documentos = useRef<DocumentosPendientes>(null);
   // La factura que emite completa la condición frente al IVA; se puede corregir a mano.
   const elegirEmite = (v: string) => {
     setEmite(v);
     if (v === "factura_a") setCondIva("responsable_inscripto");
     if (v === "factura_c" && condIva !== "exento") setCondIva("monotributo");
+    if (sinFacturaLegal(v)) setCondIva("");
   };
   const [motivos, setMotivos] = useState<{ campo?: string; texto: string }[] | null>(null);
   const p = proveedor;
@@ -175,6 +187,14 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
   });
   const [state, action, pending] = useActionState(async (prev: FormState, fd: FormData) => {
     const r = await guardarProveedor(prev, fd);
+    if (r.ok && r.id && filasNuevas.current.length) {
+      const lista = await guardarPrecios(r.id, filasNuevas.current).catch(() => ({ ok: false }));
+      if (!lista.ok) void avisar("El proveedor se creó, pero la lista no se guardó", "Entrá al proveedor y volvé a subirla en «Lista de precios».");
+    }
+    if (r.ok && r.id && !p && documentos.current) {
+      const fallidos = await documentos.current.subirA(r.id);
+      if (fallidos.length) void avisar("El proveedor se creó, pero faltó subir archivos", `Volvé a subirlos en «Documentos»: ${fallidos.join(", ")}.`);
+    }
     if (r.ok) onDone();
     else avisarErrores(r.errors, r.message);
     return r;
@@ -191,7 +211,8 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
       case "emite": return <Selector key={k} name={k} label={L(k)} opciones={EMITE} defaultValue={p?.emite} onChange={elegirEmite}
         nota={sinFacturaLegal(emite) ? "Sus compras van a figurar en Facturas pendientes hasta que mande una factura válida." : undefined} />;
       // La clave cambia cuando el preset completa la condición, para que la lista muestre el valor nuevo.
-      case "condicion_iva": return <Selector key={`${k}-${condIva}`} name={k} label={L(k)} opciones={CONDICIONES_IVA} defaultValue={condIva} onChange={setCondIva} />;
+      case "condicion_iva": if (sinFacturaLegal(emite)) return <Selector key={`${k}-bloqueado`} name={k} label={L(k)} opciones={SIN_DEFINIR} valorFijo="" />;
+        return <Selector key={`${k}-${condIva}`} name={k} label={L(k)} opciones={CONDICIONES_IVA} defaultValue={condIva} onChange={setCondIva} />;
       case "telefono": return <CampoTelefono key={k} name={k} label={L(k)} errors={e} defaultValue={p?.telefono} />;
       case "email": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.email} mascara="email" />;
       case "compra_minima": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={pesosDefecto(p?.compra_minima)} mascara="pesos" />;
@@ -214,6 +235,8 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
   const propio = (c: CampoDef): React.ReactNode => {
     const actual = (p?.campos_extra as Record<string, unknown> | null)?.[c.clave];
     const name = `x_${c.clave}`;
+    if (sinFacturaLegal(emite) && BLOQUEADOS_SIN_FACTURA.includes(c.clave))
+      return <Selector key={`${c.clave}-bloqueado`} name={name} label={c.etiqueta} opciones={SIN_DEFINIR} valorFijo="" nota="Fijo: sin factura válida no hay IVA que discriminar." />;
     const etiqueta = c.etiqueta + (c.obligatorio ? " *" : "");
     if (c.tipo_dato === "booleano") return <Checkbox key={c.clave} className="items-center pt-6" name={name} defaultChecked={actual === true} label={c.etiqueta} />;
     if (c.tipo_dato === "lista") {
@@ -224,7 +247,7 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
       if (fijo && c.opciones.includes(fijo.valor))
         return <Selector key={c.clave} name={name} label={etiqueta} opciones={opciones} valorFijo={fijo.valor} nota={fijo.nota} />;
       const huerfano = typeof actual === "string" && actual && !c.opciones.includes(actual) ? [[actual, `${actual} (ya no está en la lista)`] as const] : [];
-      return <Selector key={c.clave} name={name} label={etiqueta} opciones={[...opciones, ...huerfano]} defaultValue={actual == null ? "" : String(actual)} errors={e} requerido={c.obligatorio} />;
+      return <Selector key={c.clave} name={name} label={etiqueta} opciones={[...opciones, ...huerfano]} onChange={(v) => setElegidos((x) => ({ ...x, [c.clave]: v }))} defaultValue={actual == null ? "" : String(actual)} errors={e} requerido={c.obligatorio} />;
     }
     return <Campo key={c.clave} name={name} label={etiqueta} errors={e} defaultValue={actual == null ? "" : String(actual)}
       type={c.tipo_dato === "fecha" ? "date" : "text"} mascara={c.tipo_dato === "entero" ? "entero" : c.tipo_dato === "decimal" ? "cantidad" : undefined} required={c.obligatorio} />;
@@ -266,7 +289,13 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
           return;
         }
         setCliente({}); setMotivos(null);
-        startTransition(() => action(fd));
+        if (p) { startTransition(() => action(fd)); return; }
+        void (async () => {
+          const filas = precios.current ? await precios.current.preparar() : [];
+          if (!filas) { setPestana("precios"); return; }
+          filasNuevas.current = filas;
+          startTransition(() => action(fd));
+        })();
       }}
       onKeyDown={(ev) => {
         // Enter salta a la siguiente celda en vez de guardar (en los campos de texto; los botones y listas siguen igual).
@@ -282,12 +311,10 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
       {p && <input type="hidden" name="id" value={p.id} />}
       <div role="tablist" aria-label="Secciones del proveedor" className="flex gap-1 border-b border-line px-6">
         {PESTANAS.map((t) => {
-          const bloqueada = !p && (t.id === "precios" || t.id === "documentos");
           return (
-            <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} aria-selected={pestana === t.id} aria-controls={`panel-${t.id}`} disabled={bloqueada}
-              title={bloqueada ? "Guardá el proveedor para habilitar esta sección" : undefined}
+            <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} aria-selected={pestana === t.id} aria-controls={`panel-${t.id}`}
               onClick={() => setPestana(t.id)}
-              className={cn("relative h-10 px-3 text-sm outline-none transition-colors focus-visible:text-ink disabled:cursor-not-allowed disabled:opacity-40", pestana === t.id ? "font-medium text-ink" : "text-ink-60 hover:text-ink")}>
+              className={cn("relative h-10 px-3 text-sm outline-none transition-colors focus-visible:text-ink ", pestana === t.id ? "font-medium text-ink" : "text-ink-60 hover:text-ink")}>
               {t.titulo}
               {pestana === t.id && <motion.span layoutId="tab-prov" className="absolute inset-x-1 -bottom-px h-0.5 rounded-full bg-ink" />}
             </button>
@@ -295,10 +322,12 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
         })}
       </div>
       <div role="tabpanel" id="panel-precios" aria-labelledby="tab-precios" hidden={pestana !== "precios"} className="flex-1 overflow-auto px-6 py-6">
-        {p && <PestanaPrecios proveedorId={p.id} puedeEscribir usd={p.cotiza_usd} />}
+        {p ? <PestanaPrecios proveedorId={p.id} puedeEscribir usd={p.cotiza_usd} />
+          : <PestanaPrecios ref={precios} puedeEscribir usd={usd} reglaNueva={reglaIva({ condicion_iva: condIva || null, emite: emite || null, campos_extra: elegidos })} />}
       </div>
       <div role="tabpanel" id="panel-documentos" aria-labelledby="tab-documentos" hidden={pestana !== "documentos"} className="flex-1 overflow-auto px-6 py-6">
-        {p && <PestanaDocumentos proveedorId={p.id} puedeEscribir activa={pestana === "documentos"} />}
+        {p ? <PestanaDocumentos proveedorId={p.id} puedeEscribir activa={pestana === "documentos"} />
+          : <PestanaDocumentos ref={documentos} puedeEscribir activa={false} />}
       </div>
       {(["datos", "comercial"] as const).map((id) => (
         <div key={id} role="tabpanel" id={`panel-${id}`} aria-labelledby={`tab-${id}`} hidden={pestana !== id} className={cn("flex-1 space-y-6 overflow-auto px-6 pb-6 pt-5", pestana !== id && "hidden")}>
@@ -308,7 +337,7 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
               <div className="grid grid-cols-2 gap-3">{s.items}</div>
               {s.titulo === "Condiciones comerciales" && (
                 <label className="flex items-start gap-2 rounded-xl bg-wash p-3 text-sm">
-                  <input type="checkbox" name="cotiza_usd" defaultChecked={p?.cotiza_usd} className="mt-0.5 size-4 accent-ink" />
+                  <input type="checkbox" name="cotiza_usd" defaultChecked={p?.cotiza_usd} onChange={(ev) => setUsd(ev.target.checked)} className="mt-0.5 size-4 accent-ink" />
                   <span>Cotiza en dólares<span className="block text-xs text-ink-40">Su lista de precios está en US$. Se le paga en pesos al dólar blue vendedor del día de cada pago.</span></span>
                 </label>
               )}
@@ -316,7 +345,7 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
           ))}
         </div>
       ))}
-      <div className={cn("flex items-center gap-3 border-t border-line px-6 py-4", pestana !== "datos" && pestana !== "comercial" && "hidden")}>
+      <div className={cn("flex items-center gap-3 border-t border-line px-6 py-4", pestana !== "datos" && pestana !== "comercial" && !!p && "hidden")}>
         <button type="button" onClick={onCancel} className="ml-auto h-10 rounded-lg px-4 text-ink-60 transition-colors hover:bg-wash">Cancelar</button>
         <button type="submit" disabled={pending} className="h-10 rounded-lg bg-ink px-5 font-medium text-white disabled:opacity-60">
           {pending ? "Guardando…" : p ? "Guardar cambios" : "Crear proveedor"}

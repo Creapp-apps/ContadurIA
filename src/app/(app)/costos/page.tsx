@@ -49,7 +49,7 @@ async function Datos() {
     if (data.length < 1000) break;
   }
   for (let desde = 0; ; desde += 1000) {
-    const { data, error } = await supabase.from("proveedor_precios").select("id, proveedor_id, codigo, producto, precio, incluye_iva, iva_alicuota, created_at, proveedores(condicion_iva, campos_extra, cotiza_usd)").order("id").range(desde, desde + 999);
+    const { data, error } = await supabase.from("proveedor_precios").select("id, proveedor_id, codigo, producto, precio, incluye_iva, iva_alicuota, created_at, proveedores(condicion_iva, campos_extra, emite, cotiza_usd)").order("id").range(desde, desde + 999);
     if (error) throw new Error("No pudimos leer las listas de precios.");
     lista_precios.push(...data.filter((l) => !l.proveedores?.cotiza_usd || dolar).map((l) => ({ proveedorId: l.proveedor_id, codigo: l.codigo, producto: l.producto, precio: precioFinal(l, l.proveedores ? reglaIva(l.proveedores) : REGLA_SIN_DATOS) * (l.proveedores?.cotiza_usd ? dolar!.venta : 1), vigenteDesde: cambios.get(l.id) ?? l.created_at })));
     if (data.length < 1000) break;

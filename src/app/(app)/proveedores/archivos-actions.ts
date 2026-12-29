@@ -77,7 +77,7 @@ export async function eliminarPrecio(id: string): Promise<Resultado> {
 
 export async function contextoPrecios(proveedorId: string): Promise<{ admin: boolean; regla: ReglaIva }> {
   const ctx = await getContext();
-  const { data } = await ctx.supabase.from("proveedores").select("condicion_iva, campos_extra").eq("id", proveedorId).maybeSingle();
+  const { data } = await ctx.supabase.from("proveedores").select("condicion_iva, campos_extra, emite").eq("id", proveedorId).maybeSingle();
   return { admin: ctx.esAdmin, regla: data ? reglaIva(data) : REGLA_SIN_DATOS };
 }
 

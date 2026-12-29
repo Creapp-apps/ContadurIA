@@ -16,6 +16,7 @@ import { Select } from "@/components/ui/select";
 import { inputCls } from "@/components/ui/fields";
 import { Badge, btnGhost, btnPrimary } from "@/components/ui/page";
 import { CONDICIONES_SIN_DISCRIMINAR } from "@/lib/campos";
+import { sinFacturaLegal } from "@/lib/facturas";
 import { confirmar } from "@/lib/confirmar";
 import { fechaCorta, formatARS } from "@/lib/format";
 import { conIva, estadoIva, precioFinal, REGLA_SIN_DATOS, sinIva, type ReglaIva } from "@/lib/iva";
@@ -38,7 +39,7 @@ type Pedido = Database["public"]["Tables"]["pedidos_compra"]["Row"] & {
   items: Database["public"]["Tables"]["pedido_items"]["Row"][];
   impuestos: Database["public"]["Tables"]["impuestos_pedido"]["Row"][];
 };
-type Prov = { id: string; nombre: string; cotiza_usd: boolean; condicion_iva: string | null; plazo_pago_dias: number | null; regla: ReglaIva };
+type Prov = { id: string; nombre: string; cotiza_usd: boolean; condicion_iva: string | null; emite: string | null; plazo_pago_dias: number | null; regla: ReglaIva };
 type Prod = { id: string; sku: string; nombre: string; color: string | null; costo_actual: number };
 type Item = { key: string; lista_id: string; producto_id: string; codigo_proveedor: string; descripcion: string; color: string; precio: string; cantidad: string; iva: string; bruto?: number };
 type Imp = { key: string; tipo: string; descripcion: string; monto: string; recuperable: boolean };
@@ -167,7 +168,9 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
     setProveedorId(id);
     const p = proveedores.find((x) => x.id === id);
     if (!!p?.cotiza_usd !== enDolares) setItems((xs) => xs.map((x) => ({ ...x, precio: "", bruto: undefined })));
-    if (p?.condicion_iva) setCondicion(p.condicion_iva);
+    if (sinFacturaLegal(p?.emite ?? null)) setCondicion("sin_factura");
+    else if (p?.condicion_iva) setCondicion(p.condicion_iva);
+    else if (condicion === "sin_factura") setCondicion("");
   };
 
   const guardar = () => {
@@ -252,7 +255,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
           </div>
           <div>
             <label htmlFor="cond" className="mb-1 block text-xs text-ink-60">Condición IVA del proveedor</label>
-            <Select id="cond" value={condicion} onChange={setCondicion} options={[["responsable_inscripto", "Responsable inscripto"], ["monotributo", "Monotributo"], ["exento", "Exento"], ["consumidor_final", "Consumidor final"]]} />
+            <Select id="cond" value={condicion} onChange={setCondicion} disabled={condicion === "sin_factura"} options={[...(condicion === "sin_factura" ? [["sin_factura", "Sin definir (sin factura válida)"] as const] : []), ["responsable_inscripto", "Responsable inscripto"], ["monotributo", "Monotributo"], ["exento", "Exento"], ["consumidor_final", "Consumidor final"]]} />
           </div>
         </section>
 

@@ -1,7 +1,7 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
 import { ClipboardPaste, Download, History, Pencil, Plus, Search, Sparkles, Tag, Trash2 } from "lucide-react";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { contextoPrecios, eliminarPrecio, guardarPrecios, marcarIvaLista, listarPrecios, type Precio } from "@/app/(app)/proveedores/archivos-actions";
 import { InputMask } from "@/components/ui/input-mask";
 import { FilaEdicion, FilaHistorial } from "./precio-manual";
@@ -20,9 +20,13 @@ const celda = "h-9 w-full rounded-md border border-transparent bg-transparent px
 const MAX = 4 * 1024 * 1024;
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.csv,application/pdf,image/jpeg,image/png,image/webp";
 
-export function PestanaPrecios({ proveedorId, puedeEscribir, usd = false }: { proveedorId: string; puedeEscribir: boolean; usd?: boolean }) {
+export type FilaNueva = Parameters<typeof guardarPrecios>[1][number];
+/** En un proveedor nuevo, el formulario pide las filas revisadas y las guarda junto con él. `null` = falta corregir algo. */
+export type PreciosPendientes = { preparar: () => Promise<FilaNueva[] | null> };
+
+export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, reglaNueva, ref }: { /** Vacío mientras el proveedor todavía no se creó. */ proveedorId?: string; puedeEscribir: boolean; usd?: boolean; reglaNueva?: ReglaIva; ref?: React.Ref<PreciosPendientes> }) {
   const precioTxt = (n: number) => (usd ? formatUsd(Number(n)) : formatPesos(n));
-  const [guardados, setGuardados] = useState<Precio[] | null>(null);
+  const [guardados, setGuardados] = useState<Precio[] | null>(proveedorId ? null : []);
   const [cargas, setCargas] = useState<CargaArchivo[]>([]);
   const [borrador, setBorrador] = useState<Borrador[]>([]);
   const [guardando, setGuardando] = useState(false);
@@ -30,10 +34,11 @@ export function PestanaPrecios({ proveedorId, puedeEscribir, usd = false }: { pr
   const [modoTexto, setModoTexto] = useState(false);
   const [texto, setTexto] = useState("");
   const [admin, setAdmin] = useState(false);
-  const [regla, setRegla] = useState<ReglaIva>(REGLA_SIN_DATOS);
+  const [reglaGuardada, setRegla] = useState<ReglaIva>(REGLA_SIN_DATOS);
+  const regla = proveedorId ? reglaGuardada : reglaNueva ?? REGLA_SIN_DATOS;
   const [editando, setEditando] = useState<string | null>(null); // id del producto, o "nuevo"
   const [historial, setHistorial] = useState<string | null>(null);
-  useEffect(() => { void contextoPrecios(proveedorId).then((c) => { setAdmin(c.admin); setRegla(c.regla); }); }, [proveedorId, guardados]);
+  useEffect(() => { if (proveedorId) void contextoPrecios(proveedorId).then((c) => { setAdmin(c.admin); setRegla(c.regla); }); }, [proveedorId, guardados]);
   // Lo que eligió la persona; si no tocó nada, lo que dice el documento; si no, lo habitual del proveedor.
   // Producto ya cargado que esta fila actualiza ("" = es nuevo). La persona puede corregirlo.
   const destinoDe = (b: Borrador) => {
@@ -76,8 +81,8 @@ export function PestanaPrecios({ proveedorId, puedeEscribir, usd = false }: { pr
   const terminarEdicion = (guardado: boolean) => { setEditando(null); if (guardado) recargar(); };
   const timers = useRef(new Map<string, ReturnType<typeof setInterval>>());
 
-  const recargar = useCallback(() => { void listarPrecios(proveedorId).then(setGuardados); }, [proveedorId]);
-  useEffect(() => { let vivo = true; void listarPrecios(proveedorId).then((d) => vivo && setGuardados(d)); return () => { vivo = false; }; }, [proveedorId]);
+  const recargar = useCallback(() => { if (proveedorId) void listarPrecios(proveedorId).then(setGuardados); }, [proveedorId]);
+  useEffect(() => { let vivo = true; if (proveedorId) void listarPrecios(proveedorId).then((d) => vivo && setGuardados(d)); return () => { vivo = false; }; }, [proveedorId]);
   useEffect(() => { const t = timers.current; return () => t.forEach(clearInterval); }, []);
 
   const actualizar = (id: string, cambios: Partial<CargaArchivo>) => setCargas((c) => c.map((x) => (x.id === id ? { ...x, ...cambios } : x)));
@@ -126,17 +131,25 @@ export function PestanaPrecios({ proveedorId, puedeEscribir, usd = false }: { pr
 
   const editar = (id: string, c: Partial<Borrador>) => setBorrador((x) => x.map((y) => (y.id === id ? { ...y, ...c } : y)));
 
-  async function guardar() {
+  /** Valida lo revisado y lo deja listo para guardar. */
+  async function preparar(): Promise<FilaNueva[] | null> {
     const filas = borrador.map((b) => {
       const id = destinoDe(b) || null;
       return { id, renombrar: !!id && b.id_planilla === id, codigo: b.codigo.trim() || null, colores: b.colores.split(",").map((c) => c.trim()).filter(Boolean), producto: b.producto, unidad: b.unidad || null, precio: parsePesos(b.precio), precio_venta_sugerido: b.venta, ...deCodigoIva(ivaDe(b)), origen: b.origen };
     });
-    if (filas.some((f) => !f.producto.trim() || Number.isNaN(f.precio))) { await avisar("Revisá la lista", "Hay productos sin nombre o con un precio inválido. Corregilos o quitalos antes de guardar."); return; }
-    if (filas.some((f) => !f.id && f.incluye_iva == null)) { await avisar("Falta el IVA", "Indicá en cada producto nuevo si el precio ya incluye IVA o hay que sumarlo."); return; }
+    if (filas.some((f) => !f.producto.trim() || Number.isNaN(f.precio))) { await avisar("Revisá la lista", "Hay productos sin nombre o con un precio inválido. Corregilos o quitalos antes de guardar."); return null; }
+    if (filas.some((f) => !f.id && f.incluye_iva == null)) { await avisar("Falta el IVA", "Indicá en cada producto nuevo si el precio ya incluye IVA o hay que sumarlo."); return null; }
     const destinos = filas.flatMap((f) => (f.id ? [f.id] : []));
-    if (new Set(destinos).size !== destinos.length) { await avisar("Hay filas repetidas", "Dos filas actualizan el mismo producto. Quitá una o cambiá a qué producto corresponde."); return; }
+    if (new Set(destinos).size !== destinos.length) { await avisar("Hay filas repetidas", "Dos filas actualizan el mismo producto. Quitá una o cambiá a qué producto corresponde."); return null; }
     const dudosos = borrador.filter((b) => b.venta != null && !b.rotulados).length;
-    if (dudosos && !(await confirmar({ titulo: "Revisá cuál es el precio de compra", mensaje: `${dudosos === 1 ? "1 producto tiene" : `${dudosos} productos tienen`} dos precios y el archivo no dice cuál es cuál. Tomamos como compra el que ves en la columna Precio; el otro queda como venta sugerida.`, confirmar: "Los precios de compra están bien" }))) return;
+    if (dudosos && !(await confirmar({ titulo: "Revisá cuál es el precio de compra", mensaje: `${dudosos === 1 ? "1 producto tiene" : `${dudosos} productos tienen`} dos precios y el archivo no dice cuál es cuál. Tomamos como compra el que ves en la columna Precio; el otro queda como venta sugerida.`, confirmar: "Los precios de compra están bien" }))) return null;
+    return filas;
+  }
+  useImperativeHandle(ref, () => ({ preparar }));
+
+  async function guardar() {
+    const filas = await preparar();
+    if (!filas) return;
     setGuardando(true);
     const r = await guardarPrecios(proveedorId, filas).catch(() => ({ ok: false as const, message: "Falló la conexión. Probá de nuevo.", nuevos: 0, actualizados: 0, sinCambios: 0, sinPermiso: 0 }));
     setGuardando(false);
@@ -236,7 +249,7 @@ export function PestanaPrecios({ proveedorId, puedeEscribir, usd = false }: { pr
             </div>
             <div className="mt-3 flex justify-end gap-2">
               <button type="button" onClick={() => { setBorrador([]); setCargas([]); }} className="h-10 rounded-lg px-4 text-ink-60 hover:bg-white">Descartar</button>
-              <button type="button" disabled={guardando || guardados === null} onClick={guardar} className="h-10 rounded-lg bg-ink px-5 font-medium text-white disabled:opacity-60">{guardando ? "Guardando…" : `Guardar ${borrador.length} ${borrador.length === 1 ? "producto" : "productos"}`}</button>
+              {!proveedorId ? <p className="self-center text-sm text-ink-60">Se guardan al tocar «Crear proveedor».</p> : <button type="button" disabled={guardando || guardados === null} onClick={guardar} className="h-10 rounded-lg bg-ink px-5 font-medium text-white disabled:opacity-60">{guardando ? "Guardando…" : `Guardar ${borrador.length} ${borrador.length === 1 ? "producto" : "productos"}`}</button>}
             </div>
           </motion.section>
         )}

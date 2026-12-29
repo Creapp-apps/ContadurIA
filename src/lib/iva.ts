@@ -1,8 +1,9 @@
 import { CONDICIONES_SIN_DISCRIMINAR } from "./campos";
+import { sinFacturaLegal } from "./facturas";
 
 /** Regla de IVA de un proveedor, según su condición y sus campos «habituales». */
 export type ReglaIva = { siempreIncluido: boolean; incluidoPorDefecto: boolean | null; alicuota: number };
-type ProveedorIva = { condicion_iva: string | null; campos_extra: unknown };
+type ProveedorIva = { condicion_iva: string | null; campos_extra: unknown; emite?: string | null };
 type PrecioIva = { precio: number; incluye_iva: boolean | null; iva_alicuota: number | null };
 
 export const REGLA_SIN_DATOS: ReglaIva = { siempreIncluido: false, incluidoPorDefecto: null, alicuota: 21 };
@@ -13,8 +14,8 @@ export function reglaIva(p: ProveedorIva): ReglaIva {
   const texto = String(extra.alicuota_habitual_de_iva ?? "");
   const numero = Number(texto.replace("%", "").replace(",", ".").trim());
   return {
-    // Monotributo, exento y consumidor final no discriminan IVA: su precio ya es el final.
-    siempreIncluido: CONDICIONES_SIN_DISCRIMINAR.includes(p.condicion_iva ?? ""),
+    // Monotributo, exento, consumidor final y quien no da factura válida no discriminan IVA: su precio ya es el final.
+    siempreIncluido: sinFacturaLegal(p.emite ?? null) || CONDICIONES_SIN_DISCRIMINAR.includes(p.condicion_iva ?? ""),
     incluidoPorDefecto: modalidad.startsWith("con iva") ? true : modalidad.startsWith("sin iva") ? false : null,
     alicuota: texto.toLowerCase() === "exento" ? 0 : texto && Number.isFinite(numero) ? numero : 21,
   };

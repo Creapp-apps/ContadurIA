@@ -1,10 +1,11 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { getContext } from "@/lib/auth";
-import { AJUSTES_POR_CONDICION, opcionesDe } from "@/lib/campos";
+import { AJUSTES_POR_CONDICION, BLOQUEADOS_SIN_FACTURA, opcionesDe } from "@/lib/campos";
+import { sinFacturaLegal } from "@/lib/facturas";
 import { proveedorSchema } from "@/lib/proveedor-schema";
 
-export type FormState = { ok?: boolean; errors?: Record<string, string>; message?: string };
+export type FormState = { ok?: boolean; id?: string; errors?: Record<string, string>; message?: string };
 
 const CAMPOS = Object.keys(proveedorSchema.shape);
 
@@ -24,8 +25,12 @@ export async function guardarProveedor(_: FormState, fd: FormData): Promise<Form
   const { data: defs } = await ctx.supabase.from("campos_personalizados").select("clave, etiqueta, tipo_dato, obligatorio, opciones").eq("entidad", "proveedor").eq("activo", true);
   const extra: Record<string, string | number | boolean | null> = {};
   const errExtra: Record<string, string> = {};
+  // Sin factura válida estos datos quedan sin definir, mande lo que mande el navegador.
+  const sinFactura = sinFacturaLegal(parsed.data.emite);
+  if (sinFactura) parsed.data.condicion_iva = null;
   for (const d of defs ?? []) {
     const name = `x_${d.clave}`;
+    if (sinFactura && BLOQUEADOS_SIN_FACTURA.includes(d.clave)) { extra[d.clave] = null; continue; }
     if (d.tipo_dato === "booleano") { extra[d.clave] = fd.get(name) === "on"; continue; }
     const v = String(fd.get(name) ?? "").trim();
     if (!v) { if (d.obligatorio) errExtra[name] = `${d.etiqueta} es obligatorio.`; extra[d.clave] = null; continue; }
@@ -59,13 +64,13 @@ export async function guardarProveedor(_: FormState, fd: FormData): Promise<Form
     if (actual?.campos_extra && typeof actual.campos_extra === "object" && !Array.isArray(actual.campos_extra)) previo = actual.campos_extra as typeof previo;
   }
   const fila = { ...datos, campos_extra: { ...previo, ...extra } } as typeof parsed.data & { campos_extra: typeof extra };
-  const { error } = id
-    ? await ctx.supabase.from("proveedores").update(fila).eq("id", id)
-    : await ctx.supabase.from("proveedores").insert({ ...fila, org_id: ctx.orgId });
+  const { data: guardado, error } = id
+    ? await ctx.supabase.from("proveedores").update(fila).eq("id", id).select("id").single()
+    : await ctx.supabase.from("proveedores").insert({ ...fila, org_id: ctx.orgId }).select("id").single();
   if (error) return { message: "No pudimos guardar el proveedor. Probá de nuevo." };
 
   revalidatePath("/proveedores");
-  return { ok: true };
+  return { ok: true, id: guardado.id };
 }
 
 export async function cambiarEstado(id: string, estado: "activo" | "inactivo") {

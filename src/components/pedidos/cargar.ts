@@ -6,7 +6,7 @@ import { reglaIva } from "@/lib/iva";
 export async function cargarEditor() {
   const ctx = await getContext();
   const [{ data: proveedores }, { data: productos }, listas, comprados] = await Promise.all([
-    ctx.supabase.from("proveedores").select("id, nombre, condicion_iva, campos_extra, plazo_pago_dias, estado, cotiza_usd").order("nombre"),
+    ctx.supabase.from("proveedores").select("id, nombre, condicion_iva, emite, campos_extra, plazo_pago_dias, estado, cotiza_usd").order("nombre"),
     ctx.supabase.from("productos").select("id, sku, nombre, color, costo_actual").eq("activo", true).order("nombre"),
     todo((d) => ctx.supabase.from("proveedor_precios").select("proveedor_id, producto").order("id").range(d, d + 999)),
     todo((d) => ctx.supabase.from("pedido_items").select("descripcion, pedidos_compra!inner(id, proveedor_id, fecha, estado)")
@@ -20,7 +20,7 @@ export async function cargarEditor() {
     puedeEscribir: ctx.puedeEscribir,
     vende,
     esAdmin: ctx.esAdmin,
-    proveedores: (proveedores ?? []).filter((p) => p.estado === "activo").map(({ campos_extra, ...p }) => ({ ...p, regla: reglaIva({ condicion_iva: p.condicion_iva, campos_extra }) })),
+    proveedores: (proveedores ?? []).filter((p) => p.estado === "activo").map(({ campos_extra, ...p }) => ({ ...p, regla: reglaIva({ condicion_iva: p.condicion_iva, emite: p.emite, campos_extra }) })),
     productos: (productos ?? []).map((p) => ({ ...p, costo_actual: Number(p.costo_actual) })),
   };
 }

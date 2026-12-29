@@ -48,7 +48,10 @@ export function parseOpciones(texto: string): string[] {
 export const opcionesDe = (j: unknown): string[] => (Array.isArray(j) ? j.filter((x): x is string => typeof x === "string") : []);
 
 /** Condiciones fiscales que no discriminan IVA: sus ajustes de IVA vienen fijos. */
-export const CONDICIONES_SIN_DISCRIMINAR = ["monotributo", "exento", "consumidor_final"];
+// «sin_factura» no es una condición fiscal: la llevan las órdenes a proveedores que dan factura X o ninguna (sin crédito fiscal).
+export const CONDICIONES_SIN_DISCRIMINAR = ["monotributo", "exento", "consumidor_final", "sin_factura"];
+/** Con factura X o sin factura, estos ajustes quedan en «Sin definir» y no se pueden elegir. */
+export const BLOQUEADOS_SIN_FACTURA = ["discrimina_iva", "modalidad_habitual_de_precios", "alicuota_habitual_de_iva"];
 const SIN_IVA = {
   discrimina_iva: { valor: "No", nota: "No aplica: este proveedor no discrimina IVA por su condición fiscal." },
   modalidad_habitual_de_precios: { valor: "Con IVA incluido", nota: "Fijo: sin discriminar IVA, el precio ya lo incluye." },

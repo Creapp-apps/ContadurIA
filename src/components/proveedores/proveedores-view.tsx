@@ -16,7 +16,7 @@ import { Importar } from "./importar";
 import { FichaProveedor } from "./ficha";
 import { ProveedorForm } from "./proveedor-form";
 
-export type Fila = Database["public"]["Tables"]["proveedores"]["Row"] & { deuda: number; proximo_vencimiento: string | null };
+export type Fila = Database["public"]["Tables"]["proveedores"]["Row"] & { deuda: number; proximo_vencimiento: string | null; sin_lista: boolean };
 type Filtro = "todos" | "activo" | "inactivo";
 
 const sigla = (n: string) => n.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
@@ -173,7 +173,7 @@ export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas
                     <td className="px-3 py-3">
                       <span className="flex items-center gap-3">
                         <i className="grid size-8 flex-none place-items-center rounded-full bg-snow-violet text-xs font-semibold not-italic">{sigla(f.nombre)}</i>
-                        <span><b className="block font-medium">{f.nombre}</b><span className="text-xs text-ink-40">{f.rubro ?? "Sin rubro"}</span></span>
+                        <span><b className="block font-medium">{f.nombre}</b><span className="text-xs text-ink-40">{f.rubro ?? "Sin rubro"}</span>{f.sin_lista && f.estado === "activo" && <span className="ml-2 whitespace-nowrap rounded-full bg-snow-yellow px-2 py-0.5 text-xs">Falta lista de precios</span>}</span>
                       </span>
                     </td>
                     <td className="px-3 py-3">{f.nombre_contacto ?? <span className="text-ink-40">—</span>}</td>
