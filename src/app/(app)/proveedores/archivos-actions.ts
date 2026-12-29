@@ -86,11 +86,11 @@ const limpiarIva = (f: { incluye_iva: boolean | null; iva_alicuota: number | nul
   iva_alicuota: f.iva_alicuota != null && f.iva_alicuota >= 0 && f.iva_alicuota <= 100 ? f.iva_alicuota : null,
 });
 
-/** Confirma de una vez si toda la lista incluye IVA. */
-export async function marcarIvaLista(proveedorId: string, incluye_iva: boolean, iva_alicuota: number | null): Promise<Resultado> {
+/** Confirma de una vez si toda la lista incluye IVA. Con `todos`, también corrige los que decían lo contrario. */
+export async function marcarIvaLista(proveedorId: string, incluye_iva: boolean, iva_alicuota: number | null, todos = false): Promise<Resultado> {
   const ctx = await getContext();
   if (!ctx.esAdmin) return soloAdmin;
-  const { error } = await ctx.supabase.from("proveedor_precios").update(limpiarIva({ incluye_iva, iva_alicuota })).eq("proveedor_id", proveedorId).is("incluye_iva", null);
+  const { error } = await ctx.supabase.from("proveedor_precios").update(limpiarIva({ incluye_iva, iva_alicuota })).eq("proveedor_id", proveedorId).or(todos ? `incluye_iva.is.null,incluye_iva.neq.${incluye_iva === true}` : "incluye_iva.is.null");
   return error ? { ok: false, message: "No pudimos actualizar la lista." } : { ok: true };
 }
 

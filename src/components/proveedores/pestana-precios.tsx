@@ -8,7 +8,7 @@ import { FilaEdicion, FilaHistorial } from "./precio-manual";
 import { descargarPlanilla, leerPlanilla } from "./planilla-precios";
 import { buscarExistente, sugerirExistente } from "@/lib/cruce-precios";
 import { Select } from "@/components/ui/select";
-import { codigoIva, deCodigoIva, estadoIva, OPCIONES_IVA, precioFinal, REGLA_SIN_DATOS, type ReglaIva } from "@/lib/iva";
+import { codigoIva, deCodigoIva, estadoIva, OPCIONES_IVA, precioFinal, sinIva, REGLA_SIN_DATOS, type ReglaIva } from "@/lib/iva";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ZonaCarga, type CargaArchivo } from "@/components/ui/zona-carga";
 import { avisar, confirmar } from "@/lib/confirmar";
@@ -46,9 +46,9 @@ export function PestanaPrecios({ proveedorId, puedeEscribir, usd = false }: { pr
   const ivaDe = (b: Borrador) => {
     if (regla.siempreIncluido) return "inc";
     if (b.iva) return b.iva;
-    // Si el documento no dice nada, un producto ya cargado conserva su IVA.
+    // Manda el documento; si no aclara, la ficha del proveedor; recién después lo que ya tenía el producto.
     const actual = (guardados ?? []).find((g) => g.id === destinoDe(b));
-    const e = estadoIva({ incluye_iva: b.incluye ?? actual?.incluye_iva ?? null, iva_alicuota: b.alicuota ?? actual?.iva_alicuota ?? null }, regla);
+    const e = estadoIva({ incluye_iva: b.incluye ?? regla.incluidoPorDefecto ?? actual?.incluye_iva ?? null, iva_alicuota: b.alicuota ?? actual?.iva_alicuota ?? null }, regla);
     return codigoIva(e.incluido, e.alicuota);
   };
   const situacion = (b: Borrador): { texto: string; tono: string } => {
@@ -60,6 +60,15 @@ export function PestanaPrecios({ proveedorId, puedeEscribir, usd = false }: { pr
     return ivaDe(b) !== codigoIva(e.incluido, e.alicuota) ? { texto: "Cambia el IVA", tono: "bg-snow-yellow" } : { texto: "Mismo precio", tono: "bg-wash" };
   };
   const sinConfirmar = (guardados ?? []).filter((g) => estadoIva(g, regla).incluido == null).length;
+  // Precios que dicen lo contrario de la ficha del proveedor (por ejemplo, si se cambió después de cargar la lista).
+  const habitual = regla.siempreIncluido ? null : regla.incluidoPorDefecto;
+  const distintos = habitual == null ? 0 : (guardados ?? []).filter((g) => g.incluye_iva != null && g.incluye_iva !== habitual).length;
+  async function igualarFicha() {
+    if (habitual == null) return;
+    if (!(await confirmar({ titulo: "¿Actualizar el IVA de la lista?", mensaje: habitual ? "Todos los precios pasan a «IVA incluido»: el costo neto se calcula dividiendo por la alícuota." : "Todos los precios pasan a «+ IVA»: la alícuota se suma al precio de la lista.", confirmar: "Actualizar la lista" }))) return;
+    const r = await marcarIvaLista(proveedorId, habitual, habitual ? null : regla.alicuota, true);
+    if (!r.ok) await avisar("No se pudo actualizar", r.message); else recargar();
+  }
   async function marcarLista(incluye: boolean) {
     const r = await marcarIvaLista(proveedorId, incluye, incluye ? null : regla.alicuota);
     if (!r.ok) await avisar("No se pudo actualizar", r.message); else recargar();
@@ -212,6 +221,7 @@ export function PestanaPrecios({ proveedorId, puedeEscribir, usd = false }: { pr
                               <button type="button" onClick={() => editar(b.id, { precio: formatPesos(b.venta!), venta: parsePesos(b.precio) || null })} className="rounded-full border border-line px-2.5 py-0.5 text-ink-60 hover:text-ink">Usar como compra</button>
                             </span>
                           )}
+                          {!regla.siempreIncluido && ivaDe(b) === "inc" && parsePesos(b.precio) > 0 && <span className="whitespace-nowrap text-xs tabular-nums text-ink-60">Neto sin IVA {precioTxt(sinIva(parsePesos(b.precio), b.alicuota ?? regla.alicuota))}</span>}
                           <span className="text-xs text-ink-40">Al guardar:</span>
                           <span className={"whitespace-nowrap rounded-full px-2 py-0.5 text-xs tabular-nums " + situacion(b).tono}>{situacion(b).texto}</span>
                           {sugerido(b) && <button type="button" onClick={() => editar(b.id, { destino: sugerido(b)!.id })} className="rounded-full border border-[#c2410c]/40 px-2.5 py-0.5 text-xs text-[#c2410c] hover:bg-[#c2410c]/10">¿Es «{sugerido(b)!.producto}»? Actualizar ese</button>}
@@ -248,6 +258,12 @@ export function PestanaPrecios({ proveedorId, puedeEscribir, usd = false }: { pr
             {admin && <><button type="button" onClick={() => marcarLista(true)} className="h-8 rounded-lg bg-white px-3">Ya incluyen IVA</button><button type="button" onClick={() => marcarLista(false)} className="h-8 rounded-lg bg-white px-3">Sumar IVA {regla.alicuota.toLocaleString("es-AR")}%</button></>}
           </div>
         )}
+        {distintos > 0 && (
+          <div role="alert" className="mb-2 flex flex-wrap items-center gap-2 rounded-2xl bg-snow-yellow p-3 text-sm">
+            <span className="mr-auto">La ficha dice que este proveedor pasa los precios <b className="font-semibold">{habitual ? "con IVA incluido" : "sin IVA"}</b>, pero {distintos === 1 ? "1 precio está" : `${distintos} precios están`} como {habitual ? "«+ IVA»" : "«IVA incluido»"}.</span>
+            {admin ? <button type="button" onClick={() => void igualarFicha()} className="h-8 rounded-lg bg-white px-3">Usar lo que dice la ficha</button> : <span className="text-xs">Pedile a un administrador que lo corrija.</span>}
+          </div>
+        )}
         {editando === "nuevo" && <div className="mb-2 rounded-2xl border border-line bg-white p-3"><FilaEdicion proveedorId={proveedorId} regla={regla} onFin={terminarEdicion} /></div>}
         {guardados === null ? <p className="py-8 text-center text-ink-40">Cargando…</p>
           : guardados.length === 0 ? (
@@ -264,7 +280,7 @@ export function PestanaPrecios({ proveedorId, puedeEscribir, usd = false }: { pr
                         <td className="w-28 px-3 py-2.5 text-ink-60 tabular-nums">{g.codigo ?? "-"}</td>
                         <td className="px-3 py-2.5"><b className="font-medium">{g.producto}</b>{g.colores.length > 0 && <span className="block text-xs text-ink-40">Colores: {g.colores.join(", ")}</span>}{g.origen && <span className="block text-xs text-ink-40">de {g.origen}</span>}</td>
                         <td className="px-3 py-2.5 text-ink-60">{g.unidad ?? "—"}</td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums">{precioTxt(g.precio)}{g.precio_venta_sugerido != null && <span className="block text-xs font-normal text-ink-40">venta sugerida {precioTxt(g.precio_venta_sugerido)}</span>}<span className="block text-xs font-normal text-ink-40">{estadoIva(g, regla).incluido == null ? "IVA sin confirmar" : estadoIva(g, regla).incluido ? "IVA incluido" : `+ IVA = ${precioTxt(precioFinal(g, regla))}`}</span></td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums">{precioTxt(g.precio)}{g.precio_venta_sugerido != null && <span className="block text-xs font-normal text-ink-40">venta sugerida {precioTxt(g.precio_venta_sugerido)}</span>}<span className="block text-xs font-normal text-ink-40">{estadoIva(g, regla).incluido == null ? "IVA sin confirmar" : !estadoIva(g, regla).incluido ? `+ IVA = ${precioTxt(precioFinal(g, regla))}` : regla.siempreIncluido ? "IVA incluido" : `IVA incluido · neto ${precioTxt(sinIva(Number(g.precio), estadoIva(g, regla).alicuota))}`}</span></td>
                         <td className="w-28 px-1"><span className="flex justify-end">
                           <Tooltip texto="Cambios de precio"><button type="button" aria-label={`Cambios de precio de ${g.producto}`} aria-expanded={historial === g.id} onClick={() => setHistorial(historial === g.id ? null : g.id)} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5 hover:text-ink"><History className="size-4" /></button></Tooltip>
                           {admin && <Tooltip texto="Editar precio"><button type="button" aria-label={`Editar ${g.producto}`} onClick={() => setEditando(g.id)} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5 hover:text-ink"><Pencil className="size-4" /></button></Tooltip>}
