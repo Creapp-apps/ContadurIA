@@ -6,6 +6,7 @@ import { ajustarStock, eliminarProducto, guardarProducto, restaurarProducto } fr
 import { Checkbox } from "@/components/ui/checkbox";
 import { Drawer } from "@/components/ui/drawer";
 import { Field, SelectField } from "@/components/ui/fields";
+import { NoVendible, type Fallado } from "./no-vendible";
 import { Badge, Empty, PageHeader, Segmented, Stat, btnGhost, btnPrimary, td, th } from "@/components/ui/page";
 import { confirmar } from "@/lib/confirmar";
 import { formatARS, formatNum } from "@/lib/format";
@@ -18,7 +19,8 @@ export type Compra = { numero: number; base: number; envio: number; otros: numbe
 const TIPOS = [["materia_prima", "Materia prima"], ["insumo", "Insumo"], ["producto_terminado", "Producto terminado"]] as const;
 const tipoLabel = Object.fromEntries(TIPOS);
 
-export function StockView({ filas, puedeEscribir }: { filas: FilaStock[]; puedeEscribir: boolean }) {
+export function StockView({ filas, fallados, ventasLiquidacion, puedeEscribir }: { filas: FilaStock[]; fallados: Fallado[]; ventasLiquidacion: number; puedeEscribir: boolean }) {
+  const malas = Math.round(fallados.reduce((s, f) => s + (f.enReclamo ? f.unidades : f.quedan), 0) * 1000) / 1000;
   const [filtro, setFiltro] = useState("todos");
   const [edit, setEdit] = useState<{ abierto: boolean; p: FilaStock | null }>({ abierto: false, p: null });
   const [ajuste, setAjuste] = useState<FilaStock | null>(null);
@@ -42,16 +44,17 @@ export function StockView({ filas, puedeEscribir }: { filas: FilaStock[]; puedeE
     <>
       <PageHeader title="Stock y reposición" subtitle={`${activos.length} productos activos`}
         action={puedeEscribir && <button onClick={() => setEdit({ abierto: true, p: null })} className={btnPrimary}><Plus className="size-4" /> Nuevo producto</button>} />
-      <div className={cn("grid gap-4", porPagar.length ? "grid-cols-4" : "grid-cols-3")}>
+      <div className={cn("grid gap-4", ["grid-cols-3", "grid-cols-4", "grid-cols-5"][(porPagar.length ? 1 : 0) + (malas ? 1 : 0)])}>
         <Stat i={1} label="Productos activos" value={activos.length} />
         <Stat i={2} tone={bajos.length ? "red" : "green"} label="Para reponer" value={bajos.length} hint={bajos.length ? "Bajo el stock mínimo" : "Todo en orden"} />
         <Stat i={3} tone="violet" label="Terminados" value={activos.filter((f) => f.tipo === "producto_terminado").length} />
         {porPagar.length > 0 && <button type="button" onClick={() => setFiltro("porpagar")} className="grid cursor-pointer text-left"><Stat i={4} tone="red" label="Stock sin pagar" value={formatARS(deuda)} hint="Tocá para ver los productos" /></button>}
+        {malas > 0 && <button type="button" onClick={() => setFiltro("novendible")} className="grid cursor-pointer text-left"><Stat i={5} tone="red" label="No vendible" value={formatNum(malas, malas % 1 ? 2 : 0)} hint="Fallado o en reclamo" /></button>}
       </div>
       <Segmented id="filtro-stock" value={filtro} onChange={setFiltro}
-        options={[["todos", "Todos"], ["reponer", `Reponer (${bajos.length})`], ["porpagar", `Por pagar (${porPagar.length})`], ["materia_prima", "Materia prima"], ["insumo", "Insumos"], ["producto_terminado", "Terminados"], ["inactivos", "Eliminados"]]} />
+        options={[["todos", "Todos"], ["reponer", `Reponer (${bajos.length})`], ["porpagar", `Por pagar (${porPagar.length})`], ["materia_prima", "Materia prima"], ["insumo", "Insumos"], ["producto_terminado", "Terminados"], ["novendible", `No vendible (${formatNum(malas, malas % 1 ? 2 : 0)})`], ["inactivos", "Eliminados"]]} />
       {error && <p role="alert" className="rounded-xl bg-snow-red px-4 py-2 text-sm text-[#c0392b]">{error}</p>}
-      {filas.length === 0 ? (
+      {filtro === "novendible" ? <NoVendible items={fallados} ventasLiquidacion={ventasLiquidacion} puedeEscribir={puedeEscribir} /> : filas.length === 0 ? (
         <Empty icon={Boxes} title="Todavía no cargaste productos" text="Cargá tus materias primas, insumos y productos terminados.">
           {puedeEscribir && <button onClick={() => setEdit({ abierto: true, p: null })} className={btnPrimary + " mx-auto"}>Nuevo producto</button>}
         </Empty>
@@ -68,7 +71,7 @@ export function StockView({ filas, puedeEscribir }: { filas: FilaStock[]; puedeE
                   return (
                     <motion.tr key={f.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ delay: Math.min(i, 12) * 0.03 }} className={cn("border-t border-line hover:bg-black/[.03]", !f.activo && "opacity-55")}>
                       <td className={td + " text-ink-40"}>{f.sku}</td>
-                      <td className={td}><b className="font-medium">{f.nombre}</b>{f.color && <span className="block text-xs text-ink-40">{f.color}</span>}</td>
+                      <td className={td}><b className="font-medium">{f.nombre}</b>{f.liquidacion && <span className="ml-2 rounded-full bg-[#fef08a] px-2 py-0.5 text-[11px] font-semibold text-[#713f12]">Liquidación</span>}{f.color && <span className="block text-xs text-ink-40">{f.color}</span>}</td>
                       <td className={td}>{tipoLabel[f.tipo]}</td>
                       <td className={td + " text-right"}>
                         <span className="tabular-nums">{formatNum(f.stock, f.stock % 1 ? 2 : 0)} <span className="text-xs text-ink-40">{f.unidad}</span></span>

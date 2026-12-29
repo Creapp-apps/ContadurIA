@@ -12,7 +12,7 @@ async function Datos() {
     todo((d) => supabase.from("pedidos_compra")
       .select("id, numero, fecha, estado, total, envio_proveedor, otros_cargos, impuestos_adicionales, proveedor_id, proveedores(nombre), pedido_items(descripcion, cantidad, cantidad_recibida, precio_unitario, costo_neto_unitario), pagos(monto, estado)")
       .in("estado", ["confirmado", "en_camino", "recibido"]).order("id").range(d, d + 999)),
-    todo((d) => supabase.from("controles_calidad").select("pedido_id, descripcion, cantidad, aprobadas, rechazadas, motivo, reclamo, pedido_items(precio_unitario)").order("id").range(d, d + 999)),
+    todo((d) => supabase.from("controles_calidad").select("pedido_id, descripcion, cantidad, aprobadas, rechazadas, repuestas, motivo, reclamo, reintegro_monto, envio_devolucion, pedido_items(precio_unitario)").order("id").range(d, d + 999)),
     cargarCapas(supabase),
   ]);
 
@@ -21,7 +21,7 @@ async function Datos() {
   for (const c of controles) {
     if (c.aprobadas != null) controladas.set(c.pedido_id, (controladas.get(c.pedido_id) ?? 0) + Number(c.cantidad));
     if (!c.reclamo) continue;
-    reclamos.set(c.pedido_id, [...(reclamos.get(c.pedido_id) ?? []), { pedidoId: c.pedido_id, producto: c.descripcion, unidades: Number(c.rechazadas), importe: Math.round(Number(c.rechazadas) * Number(c.pedido_items?.precio_unitario ?? 0) * 100) / 100, estado: c.reclamo as Reclamo["estado"], motivo: c.motivo ?? "" }]);
+    reclamos.set(c.pedido_id, [...(reclamos.get(c.pedido_id) ?? []), { pedidoId: c.pedido_id, producto: c.descripcion, unidades: Number(c.rechazadas), devuelto: c.reintegro_monto == null ? null : Number(c.reintegro_monto), envio: Number(c.envio_devolucion), importe: Math.round((Number(c.rechazadas) - (c.reclamo === "repuesto" ? 0 : Number(c.repuestas))) * Number(c.pedido_items?.precio_unitario ?? 0) * 100) / 100, estado: c.reclamo as Reclamo["estado"], motivo: c.motivo ?? "" }]);
   }
   const datos: PedidoInforme[] = pedidos.map((p) => ({
     id: p.id, numero: p.numero, fecha: p.fecha, estado: p.estado as PedidoInforme["estado"], proveedorId: p.proveedor_id, proveedor: p.proveedores?.nombre ?? "—",

@@ -22,6 +22,8 @@ export type Control = {
   rechazadas: number; motivo: string | null; reclamo: string | null; nota: string | null;
   /** Desde cuándo está la mercadería: el stock no puede ser anterior sin justificarlo. */
   desde?: string;
+  /** Falladas que el proveedor ya repuso (reposición parcial). */
+  repuestas?: number;
 };
 export type Empresa = { nombre: string; cuit: string | null; domicilio: string | null; telefono: string | null };
 const cant = (n: number) => formatNum(n, n % 1 ? 2 : 0);

@@ -53,9 +53,19 @@ export function historialPedido(filas: FilaAuditoria[], autores: Map<string, str
         if (Number(ahora.aprobadas) > 0) d.push({ tipo: "recibido", titulo: `Control OK: ${num(ahora.aprobadas)} × ${que} al stock${ahora.fecha_stock ? ` el ${String(ahora.fecha_stock).split("-").reverse().join("/")}` : ""}` });
         if (ahora.fecha_nota) d.push({ tipo: "alerta", titulo: `⚠ Fecha de stock anterior a la llegada: «${String(ahora.fecha_nota)}»` });
         if (Number(ahora.rechazadas) > 0) d.push({ tipo: "quitado", titulo: `Reclamo: ${num(ahora.rechazadas)} × ${que} (${ahora.motivo})` });
+      } else if (antes.reclamo === "abierto" && ahora.reclamo === "abierto" && Number(ahora.repuestas ?? 0) > Number(antes.repuestas ?? 0)) {
+        d.push({ tipo: "recibido", titulo: `Reposición parcial: ${num(Number(ahora.repuestas) - Number(antes.repuestas ?? 0))} × ${que} al stock` });
       } else if (antes.reclamo === "abierto" && (Number(antes.rechazadas) !== Number(ahora.rechazadas) || (ahora.reclamo === "abierto" && antes.motivo !== ahora.motivo))) {
         d.push({ tipo: "modificado", titulo: `Corrigió el reclamo de ${que}${ahora.motivo ? ` (${ahora.motivo})` : ""}`, de: num(antes.rechazadas), a: num(ahora.rechazadas) });
       } else if (antes.reclamo === "abierto" && ahora.reclamo !== "abierto") d.push({ tipo: "recibido", titulo: `Cerró el reclamo de ${que}: ${ahora.reclamo === "repuesto" ? "lo repusieron" : ahora.reclamo === "perdida" ? "quedó como pérdida" : "devolvieron la plata"}` });
+    }
+    for (const f of g.filter((x) => x.tabla === "reclamo_salidas")) {
+      const s = (f.posterior ?? f.anterior) as Dato | null;
+      if (!s) continue;
+      const borrada = f.operacion === "DELETE", liq = s.tipo === "liquidacion";
+      const que = `${num(s.cantidad)} fallad${Number(s.cantidad) === 1 ? "a" : "as"}`;
+      if (liq) d.push({ tipo: "alerta", titulo: borrada ? `⚠ Deshizo el pase a liquidación de ${que}` : `⚠ Pasó ${que} a liquidación: «${String(s.nota)}»` });
+      else d.push({ tipo: "dato", titulo: borrada ? `Borró una salida de ${que}` : `${s.tipo === "vendido" ? "Vendió" : s.tipo === "regalado" ? "Regaló" : "Tiró"} ${que}${s.nota ? `: ${String(s.nota)}` : ""}` });
     }
     for (const f of g.filter((x) => x.tabla === "pagos")) {
       const antes = f.anterior as Dato | null, ahora = f.posterior as Dato;

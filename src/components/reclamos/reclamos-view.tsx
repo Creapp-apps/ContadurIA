@@ -5,18 +5,18 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { editarReclamo, resolverReclamo } from "@/app/(app)/control/actions";
+import { editarReclamo } from "@/app/(app)/control/actions";
 import { anotarReclamo } from "@/app/(app)/reclamos/actions";
 import type { Control, Empresa } from "@/components/control/control-view";
 import { FilasFallas, SEPARADOR, detalleFallas, fallasCompletas, leerFallas, totalFallas, type Falla } from "@/components/control/fallas";
 import { lanzar } from "@/components/shell/proyectil";
+import { Cierre, type Resultado } from "./cierre";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Drawer } from "@/components/ui/drawer";
 import { inputCls } from "@/components/ui/fields";
 import { Badge, Empty, PageHeader, Segmented, btnGhost, btnPrimary } from "@/components/ui/page";
 import { Select } from "@/components/ui/select";
-import { confirmar } from "@/lib/confirmar";
 import { formatNum } from "@/lib/format";
 import { formatPesos } from "@/lib/pesos";
 import { cn } from "@/lib/utils";
@@ -168,15 +168,8 @@ function Reclamo({ c, hoy, puedeEscribir, marcado, bloqueado, onMarcar, onInform
       router.refresh();
     });
   };
-  const cerrar = async (resultado: "repuesto" | "reintegrado" | "perdida") => {
-    const ok = await confirmar(resultado === "perdida"
-      ? { titulo: "¿Darlo por perdido?", mensaje: `El proveedor no reconoce la falla. ${cant(c.rechazadas)} × ${c.producto} (${formatPesos(c.precio * c.rechazadas)}) quedan como pérdida: no entran al stock y el reclamo se cierra. No se puede deshacer.`, confirmar: "Sí, es pérdida", peligro: true }
-      : resultado === "repuesto"
-      ? { titulo: "¿Ya llegó el cambio en buen estado?", mensaje: `Entran ${cant(c.rechazadas)} × ${c.producto} al stock y el reclamo se cierra.`, confirmar: "Sí, cargar al stock" }
-      : { titulo: "¿El proveedor devolvió la plata?", mensaje: `Se cierra el reclamo. No entra nada al stock. Importe de la mercadería: ${formatPesos(c.precio * c.rechazadas)}.`, confirmar: "Sí, la devolvió" });
-    if (!ok) return;
-    start(async () => { const r = await resolverReclamo(c.id, resultado, ""); if (!r.ok) setError(r.error); else router.refresh(); });
-  };
+  const [cierre, setCierre] = useState<Resultado | null>(null);
+  const elegir = (r: Resultado) => { setFilas(null); setCierre((v) => (v === r ? null : r)); };
   const abierto = c.reclamo === "abierto";
   return (
     <motion.article layout initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, x: 40 }} transition={RESORTE} className={cn("rounded-xl border p-3", abierto ? "border-[#c0392b]/40 bg-[#c0392b]/[.04]" : "border-line bg-white")}>
@@ -186,16 +179,16 @@ function Reclamo({ c, hoy, puedeEscribir, marcado, bloqueado, onMarcar, onInform
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{c.producto} <Badge tone={c.reclamo === "repuesto" || c.reclamo === "reintegrado" ? "green" : "red"}>{abierto ? "No vendible" : CERRADO[c.reclamo!]}</Badge></p>
           {(c.motivo ?? "").split(SEPARADOR).map((m, i) => <p key={i} className="text-sm">{m}</p>)}
-          <p className="text-xs text-ink-40"><Link href={`/pedidos/${c.pedidoId}`} className="underline">Orden {nro(c.numero)}</Link> · {c.proveedor} · {formatPesos(c.precio * c.rechazadas)}</p>
+          <p className="text-xs text-ink-40"><Link href={`/pedidos/${c.pedidoId}`} className="underline">Orden {nro(c.numero)}</Link> · {c.proveedor} · {formatPesos(c.precio * c.rechazadas)}{abierto && !!c.repuestas && <span className="font-semibold text-[#15803d]"> · ya repusieron {cant(c.repuestas)}</span>}</p>
           <p className="text-xs text-ink-60">Reclamado el {fechaCorta(c.fecha)} · {abierto ? hace(dias(c.fecha, hoy)) : c.resuelto ? `cerrado el ${fechaCorta(c.resuelto)}` : "cerrado"}{c.nota && ` · ${c.nota}`}</p>
         </div>
         {abierto && <div className="flex flex-wrap gap-2">
           <button type="button" onClick={onInforme} className={btnGhost + " bg-white"}><FileWarning className="size-4" /> Informe</button>
           {puedeEscribir && <>
-            <button type="button" aria-expanded={!!filas} onClick={() => setFilas((f) => (f ? null : leerFallas(c.motivo ?? "", c.rechazadas)))} className={btnGhost + " bg-white"}><Pencil className="size-4" /> Editar</button>
-            <button type="button" disabled={pending} onClick={() => void cerrar("repuesto")} className={btnGhost + " bg-white"}><RefreshCcw className="size-4" /> Me lo repusieron</button>
-            <button type="button" disabled={pending} onClick={() => void cerrar("reintegrado")} className={btnGhost + " bg-white"}><Undo2 className="size-4" /> Me devolvieron la plata</button>
-            <button type="button" disabled={pending} onClick={() => void cerrar("perdida")} className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#c0392b] px-3 text-sm font-semibold text-white hover:bg-[#a93226] disabled:opacity-60"><Ban className="size-4" /> Pérdida</button>
+            {!c.repuestas && <button type="button" aria-expanded={!!filas} onClick={() => { setCierre(null); setFilas((f) => (f ? null : leerFallas(c.motivo ?? "", c.rechazadas))); }} className={btnGhost + " bg-white"}><Pencil className="size-4" /> Editar</button>}
+            <button type="button" disabled={pending} aria-expanded={cierre === "repuesto"} onClick={() => elegir("repuesto")} className={btnGhost + " bg-white"}><RefreshCcw className="size-4" /> Me lo repusieron</button>
+            <button type="button" disabled={pending} aria-expanded={cierre === "reintegrado"} onClick={() => elegir("reintegrado")} className={btnGhost + " bg-white"}><Undo2 className="size-4" /> Me devolvieron la plata</button>
+            <button type="button" disabled={pending} aria-expanded={cierre === "perdida"} onClick={() => elegir("perdida")} className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#c0392b] px-3 text-sm font-semibold text-white hover:bg-[#a93226] disabled:opacity-60"><Ban className="size-4" /> Pérdida</button>
           </>}
         </div>}
       </div>
@@ -217,6 +210,9 @@ function Reclamo({ c, hoy, puedeEscribir, marcado, bloqueado, onMarcar, onInform
             </div>
           </motion.form>
         )}
+      </AnimatePresence>
+      <AnimatePresence initial={false}>
+        {abierto && cierre && <Cierre key={cierre} id={c.id} resultado={cierre} unidades={c.rechazadas} producto={c.producto} importe={c.precio * c.rechazadas} onCancel={() => setCierre(null)} onDone={() => { setCierre(null); router.refresh(); }} />}
       </AnimatePresence>
       {error && <p role="alert" className="mt-2 text-xs text-[#c0392b]">{error}</p>}
       <Seguimiento r={c} puedeEscribir={puedeEscribir} />

@@ -789,6 +789,59 @@ export type Database = {
           },
         ]
       }
+      reclamo_salidas: {
+        Row: {
+          cantidad: number
+          control_id: string
+          created_at: string
+          created_by: string | null
+          fecha: string
+          id: string
+          monto: number
+          nota: string | null
+          org_id: string
+          pedido_id: string | null
+          producto_id: string | null
+          tipo: string
+        }
+        Insert: {
+          cantidad: number
+          control_id: string
+          created_at?: string
+          created_by?: string | null
+          fecha: string
+          id?: string
+          monto?: number
+          nota?: string | null
+          org_id: string
+          pedido_id: string | null
+          producto_id: string | null
+          tipo: string
+        }
+        Update: {
+          cantidad?: number
+          control_id?: string
+          created_at?: string
+          created_by?: string | null
+          fecha?: string
+          id?: string
+          monto?: number
+          nota?: string | null
+          org_id?: string
+          pedido_id?: string | null
+          producto_id?: string | null
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reclamo_salidas_control_id_fkey"
+            columns: ["control_id"]
+            isOneToOne: false
+            referencedRelation: "controles_calidad"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reclamo_notas: {
         Row: {
           control_id: string
@@ -832,6 +885,13 @@ export type Database = {
           controlado_at: string | null
           created_at: string
           descripcion: string
+          destino: string | null
+          en_fallado: number
+          repuestas: number
+          envio_devolucion: number
+          reintegro_fecha: string | null
+          reintegro_medio: string | null
+          reintegro_monto: number | null
           fecha_nota: string | null
           fecha_stock: string | null
           id: string
@@ -850,6 +910,13 @@ export type Database = {
           controlado_at?: string | null
           created_at?: string
           descripcion?: string
+          destino?: string | null
+          en_fallado?: number
+          repuestas?: number
+          envio_devolucion?: number
+          reintegro_fecha?: string | null
+          reintegro_medio?: string | null
+          reintegro_monto?: number | null
           fecha_nota?: string | null
           fecha_stock?: string | null
           id?: string
@@ -868,6 +935,13 @@ export type Database = {
           controlado_at?: string | null
           created_at?: string
           descripcion?: string
+          destino?: string | null
+          en_fallado?: number
+          repuestas?: number
+          envio_devolucion?: number
+          reintegro_fecha?: string | null
+          reintegro_medio?: string | null
+          reintegro_monto?: number | null
           fecha_nota?: string | null
           fecha_stock?: string | null
           id?: string
@@ -1183,6 +1257,7 @@ export type Database = {
           costo_actual: number
           created_at: string
           id: string
+          liquidacion: boolean
           nombre: string
           org_id: string
           precio_venta: number | null
@@ -1200,6 +1275,7 @@ export type Database = {
           costo_actual?: number
           created_at?: string
           id?: string
+          liquidacion?: boolean
           nombre: string
           org_id: string
           precio_venta?: number | null
@@ -1216,6 +1292,7 @@ export type Database = {
           costo_actual?: number
           created_at?: string
           id?: string
+          liquidacion?: boolean
           nombre?: string
           org_id?: string
           precio_venta?: number | null
@@ -1912,8 +1989,20 @@ export type Database = {
         Args: { p_aprobadas: number; p_control: string; p_motivo?: string; p_fecha?: string; p_nota_fecha?: string }
         Returns: undefined
       }
+      salida_fallado: {
+        Args: { p_control: string; p_tipo: string; p_cantidad: number; p_monto?: number; p_fecha?: string; p_nota?: string }
+        Returns: undefined
+      }
+      pasar_a_liquidacion: {
+        Args: { p_control: string; p_cantidad: number; p_motivo: string; p_precio?: number }
+        Returns: undefined
+      }
+      borrar_salida_fallado: {
+        Args: { p_salida: string }
+        Returns: undefined
+      }
       resolver_reclamo: {
-        Args: { p_control: string; p_nota?: string; p_resultado: string }
+        Args: { p_control: string; p_nota?: string; p_resultado: string; p_destino?: string; p_monto?: number; p_fecha?: string; p_medio?: string; p_envio?: number; p_cantidad?: number }
         Returns: undefined
       }
       enviar_a_stock: {

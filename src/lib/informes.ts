@@ -1,6 +1,7 @@
 // Cálculos de "Informes de compras". Puro: la pantalla, el PDF y el Excel salen de acá, así dicen lo mismo.
 export type LineaCompra = { producto: string; cantidad: number; bruto: number; neto: number };
-export type Reclamo = { pedidoId: string; producto: string; unidades: number; importe: number; estado: "abierto" | "repuesto" | "reintegrado" | "perdida"; motivo: string };
+import { perdidaDe } from "./reclamos";
+export type Reclamo = { pedidoId: string; producto: string; unidades: number; importe: number; estado: "abierto" | "repuesto" | "reintegrado" | "perdida"; motivo: string; devuelto: number | null; envio: number };
 export type PedidoInforme = {
   id: string; numero: number; fecha: string; estado: "confirmado" | "en_camino" | "recibido"; proveedorId: string; proveedor: string;
   total: number; envio: number; otros: number; pagado: number; items: LineaCompra[]; reclamos: Reclamo[]; controladas: number;
@@ -32,7 +33,7 @@ export function resumir(pedidos: PedidoInforme[]) {
 
     const v = porProveedor.get(d.p.proveedorId) ?? { id: d.p.proveedorId, proveedor: d.p.proveedor, total: 0, envio: 0, pendiente: 0, pedidos: 0, unidades: 0, falladas: 0, perdido: 0 };
     porProveedor.set(v.id, { ...v, total: r2(v.total + d.p.total), envio: r2(v.envio + d.envio), pendiente: r2(v.pendiente + d.saldo), pedidos: v.pedidos + 1, unidades: r2(v.unidades + d.unidades),
-      falladas: r2(v.falladas + suma(d.p.reclamos, (x) => x.unidades)), perdido: r2(v.perdido + suma(d.p.reclamos.filter((x) => x.estado === "perdida"), (x) => x.importe)) });
+      falladas: r2(v.falladas + suma(d.p.reclamos, (x) => x.unidades)), perdido: r2(v.perdido + suma(d.p.reclamos, perdidaDe)) });
 
     // El envío va en partes iguales por unidad (igual que en Stock); IVA según su renglón; otros cargos según el precio.
     const bruto = suma(d.p.items, (i) => i.bruto);
@@ -56,7 +57,7 @@ export function resumir(pedidos: PedidoInforme[]) {
     pagado: suma(pedidos, (p) => Math.min(p.pagado, p.total)), pendiente: suma(desglose, (d) => d.saldo),
     unidades: suma(desglose, (d) => d.unidades), ticket: pedidos.length ? r2(total / pedidos.length) : 0,
     envioSobreMercaderia: neto > 0 ? envio / neto : 0,
-    reclamos: { casos: reclamos.length, falladas, controladas, tasa: controladas > 0 ? falladas / controladas : 0, abierto: de("abierto"), repuesto: de("repuesto"), reintegrado: de("reintegrado"), perdida: de("perdida") },
+    reclamos: { casos: reclamos.length, falladas, controladas, tasa: controladas > 0 ? falladas / controladas : 0, abierto: de("abierto"), repuesto: de("repuesto"), reintegrado: de("reintegrado"), perdida: suma(reclamos, perdidaDe) },
     meses: [...porMes.values()].sort((a, b) => a.mes.localeCompare(b.mes)),
     proveedores: [...porProveedor.values()].sort((a, b) => b.total - a.total),
     productos: [...porProducto.values()].map((x) => ({ ...x, costoReal: x.unidades > 0 ? r2((x.neto + x.envio + x.otros) / x.unidades) : 0, variacion: x.primerPrecio > 0 && x.primeraFecha !== x.ultimaFecha ? x.ultimoPrecio / x.primerPrecio - 1 : null }))

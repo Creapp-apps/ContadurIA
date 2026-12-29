@@ -19,7 +19,7 @@ async function Datos({ params }: { params: Promise<{ id: string }> }) {
   // Ya validado que el pedido existe (y por lo tanto que "id" es un uuid) antes de armar el filtro.
   const [{ data: filas }, { data: miembros }] = await Promise.all([
     supabase.from("auditoria").select("id, created_at, user_id, tabla, operacion, anterior, posterior, cambios")
-      .eq("org_id", orgId).in("tabla", ["pedidos_compra", "pedido_items", "impuestos_pedido", "pagos", "controles_calidad"])
+      .eq("org_id", orgId).in("tabla", ["pedidos_compra", "pedido_items", "impuestos_pedido", "pagos", "controles_calidad", "reclamo_salidas"])
       .or(`registro_id.eq.${p.id},anterior->>pedido_id.eq.${p.id},posterior->>pedido_id.eq.${p.id}`)
       .order("id", { ascending: false }).limit(1000),
     supabase.rpc("miembros_de", { p_org: orgId }),

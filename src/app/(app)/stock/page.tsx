@@ -2,12 +2,14 @@ import { Suspense } from "react";
 import { Cargando } from "@/components/shell/cargando";
 import { getContext } from "@/lib/auth";
 import { cargarCapas, todo } from "@/lib/capas";
+import { perdidaDe } from "@/lib/reclamos";
 import { valuar } from "@/lib/valuacion";
+import type { Fallado } from "@/components/stock/no-vendible";
 import { StockView, type Compra, type FilaStock } from "@/components/stock/stock-view";
 
 async function Datos() {
   const { supabase, puedeEscribir } = await getContext();
-  const [{ data: prods }, { data: stock }, { data: ingresos }, capas, pedidos, ventas] = await Promise.all([
+  const [{ data: prods }, { data: stock }, { data: ingresos }, capas, pedidos, ventas, controles, liquidadas] = await Promise.all([
     supabase.from("productos").select("*").order("nombre"),
     supabase.from("v_stock_actual").select("producto_id, stock"),
     supabase.from("movimientos_stock").select("producto_id, costo_unitario, pedido_items(precio_unitario, costo_neto_unitario, pedidos_compra(numero, estado, envio_proveedor, otros_cargos, subtotal_mercaderia, pedido_items(cantidad, cantidad_recibida)))")
@@ -15,7 +17,24 @@ async function Datos() {
     cargarCapas(supabase),
     todo((d) => supabase.from("pedidos_compra").select("numero, total, pagos(monto, estado)").neq("estado", "anulado").order("id").range(d, d + 999)),
     todo((d) => supabase.from("movimientos_stock").select("producto_id, cantidad").eq("tipo", "venta").order("id").range(d, d + 999)),
+    todo((d) => supabase.from("controles_calidad")
+      .select("id, descripcion, rechazadas, repuestas, en_fallado, motivo, reclamo, reintegro_monto, envio_devolucion, pedido_id, pedidos_compra(numero, estado, proveedores(nombre)), pedido_items(precio_unitario, color), reclamo_salidas(id, tipo, cantidad, monto, fecha, nota)")
+      .not("reclamo", "is", null).order("id").range(d, d + 999)),
+    todo((d) => supabase.from("venta_items").select("cantidad, precio_unitario, ventas!inner(anulada_at), productos!inner(liquidacion)")
+      .eq("productos.liquidacion", true).is("ventas.anulada_at", null).order("id").range(d, d + 999)),
   ]);
+  const ventasLiquidacion = liquidadas.reduce((t, v) => t + Number(v.cantidad) * Number(v.precio_unitario), 0);
+  // Fallado: lo que está en reclamo y lo que quedó en casa. Un reclamo con reposición parcial puede estar en los dos.
+  const fallados: Fallado[] = controles.filter((c) => c.pedidos_compra && c.pedidos_compra.estado !== "anulado").flatMap((c) => {
+    const salidas = c.reclamo_salidas.map((s) => ({ id: s.id, tipo: s.tipo, cantidad: Number(s.cantidad), monto: Number(s.monto), fecha: s.fecha, nota: s.nota })).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const pendientes = Number(c.rechazadas) - Number(c.repuestas), enCasa = Number(c.en_fallado);
+    const perdido = perdidaDe({ estado: c.reclamo, importe: pendientes * Number(c.pedido_items?.precio_unitario ?? 0), devuelto: c.reintegro_monto == null ? null : Number(c.reintegro_monto), envio: Number(c.envio_devolucion) });
+    const base = { id: c.id, producto: c.descripcion, color: c.pedido_items?.color ?? null, numero: c.pedidos_compra!.numero, pedidoId: c.pedido_id, proveedor: c.pedidos_compra!.proveedores?.nombre ?? "Proveedor", motivo: c.motivo };
+    return [
+      ...(c.reclamo === "abierto" ? [{ ...base, clave: `${c.id}-r`, unidades: pendientes, quedan: 0, enReclamo: true, salidas: [], perdido }] : []),
+      ...(enCasa > 0 || c.reclamo !== "abierto" ? [{ ...base, clave: `${c.id}-f`, unidades: enCasa, quedan: Math.round((enCasa - salidas.reduce((t, s) => t + s.cantidad, 0)) * 1000) / 1000, enReclamo: false, salidas, perdido: c.reclamo === "abierto" ? 0 : perdido }] : []),
+    ];
+  });
   // Las ventas restan; una anulada devuelve lo que había restado, así que la suma ya queda neta.
   const vendidas = new Map<string, number>();
   for (const v of ventas) vendidas.set(v.producto_id, Math.round(((vendidas.get(v.producto_id) ?? 0) - Number(v.cantidad)) * 1000) / 1000);
@@ -47,7 +66,7 @@ async function Datos() {
     compras.set(m.producto_id, { numero: p.numero, base, envio, otros, impuestos: Math.max(0, Math.round((real - base - envio - otros) * 100) / 100), real });
   }
   const filas: FilaStock[] = (prods ?? []).map((p) => ({ ...p, costo_actual: Number(p.costo_actual), precio_venta: p.precio_venta == null ? null : Number(p.precio_venta), stock_minimo: Number(p.stock_minimo), stock: mapa.get(p.id) ?? 0, vendidas: vendidas.get(p.id) ?? 0, compra: compras.get(p.id) ?? null, sinPagar: sinPagar.get(p.id) ?? null }));
-  return <StockView filas={filas} puedeEscribir={puedeEscribir} />;
+  return <StockView filas={filas} fallados={fallados} ventasLiquidacion={ventasLiquidacion} puedeEscribir={puedeEscribir} />;
 }
 export default function Page() {
   return <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6"><Suspense fallback={<Cargando ruta="/stock" />}><Datos /></Suspense></main>;
