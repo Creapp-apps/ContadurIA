@@ -187,9 +187,14 @@ function Pieza({ t, empresa, puedeEscribir, onSobre, onSoltar, onAvanzar, onStoc
     setEnviando(true);
     const r = await enviarAControl(t.id);
     if (!r.ok) { setErrorStock(r.error); setEnviando(false); return; }
-    if (tarjeta) { tarjeta.dataset.itemPedido = t.items.join(" · "); await lanzar("/control", [tarjeta]); }
+    if (tarjeta) { tarjeta.dataset.itemPedido = t.items.join(" · "); await lanzar("/control", [tarjeta]);
+      // El lanzamiento deja el original atenuado; acá la tarjeta puede quedarse (si hay deuda).
+      tarjeta.getAnimations().forEach((a) => a.cancel());
+    }
     onStockeado(); router.refresh();
   };
+  // Ya pasó a control pero falta pagar: se queda en la columna, marcada en amarillo.
+  const debe = columna === "recibido" && t.porStockear === 0 && saldo > 0;
   const datos = { numero: t.numero, contacto: t.contacto, empresa, total: t.total, items: t.items };
   // Todas del mismo ancho, ícono arriba: no saltan de renglón en pantallas angostas.
   const boton = "flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg bg-wash text-[11px] font-medium text-ink-60 transition-colors hover:bg-black/[.07] hover:text-ink aria-expanded:bg-[#1c1917] aria-expanded:text-white";
@@ -197,12 +202,12 @@ function Pieza({ t, empresa, puedeEscribir, onSobre, onSoltar, onAvanzar, onStoc
 
   return (
     <motion.article layoutId={t.id} layout drag={movible} dragControls={controles} dragListener={false} dragSnapToOrigin dragElastic={0.9}
-      transition={listo ? { ...REBOTE, scale: { duration: 2.2, repeat: Infinity, ease: "easeInOut" }, boxShadow: { duration: 2.2, repeat: Infinity, ease: "easeInOut" } } : REBOTE} dragTransition={{ bounceStiffness: 500, bounceDamping: 20 }}
+      transition={debe ? { ...REBOTE, boxShadow: { duration: 2.2, repeat: Infinity, ease: "easeInOut" } } : listo ? { ...REBOTE, scale: { duration: 2.2, repeat: Infinity, ease: "easeInOut" }, boxShadow: { duration: 2.2, repeat: Infinity, ease: "easeInOut" } } : REBOTE} dragTransition={{ bounceStiffness: 500, bounceDamping: 20 }}
       initial={{ opacity: 0, scale: 0.9 }}
-      animate={listo ? { opacity: 1, scale: [1, 1.015, 1], boxShadow: ["0 0 0 0px rgba(22,163,74,.0)", "0 0 0 6px rgba(22,163,74,.28)", "0 0 0 0px rgba(22,163,74,.0)"] } : { opacity: 1, scale: 1, boxShadow: "0 1px 2px rgba(0,0,0,.05)" }}
+      animate={debe ? { opacity: 1, scale: 1, boxShadow: ["0 0 0 0px rgba(234,179,8,.15), 0 0 0px 0px rgba(234,179,8,0)", "0 0 0 4px rgba(234,179,8,.35), 0 0 22px 6px rgba(234,179,8,.45)", "0 0 0 0px rgba(234,179,8,.15), 0 0 0px 0px rgba(234,179,8,0)"] } : listo ? { opacity: 1, scale: [1, 1.015, 1], boxShadow: ["0 0 0 0px rgba(22,163,74,.0)", "0 0 0 6px rgba(22,163,74,.28)", "0 0 0 0px rgba(22,163,74,.0)"] } : { opacity: 1, scale: 1, boxShadow: "0 1px 2px rgba(0,0,0,.05)" }}
       whileDrag={{ scale: 1.05, rotate: 2.5, zIndex: 50, boxShadow: "0 24px 48px -12px rgba(28,25,23,.35)" }}
       onDrag={(_, i) => onSobre(i)} onDragEnd={(_, i) => onSoltar(i)}
-      className={cn("relative rounded-xl border bg-white shadow-sm", listo ? "border-[#16a34a]" : "border-black/[.06]")}>
+      className={cn("relative rounded-xl border bg-white shadow-sm", debe ? "border-2 border-[#eab308]" : listo ? "border-[#16a34a]" : "border-black/[.06]")}>
       <div onPointerDown={(e) => movible && controles.start(e)} className={cn("select-none p-3", movible && "cursor-grab touch-none active:cursor-grabbing")}>
         <div className="flex items-center gap-2 text-xs text-ink-40">
           {movible && <GripVertical className="-ml-1 size-4" />}
@@ -242,7 +247,7 @@ function Pieza({ t, empresa, puedeEscribir, onSobre, onSoltar, onAvanzar, onStoc
           <span className="ml-auto flex-none text-ink-40">{fechaCorta(t.movimientos[t.movimientos.length - 1].fecha)}</span>
         </div>}
         {t.usd && t.usd.saldo > 0 && <p className="mt-1.5 text-right text-xs text-ink-60">Faltan {formatUsd(t.usd.saldo)} · pesos estimados</p>}
-        {columna === "recibido" && saldo > 0 && <p className="mt-2 rounded-md bg-snow-red px-2 py-1 text-xs font-medium text-[#c0392b]">⚠ Recibido con saldo pendiente</p>}
+        {columna === "recibido" && saldo > 0 && !debe && <p className="mt-2 rounded-md bg-snow-red px-2 py-1 text-xs font-medium text-[#c0392b]">⚠ Recibido con saldo pendiente</p>}
       </div>
 
       <div className="space-y-1.5 border-t border-line p-2">
@@ -266,7 +271,10 @@ function Pieza({ t, empresa, puedeEscribir, onSobre, onSoltar, onAvanzar, onStoc
           {errorStock && <p role="alert" className="mt-1 text-xs text-[#c0392b]">{errorStock}</p>}
         </div>
       )}
-      {columna === "recibido" && t.porStockear === 0 && <p className="flex items-center gap-1.5 border-t border-line px-3 py-2 text-xs font-medium text-[#15803d]"><Check className="size-3.5" /> Enviado a control</p>}
+      {debe && <div role="status" className="border-t border-[#eab308] bg-[#fef9c3] px-3 py-2 text-xs text-[#713f12]">
+        <p className="flex items-center gap-1.5 font-semibold"><Check className="size-3.5" /> Ya está en control de calidad</p>
+        <p className="mt-0.5">Sigue acá porque falta pagar <b className="tabular-nums">{formatPesos(saldo)}</b>. Al pagarlo sale del tablero.</p>
+      </div>}
 
       <AnimatePresence initial={false}>
         {panel === "costos" && columna === "proceso" && <Costos key="costos" t={t} onListo={() => setPanel(null)} />}
