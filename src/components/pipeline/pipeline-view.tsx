@@ -1,6 +1,6 @@
 "use client";
 import { AnimatePresence, LayoutGroup, motion, useDragControls, type PanInfo } from "motion/react";
-import { Banknote, Check, ClipboardCheck, GripVertical, MessageCircle, PackageCheck, Plus, Truck, X } from "lucide-react";
+import { Banknote, Check, ClipboardCheck, Eye, GripVertical, MessageCircle, PackageCheck, Plus, Truck, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState, useTransition } from "react";
@@ -14,7 +14,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { inputCls } from "@/components/ui/fields";
 import { InputPesos, numeroAPesos, pesosANumero } from "@/components/ui/input-pesos";
 import { lanzar } from "@/components/shell/proyectil";
-import { PageHeader, btnGhost, btnPrimary } from "@/components/ui/page";
+import { PageHeader, btnPrimary } from "@/components/ui/page";
 import { Panel, usePopover } from "@/components/ui/popover";
 import { confirmar } from "@/lib/confirmar";
 import { fechaCorta, formatARS } from "@/lib/format";
@@ -32,6 +32,27 @@ export type Tarjeta = {
 const pagado = (t: Tarjeta) => t.movimientos.reduce((s, m) => s + Math.round(m.monto * 100), 0) / 100;
 const saldoDe = (t: Tarjeta) => Math.round((t.total - pagado(t)) * 100) / 100;
 type Columna = "proceso" | "camino" | "recibido";
+
+/** El estado sale de la plata, no se elige a mano: así nunca contradice al saldo. */
+const ESTADOS_PAGO = {
+  apagar: { titulo: "A pagar", cls: "bg-[#fef08a] text-[#713f12]" },
+  parcial: { titulo: "Pago parcial", cls: "bg-[#dbeafe] text-[#1e40af]" },
+  total: { titulo: "Pago total", cls: "bg-[#dcfce7] text-[#166534]" },
+} as const;
+/** Motivos ya cargados: se eligen tocando y se leen de un vistazo. Se guardan unidos por « · ». */
+const MOTIVOS = [["Seña", "Cuota", "Contra entrega"], ["Transferencia", "Efectivo", "Cheque", "eCheq", "Tarjeta"]] as const;
+function ChipsPago({ motivo }: { motivo: string }) {
+  return (
+    <span className="flex flex-wrap items-center gap-1" title={motivo}>
+      {motivo.split(" · ").map((parte, i) => {
+        const tipo = Object.values(ESTADOS_PAGO).find((e) => e.titulo === parte);
+        const conocido = MOTIVOS.some((g) => (g as readonly string[]).includes(parte));
+        return <span key={i} className={tipo ? cn("rounded-full px-2 py-px font-semibold", tipo.cls) : conocido ? "rounded-full border border-line bg-white px-2 py-px font-medium text-ink-60" : "min-w-0 truncate text-ink-60"}>{parte}</span>;
+      })}
+    </span>
+  );
+}
+const estadoDePago = (t: Tarjeta) => ESTADOS_PAGO[saldoDe(t) <= 0 ? "total" : pagado(t) > 0 ? "parcial" : "apagar"];
 
 const COLUMNAS: { id: Columna; titulo: string; ayuda: string; color: string }[] = [
   { id: "proceso", titulo: "En proceso", ayuda: "Acordando envío y costos", color: "bg-[#c2410c]" },
@@ -168,7 +189,9 @@ function Pieza({ t, empresa, puedeEscribir, onSobre, onSoltar, onAvanzar, onStoc
     onStockeado(); router.refresh();
   };
   const datos = { numero: t.numero, contacto: t.contacto, empresa, total: t.total, items: t.items };
-  const boton = btnGhost + " h-8 bg-wash px-2 text-xs";
+  // Todas del mismo ancho, ícono arriba: no saltan de renglón en pantallas angostas.
+  const boton = "flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg bg-wash text-[11px] font-medium text-ink-60 transition-colors hover:bg-black/[.07] hover:text-ink aria-expanded:bg-[#1c1917] aria-expanded:text-white";
+  const estado = estadoDePago(t);
 
   return (
     <motion.article layoutId={t.id} layout drag={movible} dragControls={controles} dragListener={false} dragSnapToOrigin dragElastic={0.9}
@@ -186,7 +209,10 @@ function Pieza({ t, empresa, puedeEscribir, onSobre, onSoltar, onAvanzar, onStoc
           {puedeEscribir && <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={onEliminar} aria-label={`Eliminar pedido ${t.numero}`} title="Eliminar pedido"
             className="-my-1 -mr-1 grid size-6 flex-none place-items-center rounded-md text-ink-40 hover:bg-snow-red hover:text-[#c0392b]"><X className="size-3.5" /></button>}
         </div>
-        <p className="mt-1 truncate font-semibold">{t.proveedor}</p>
+        <div className="mt-1 flex items-center gap-2">
+          <p className="min-w-0 flex-1 truncate font-semibold">{t.proveedor}</p>
+          <span className={cn("flex-none rounded-full px-2 py-0.5 text-[11px] font-semibold", estado.cls)}>{estado.titulo}</span>
+        </div>
         <p className="truncate text-xs text-ink-60">{t.items.join(" · ")}</p>
         {/* Qué compone el importe, y abajo en grande lo que falta pagar: baja con cada movimiento. */}
         <dl className="mt-2 space-y-0.5 text-xs tabular-nums">
@@ -209,19 +235,23 @@ function Pieza({ t, empresa, puedeEscribir, onSobre, onSoltar, onAvanzar, onStoc
             <motion.span initial={{ width: 0 }} animate={{ width: `${Math.min(100, (yaPagado / (t.total || 1)) * 100)}%` }} transition={REBOTE} className="block h-full rounded-full bg-[#16a34a]" />
           </div>
         )}
+        {t.movimientos.length > 0 && <div className="mt-1.5 flex items-center gap-2 text-[11px]">
+          <ChipsPago motivo={t.movimientos[t.movimientos.length - 1].motivo} />
+          <span className="ml-auto flex-none text-ink-40">{fechaCorta(t.movimientos[t.movimientos.length - 1].fecha)}</span>
+        </div>}
         {t.usd && t.usd.saldo > 0 && <p className="mt-1.5 text-right text-xs text-ink-60">Faltan {formatUsd(t.usd.saldo)} · pesos estimados</p>}
         {columna === "recibido" && saldo > 0 && <p className="mt-2 rounded-md bg-snow-red px-2 py-1 text-xs font-medium text-[#c0392b]">⚠ Recibido con saldo pendiente</p>}
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 border-t border-line p-2">
-        {columna !== "recibido" && (numero
-          ? <button ref={(el) => { anclaRef.current = el; }} type="button" aria-haspopup="menu" aria-expanded={abierto} onClick={() => (abierto ? cerrar() : abrir())} className={boton + " text-[#15803d]"}><MessageCircle className="size-3.5" /> WhatsApp</button>
-          : <Link href={`/proveedores/${t.proveedorId}`} className={boton}><MessageCircle className="size-3.5" /> Cargar celular</Link>)}
-        {columna === "proceso" && puedeEscribir && <button type="button" onClick={() => alternar("costos")} aria-expanded={panel === "costos"} className={boton}>Envío y costos</button>}
-        {(puedeEscribir || yaPagado > 0) && <button type="button" onClick={() => alternar("pago")} aria-expanded={panel === "pago"} className={boton}><Banknote className="size-3.5" /> {puedeEscribir && saldo > 0 ? "Registrar pago" : "Pagos"}</button>}
-        <Link href={`/pedidos/${t.id}`} className={boton}>Ver</Link>
-        {movible && <button type="button" onClick={() => onAvanzar(columna === "proceso" ? "camino" : "recibido")} className={boton + " ml-auto"}>
-          {columna === "proceso" ? <><Truck className="size-3.5" /> En camino</> : <><PackageCheck className="size-3.5" /> Recibir</>}
+      <div className="space-y-1.5 border-t border-line p-2">
+        <div className="grid auto-cols-fr grid-flow-col gap-1.5">
+          {columna !== "recibido" && numero && <button ref={(el) => { anclaRef.current = el; }} type="button" aria-haspopup="menu" aria-expanded={abierto} onClick={() => (abierto ? cerrar() : abrir())} className={boton + " !text-[#15803d] aria-expanded:!text-white"}><MessageCircle className="size-4" /> WhatsApp</button>}
+          {columna === "proceso" && puedeEscribir && <button type="button" onClick={() => alternar("costos")} aria-expanded={panel === "costos"} title="Envío y otros costos" className={boton}><Truck className="size-4" /> Costos</button>}
+          {(puedeEscribir || yaPagado > 0) && <button type="button" onClick={() => alternar("pago")} aria-expanded={panel === "pago"} title={puedeEscribir && saldo > 0 ? "Registrar pago" : "Ver pagos"} className={boton}><Banknote className="size-4" /> {puedeEscribir && saldo > 0 ? "Pagar" : "Pagos"}</button>}
+          <Link href={`/pedidos/${t.id}`} className={boton}><Eye className="size-4" /> Ver</Link>
+        </div>
+        {movible && <button type="button" onClick={() => onAvanzar(columna === "proceso" ? "camino" : "recibido")} className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-white text-xs font-semibold transition-colors hover:border-[#c2410c] hover:text-[#c2410c]">
+          {columna === "proceso" ? <><Truck className="size-4" /> Marcar en camino</> : <><PackageCheck className="size-4" /> Recibir mercadería</>}
         </button>}
       </div>
 
@@ -289,23 +319,26 @@ function Costos({ t, onListo }: { t: Tarjeta; onListo: () => void }) {
 function Pagos({ t, puedeEscribir }: { t: Tarjeta; puedeEscribir: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [motivo, setMotivo] = useState("");
+  const [motivos, setMotivos] = useState<string[]>(["", ""]); // uno por grupo
+  const [nota, setNota] = useState<string | null>(null);
   const [monto, setMonto] = useState("");
   const [error, setError] = useState<string | null>(null);
   const cot = useCotizacion();
+  const chip = "h-7 rounded-full border border-line px-2.5 text-xs font-medium text-ink-60 transition-colors hover:border-ink-40 aria-pressed:border-[#1c1917] aria-pressed:bg-[#1c1917] aria-pressed:text-white";
   // En dólares el saldo en pesos depende de la cotización de este pago.
   const saldo = t.usd && cot.valor ? Math.round((t.usd.restoArs + t.usd.saldo * cot.valor) * 100) / 100 : saldoDe(t);
   const guardar = (e: React.FormEvent) => {
     e.preventDefault(); setError(null);
     const n = pesosANumero(monto);
-    if (!motivo.trim()) { setError("Escribí el motivo del pago."); return; }
     if (!(n > 0)) { setError("Ingresá un monto mayor a cero."); return; }
     if (t.usd && !cot.valor) { setError("Cargá la cotización del dólar."); return; }
     if (n > saldo + (t.usd ? 1 : 0)) { setError(`El saldo es ${formatARS(saldo)}: no se puede pagar de más.`); return; }
     start(async () => {
-      const r = await registrarPago(t.id, n, motivo, t.usd ? cot.valor! : undefined);
+      // El tipo sale del monto; el detalle es opcional.
+      const tipo = ESTADOS_PAGO[n >= saldo - (t.usd ? 1 : 0.005) ? "total" : "parcial"].titulo;
+      const r = await registrarPago(t.id, n, [tipo, ...motivos, nota?.trim()].filter(Boolean).join(" · ").slice(0, 300), t.usd ? cot.valor! : undefined);
       if (!r.ok) { setError(r.error); return; }
-      setMotivo(""); setMonto(""); router.refresh();
+      setMotivos(["", ""]); setNota(null); setMonto(""); router.refresh();
     });
   };
   const anular = async (m: Tarjeta["movimientos"][number]) => {
@@ -319,7 +352,7 @@ function Pagos({ t, puedeEscribir }: { t: Tarjeta; puedeEscribir: boolean }) {
           <AnimatePresence initial={false}>
             {t.movimientos.map((m) => (
               <motion.li key={m.id} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24 }} className="flex items-center gap-2 rounded-lg bg-wash px-2 py-1.5 text-xs">
-                <span className="min-w-0 flex-1"><span className="block truncate font-medium" title={m.motivo}>{m.motivo}</span><span className="text-ink-40">{fechaCorta(m.fecha)}</span></span>
+                <span className="min-w-0 flex-1"><ChipsPago motivo={m.motivo} /><span className="text-ink-40">{fechaCorta(m.fecha)}</span></span>
                 <span className="font-semibold tabular-nums text-[#15803d]">{formatARS(m.monto)}</span>
                 {puedeEscribir && <button type="button" disabled={pending} onClick={() => void anular(m)} aria-label={`Anular ${m.motivo}`} className="grid size-6 place-items-center rounded-md text-ink-40 hover:bg-snow-red hover:text-[#c0392b]"><X className="size-3.5" /></button>}
               </motion.li>
@@ -329,7 +362,20 @@ function Pagos({ t, puedeEscribir }: { t: Tarjeta; puedeEscribir: boolean }) {
         {t.movimientos.length === 0 && <p className="text-xs text-ink-40">Sin movimientos todavía.</p>}
         {puedeEscribir && saldo > 0 && (
           <form onSubmit={guardar} className="space-y-2">
-            <input aria-label="Motivo del pago" placeholder="Motivo: seña 30%, cheque a 30 días…" maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} className={inputCls + " h-8 text-sm"} />
+            <div role="group" aria-label="Tipo de pago" className="grid grid-cols-2 gap-1.5">
+              {([["total", numeroAPesos(saldo)], ["parcial", ""]] as const).map(([k, valor]) => {
+                const n = pesosANumero(monto), activo = n > 0 && (n >= saldo - (t.usd ? 1 : 0.005) ? "total" : "parcial") === k;
+                return <button key={k} type="button" aria-pressed={activo} onClick={(e) => { setMonto(valor); setError(null); if (!valor) e.currentTarget.form?.querySelector<HTMLInputElement>('[aria-label="Monto pagado"]')?.focus(); }}
+                  className={cn("h-8 rounded-lg text-xs font-semibold transition-shadow", ESTADOS_PAGO[k].cls, activo && "ring-2 ring-current")}>{ESTADOS_PAGO[k].titulo}</button>;
+              })}
+            </div>
+            {MOTIVOS.map((grupo, g) => (
+              <div key={g} role="group" aria-label={g ? "Medio de pago" : "Motivo"} className="flex flex-wrap gap-1">
+                {grupo.map((m) => <button key={m} type="button" aria-pressed={motivos[g] === m} onClick={() => setMotivos((x) => x.map((v, i) => (i === g ? (v === m ? "" : m) : v)))} className={chip}>{m}</button>)}
+                {g === 1 && <button type="button" aria-pressed={nota !== null} onClick={() => setNota((v) => (v === null ? "" : null))} className={chip}>+ Nota</button>}
+              </div>
+            ))}
+            {nota !== null && <input autoFocus aria-label="Nota del pago" placeholder="Nota corta…" maxLength={200} value={nota} onChange={(e) => setNota(e.target.value)} className={inputCls + " h-8 text-sm"} />}
             {t.usd && <><CampoCotizacion c={cot} /><p className="text-xs text-ink-60">Saldo a este dólar: <b className="tabular-nums">{formatARS(saldo)}</b></p></>}
             <div className="flex gap-2">
               <InputPesos aria-label="Monto pagado" value={monto} onChange={setMonto} className="h-9 text-base" />
