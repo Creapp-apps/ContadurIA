@@ -2,7 +2,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { ClipboardPaste, Download, History, Pencil, Plus, Search, Sparkles, Tag, Trash2 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { contextoPrecios, eliminarPrecio, guardarPrecios, marcarIvaLista, listarPrecios, type Precio } from "@/app/(app)/proveedores/archivos-actions";
+import { contextoPrecios, eliminarPrecio, guardarDescuentos, guardarPrecios, marcarIvaLista, listarPrecios, type Precio } from "@/app/(app)/proveedores/archivos-actions";
 import { InputMask } from "@/components/ui/input-mask";
 import { FilaEdicion, FilaHistorial } from "./precio-manual";
 import { descargarPlanilla, leerPlanilla } from "./planilla-precios";
@@ -22,12 +22,15 @@ const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.csv,application/pdf,image/jpeg
 
 export type FilaNueva = Parameters<typeof guardarPrecios>[1][number];
 /** En un proveedor nuevo, el formulario pide las filas revisadas y las guarda junto con él. `null` = falta corregir algo. */
-export type PreciosPendientes = { preparar: () => Promise<FilaNueva[] | null> };
+export type PreciosPendientes = { preparar: () => Promise<{ filas: FilaNueva[]; descuentos: string | null } | null> };
 
 export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, reglaNueva, ref }: { /** Vacío mientras el proveedor todavía no se creó. */ proveedorId?: string; puedeEscribir: boolean; usd?: boolean; reglaNueva?: ReglaIva; ref?: React.Ref<PreciosPendientes> }) {
   const precioTxt = (n: number) => (usd ? formatUsd(Number(n)) : formatPesos(n));
   const [guardados, setGuardados] = useState<Precio[] | null>(proveedorId ? null : []);
   const [cargas, setCargas] = useState<CargaArchivo[]>([]);
+  const [detectados, setDetectados] = useState<string | null>(null); // escala leída en la carga, todavía sin guardar
+  const [vigentes, setVigentes] = useState<string | null>(null);
+  const [editandoDesc, setEditandoDesc] = useState<string | null>(null);
   const [borrador, setBorrador] = useState<Borrador[]>([]);
   const [guardando, setGuardando] = useState(false);
   const [q, setQ] = useState("");
@@ -38,7 +41,7 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
   const regla = proveedorId ? reglaGuardada : reglaNueva ?? REGLA_SIN_DATOS;
   const [editando, setEditando] = useState<string | null>(null); // id del producto, o "nuevo"
   const [historial, setHistorial] = useState<string | null>(null);
-  useEffect(() => { if (proveedorId) void contextoPrecios(proveedorId).then((c) => { setAdmin(c.admin); setRegla(c.regla); }); }, [proveedorId, guardados]);
+  useEffect(() => { if (proveedorId) void contextoPrecios(proveedorId).then((c) => { setAdmin(c.admin); setRegla(c.regla); setVigentes(c.descuentos); }); }, [proveedorId, guardados]);
   // Lo que eligió la persona; si no tocó nada, lo que dice el documento; si no, lo habitual del proveedor.
   // Producto ya cargado que esta fila actualiza ("" = es nuevo). La persona puede corregirlo.
   const destinoDe = (b: Borrador) => {
@@ -121,6 +124,7 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
       frenar(id);
       if (!r.ok) { actualizar(id, { estado: "error", detalle: j.message ?? "No se pudo leer el contenido." }); return; }
       const items = (j.items ?? []) as { codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number; precio_venta: number | null; precios_rotulados: boolean; incluye_iva: boolean | null; iva_alicuota: number | null }[];
+      if (typeof j.descuentos === "string") setDetectados(j.descuentos);
       if (!items.length) { actualizar(id, { estado: "error", progreso: 100, detalle: "No encontramos productos con precio." }); return; }
       setBorrador((b) => [...b, ...items.map((it) => ({ id: crypto.randomUUID(), codigo: it.codigo ?? "", colores: (it.colores ?? []).join(", "), producto: it.producto, unidad: it.unidad ?? "", precio: formatPesos(it.precio), iva: "", venta: it.precio_venta, rotulados: it.precios_rotulados, incluye: it.incluye_iva, alicuota: it.iva_alicuota, origen: nombre }))]);
       actualizar(id, { estado: "listo", progreso: 100, detalle: `${items.length} ${items.length === 1 ? "producto detectado" : "productos detectados"}` });
@@ -132,7 +136,7 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
   const editar = (id: string, c: Partial<Borrador>) => setBorrador((x) => x.map((y) => (y.id === id ? { ...y, ...c } : y)));
 
   /** Valida lo revisado y lo deja listo para guardar. */
-  async function preparar(): Promise<FilaNueva[] | null> {
+  async function preparar(): Promise<{ filas: FilaNueva[]; descuentos: string | null } | null> {
     const filas = borrador.map((b) => {
       const id = destinoDe(b) || null;
       return { id, renombrar: !!id && b.id_planilla === id, codigo: b.codigo.trim() || null, colores: b.colores.split(",").map((c) => c.trim()).filter(Boolean), producto: b.producto, unidad: b.unidad || null, precio: parsePesos(b.precio), precio_venta_sugerido: b.venta, ...deCodigoIva(ivaDe(b)), origen: b.origen };
@@ -143,18 +147,20 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
     if (new Set(destinos).size !== destinos.length) { await avisar("Hay filas repetidas", "Dos filas actualizan el mismo producto. Quitá una o cambiá a qué producto corresponde."); return null; }
     const dudosos = borrador.filter((b) => b.venta != null && !b.rotulados).length;
     if (dudosos && !(await confirmar({ titulo: "Revisá cuál es el precio de compra", mensaje: `${dudosos === 1 ? "1 producto tiene" : `${dudosos} productos tienen`} dos precios y el archivo no dice cuál es cuál. Tomamos como compra el que ves en la columna Precio; el otro queda como venta sugerida.`, confirmar: "Los precios de compra están bien" }))) return null;
-    return filas;
+    return { filas, descuentos: detectados };
   }
   useImperativeHandle(ref, () => ({ preparar }));
 
   async function guardar() {
-    const filas = await preparar();
-    if (!filas) return;
+    const listo = await preparar();
+    if (!listo) return;
+    const { filas } = listo;
     setGuardando(true);
     const r = await guardarPrecios(proveedorId, filas).catch(() => ({ ok: false as const, message: "Falló la conexión. Probá de nuevo.", nuevos: 0, actualizados: 0, sinCambios: 0, sinPermiso: 0 }));
     setGuardando(false);
     if (!r.ok) { await avisar("No se pudo guardar", r.message); recargar(); return; }
-    setBorrador([]); setCargas([]); recargar();
+    if (listo.descuentos && !(await guardarDescuentos(proveedorId, listo.descuentos, true)).ok) await avisar("No se guardaron los descuentos", "La lista quedó guardada. Cargá la escala a mano.");
+    setBorrador([]); setCargas([]); setDetectados(null); recargar();
     await avisar("Lista actualizada", `${r.actualizados} actualizados, ${r.nuevos} nuevos, ${r.sinCambios} sin cambios.${r.sinPermiso ? ` ${r.sinPermiso} no se cambiaron: solo un administrador puede modificar precios ya cargados.` : ""}`);
   }
 
@@ -166,8 +172,41 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
 
   const visibles = useMemo(() => { const t = q.trim().toLowerCase(); return (guardados ?? []).filter((g) => !t || g.producto.toLowerCase().includes(t)); }, [guardados, q]);
 
+  async function guardarEscala() {
+    const r = await guardarDescuentos(proveedorId, editandoDesc ?? "");
+    if (!r.ok) { await avisar("No se pudo guardar", r.message); return; }
+    setVigentes(editandoDesc?.trim() || null); setEditandoDesc(null);
+  }
+
   return (
     <div className="space-y-6">
+      {detectados && (
+        <div role="alert" className="rounded-2xl border border-[#c2410c]/40 bg-snow-yellow p-3 text-sm">
+          <b className="font-semibold">Se detectaron descuentos escalonados. Un administrador tiene que aplicarlos a mano.</b>
+          <p className="mt-1 whitespace-pre-line">{detectados}</p>
+          <p className="mt-1 text-xs text-ink-60">Los precios de abajo son los de lista, sin descuento.</p>
+        </div>
+      )}
+      {!detectados && editandoDesc === null && vigentes && (
+        <div className="flex flex-wrap items-start gap-2 rounded-2xl bg-snow-yellow p-3 text-sm">
+          <div className="mr-auto min-w-0"><b className="font-semibold">Descuentos escalonados (se aplican a mano)</b><p className="whitespace-pre-line break-words">{vigentes}</p></div>
+          {admin && <button type="button" onClick={() => setEditandoDesc(vigentes)} className="h-8 rounded-lg bg-white px-3">Editar</button>}
+        </div>
+      )}
+      {admin && editandoDesc === null && !vigentes && !detectados && (
+        <button type="button" onClick={() => setEditandoDesc("")} className="flex h-8 items-center gap-1.5 rounded-lg bg-wash px-3 text-sm text-ink-60 hover:text-ink"><Plus className="size-4" /> Anotar descuentos escalonados</button>
+      )}
+      {editandoDesc !== null && (
+        <div className="rounded-2xl border border-line bg-white p-3">
+          <label htmlFor="descuentos" className="mb-1.5 block text-sm font-medium">Descuentos escalonados de este proveedor</label>
+          <textarea id="descuentos" autoFocus rows={3} maxLength={1000} value={editandoDesc} onChange={(e) => setEditandoDesc(e.target.value)} placeholder={"Desde $100.000, 10%\nDesde $500.000, 20%"} className="w-full rounded-lg border border-line p-3 text-sm outline-none focus:ring-2 focus:ring-ink/20" />
+          <p className="text-xs text-ink-40">Dejalo vacío si ya no hace descuentos.</p>
+          <div className="mt-2 flex justify-end gap-2">
+            <button type="button" onClick={() => setEditandoDesc(null)} className="h-9 rounded-lg px-3 text-ink-60 hover:bg-wash">Cancelar</button>
+            <button type="button" onClick={() => void guardarEscala()} className="h-9 rounded-lg bg-ink px-4 text-sm font-medium text-white">Guardar</button>
+          </div>
+        </div>
+      )}
       {puedeEscribir && (
         <ZonaCarga conIA archivos={cargas} onArchivos={(f) => f.forEach(procesar)} onQuitar={(id) => { frenar(id); setCargas((c) => c.filter((x) => x.id !== id)); }}
           accept={ACCEPT} titulo="Arrastrá tu lista de precios" etiquetaProceso="Leyendo con IA…"
@@ -248,7 +287,7 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
               </table>
             </div>
             <div className="mt-3 flex justify-end gap-2">
-              <button type="button" onClick={() => { setBorrador([]); setCargas([]); }} className="h-10 rounded-lg px-4 text-ink-60 hover:bg-white">Descartar</button>
+              <button type="button" onClick={() => { setBorrador([]); setCargas([]); setDetectados(null); }} className="h-10 rounded-lg px-4 text-ink-60 hover:bg-white">Descartar</button>
               {!proveedorId ? <p className="self-center text-sm text-ink-60">Se guardan al tocar «Crear proveedor».</p> : <button type="button" disabled={guardando || guardados === null} onClick={guardar} className="h-10 rounded-lg bg-ink px-5 font-medium text-white disabled:opacity-60">{guardando ? "Guardando…" : `Guardar ${borrador.length} ${borrador.length === 1 ? "producto" : "productos"}`}</button>}
             </div>
           </motion.section>

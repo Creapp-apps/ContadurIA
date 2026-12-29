@@ -1381,6 +1381,7 @@ export type Database = {
       }
       proveedores: {
         Row: {
+          descuentos: string | null
           emite: string | null
           cotiza_usd: boolean
           campos_extra: NonNullable<Json>
@@ -1413,6 +1414,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          descuentos?: string | null
           emite?: string | null
           cotiza_usd?: boolean
           campos_extra?: NonNullable<Json>
@@ -1444,6 +1446,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          descuentos?: string | null
           emite?: string | null
           cotiza_usd?: boolean
           campos_extra?: NonNullable<Json>

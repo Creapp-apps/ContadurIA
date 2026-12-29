@@ -6,7 +6,7 @@ import { reglaIva } from "@/lib/iva";
 export async function cargarEditor() {
   const ctx = await getContext();
   const [{ data: proveedores }, { data: productos }, listas, comprados] = await Promise.all([
-    ctx.supabase.from("proveedores").select("id, nombre, condicion_iva, emite, campos_extra, plazo_pago_dias, estado, cotiza_usd").order("nombre"),
+    ctx.supabase.from("proveedores").select("id, nombre, descuentos, condicion_iva, emite, campos_extra, plazo_pago_dias, estado, cotiza_usd").order("nombre"),
     ctx.supabase.from("productos").select("id, sku, nombre, color, costo_actual").eq("activo", true).order("nombre"),
     todo((d) => ctx.supabase.from("proveedor_precios").select("proveedor_id, producto").order("id").range(d, d + 999)),
     todo((d) => ctx.supabase.from("pedido_items").select("descripcion, pedidos_compra!inner(id, proveedor_id, fecha, estado)")

@@ -39,7 +39,7 @@ type Pedido = Database["public"]["Tables"]["pedidos_compra"]["Row"] & {
   items: Database["public"]["Tables"]["pedido_items"]["Row"][];
   impuestos: Database["public"]["Tables"]["impuestos_pedido"]["Row"][];
 };
-type Prov = { id: string; nombre: string; cotiza_usd: boolean; condicion_iva: string | null; emite: string | null; plazo_pago_dias: number | null; regla: ReglaIva };
+type Prov = { id: string; nombre: string; cotiza_usd: boolean; condicion_iva: string | null; emite: string | null; descuentos: string | null; plazo_pago_dias: number | null; regla: ReglaIva };
 type Prod = { id: string; sku: string; nombre: string; color: string | null; costo_actual: number };
 type Item = { key: string; lista_id: string; producto_id: string; codigo_proveedor: string; descripcion: string; color: string; precio: string; cantidad: string; iva: string; bruto?: number };
 type Imp = { key: string; tipo: string; descripcion: string; monto: string; recuperable: boolean };
@@ -258,6 +258,13 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
             <Select id="cond" value={condicion} onChange={setCondicion} disabled={condicion === "sin_factura"} options={[...(condicion === "sin_factura" ? [["sin_factura", "Sin definir (sin factura válida)"] as const] : []), ["responsable_inscripto", "Responsable inscripto"], ["monotributo", "Monotributo"], ["exento", "Exento"], ["consumidor_final", "Consumidor final"]]} />
           </div>
         </section>
+
+        {editable && proveedores.find((p) => p.id === proveedorId)?.descuentos && (
+          <div role="alert" className="shrink-0 rounded-2xl border border-[#c2410c]/40 bg-snow-yellow p-3 text-sm">
+            <b className="font-semibold">Este proveedor hace descuentos escalonados. Un administrador tiene que aplicarlos a mano en los precios.</b>
+            <p className="mt-1 whitespace-pre-line">{proveedores.find((p) => p.id === proveedorId)?.descuentos}</p>
+          </div>
+        )}
 
         <section className="shrink-0 overflow-x-auto rounded-card bg-wash p-2">
           <table className="w-full table-fixed" style={{ minWidth: mostrarColor ? 980 : 820 }}>

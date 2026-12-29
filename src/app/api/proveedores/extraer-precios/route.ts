@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   if (typeof texto === "string") {
     if (!texto.trim()) return NextResponse.json({ message: "Pegá primero el texto con los precios." }, { status: 400 });
     if (texto.length > MAX_CHARS_TEXTO) return NextResponse.json({ message: "El texto es demasiado largo (máximo 20.000 caracteres)." }, { status: 413 });
-    try { return NextResponse.json({ items: await extraerPrecios({ texto }) }); }
+    try { return NextResponse.json(await extraerPrecios({ texto })); }
     catch (e) { return NextResponse.json({ message: e instanceof Error ? e.message : "No pudimos leer el texto." }, { status: 502 }); }
   }
   const archivo = fd?.get("archivo");
@@ -24,8 +24,7 @@ export async function POST(req: Request) {
   if (archivo.size > MAX_BYTES_IA) return NextResponse.json({ message: "El archivo supera los 4 MB." }, { status: 413 });
 
   try {
-    const items = await extraerPrecios({ buf: Buffer.from(await archivo.arrayBuffer()), mime: archivo.type, nombre: archivo.name });
-    return NextResponse.json({ items });
+    return NextResponse.json(await extraerPrecios({ buf: Buffer.from(await archivo.arrayBuffer()), mime: archivo.type, nombre: archivo.name }));
   } catch (e) {
     return NextResponse.json({ message: e instanceof Error ? e.message : "No pudimos leer el archivo." }, { status: 502 });
   }

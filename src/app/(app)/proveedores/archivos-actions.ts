@@ -75,10 +75,10 @@ export async function eliminarPrecio(id: string): Promise<Resultado> {
   return error ? { ok: false, message: "No pudimos eliminar el producto." } : { ok: true };
 }
 
-export async function contextoPrecios(proveedorId: string): Promise<{ admin: boolean; regla: ReglaIva }> {
+export async function contextoPrecios(proveedorId: string): Promise<{ admin: boolean; regla: ReglaIva; descuentos: string | null }> {
   const ctx = await getContext();
-  const { data } = await ctx.supabase.from("proveedores").select("condicion_iva, campos_extra, emite").eq("id", proveedorId).maybeSingle();
-  return { admin: ctx.esAdmin, regla: data ? reglaIva(data) : REGLA_SIN_DATOS };
+  const { data } = await ctx.supabase.from("proveedores").select("condicion_iva, campos_extra, emite, descuentos").eq("id", proveedorId).maybeSingle();
+  return { admin: ctx.esAdmin, regla: data ? reglaIva(data) : REGLA_SIN_DATOS, descuentos: data?.descuentos ?? null };
 }
 
 const limpiarIva = (f: { incluye_iva: boolean | null; iva_alicuota: number | null }) => ({
@@ -92,6 +92,14 @@ export async function marcarIvaLista(proveedorId: string, incluye_iva: boolean, 
   if (!ctx.esAdmin) return soloAdmin;
   const { error } = await ctx.supabase.from("proveedor_precios").update(limpiarIva({ incluye_iva, iva_alicuota })).eq("proveedor_id", proveedorId).or(todos ? `incluye_iva.is.null,incluye_iva.neq.${incluye_iva === true}` : "incluye_iva.is.null");
   return error ? { ok: false, message: "No pudimos actualizar la lista." } : { ok: true };
+}
+
+/** Escala de descuentos del proveedor. Lo detectado en una lista lo guarda quien la carga; corregirlo o borrarlo, un administrador. */
+export async function guardarDescuentos(proveedorId: string, texto: string, detectado = false): Promise<Resultado> {
+  const ctx = await getContext();
+  if (detectado ? !ctx.puedeEscribir : !ctx.esAdmin) return detectado ? sinPermiso : { ok: false, message: "Solo un administrador puede cambiar los descuentos." };
+  const { error } = await ctx.supabase.from("proveedores").update({ descuentos: String(texto).trim().slice(0, 1000) || null }).eq("id", proveedorId);
+  return error ? { ok: false, message: "No pudimos guardar los descuentos." } : { ok: true };
 }
 
 const soloAdmin: Resultado = { ok: false, message: "Solo un administrador puede cargar o cambiar precios a mano." };

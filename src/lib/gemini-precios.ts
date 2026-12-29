@@ -19,6 +19,7 @@ Reglas:
 - "incluye_iva": true si el documento dice que ese precio incluye IVA ("IVA incluido", "precio final", columna "con IVA"); false si dice que no lo incluye ("+ IVA", "más IVA", "sin IVA", "neto"). Si no lo aclara, null. No lo deduzcas.
 - "iva_alicuota": porcentaje de IVA (21, 10.5, 27) solo si el documento lo informa; si no, null.
 - Ignorá encabezados, títulos, teléfonos, condiciones comerciales y totales.
+- "descuentos": si el documento o mensaje ofrece descuentos o precios escalonados según el monto o la cantidad comprada (por ejemplo "desde $500.000, 20% off", "llevando 200 unidades, 10% menos"), copiá esas condiciones tal como figuran, una por renglón. Si no hay ninguna, null. No las inventes, no las calcules y no las apliques a los precios: "precio" es siempre el precio de lista sin descuento.
 - Si el contenido es un mensaje de chat (por ejemplo WhatsApp), ignorá fechas, horas, nombres de quien escribe, saludos y comentarios; tomá solo las líneas con productos y precios. Entendé formatos informales como "yerba 1kg x 4500", "$1.500", "1500 la caja", "x kg".
 - No inventes productos ni precios. Si no hay una lista de precios, devolvé una lista vacía.`;
 
@@ -33,6 +34,7 @@ const ESQUEMA = {
         required: ["producto", "precio"],
       },
     },
+    descuentos: { type: "STRING", nullable: true },
   },
   required: ["productos"],
 };
@@ -66,7 +68,7 @@ function separarPrecios(precio: number, venta: number | null | undefined, rotula
   return { precio: r(invertir ? venta : precio), precio_venta: r(invertir ? precio : venta), precios_rotulados: !!rotulados };
 }
 
-export async function extraerPrecios(entrada: EntradaPrecios): Promise<FilaPrecio[]> {
+export async function extraerPrecios(entrada: EntradaPrecios): Promise<{ items: FilaPrecio[]; descuentos: string | null }> {
   const key = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   if (!key) throw new Error("La extracción con IA no está configurada.");
 
@@ -87,8 +89,8 @@ export async function extraerPrecios(entrada: EntradaPrecios): Promise<FilaPreci
   const j = await r.json();
   const texto: string | undefined = j.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("");
   if (!texto) throw new Error("La IA no devolvió resultados.");
-  const { productos } = JSON.parse(texto) as { productos: { codigo?: string | null; colores?: string[] | null; producto: string; unidad?: string | null; precio: number; precio_venta?: number | null; precios_rotulados?: boolean | null; incluye_iva?: boolean | null; iva_alicuota?: number | null }[] };
-  return productos
+  const { productos, descuentos } = JSON.parse(texto) as { descuentos?: string | null; productos: { codigo?: string | null; colores?: string[] | null; producto: string; unidad?: string | null; precio: number; precio_venta?: number | null; precios_rotulados?: boolean | null; incluye_iva?: boolean | null; iva_alicuota?: number | null }[] };
+  const items = productos
     .filter((p) => p.producto?.trim() && Number.isFinite(p.precio) && p.precio >= 0)
     .slice(0, 1000)
     .map((p) => ({
@@ -97,4 +99,5 @@ export async function extraerPrecios(entrada: EntradaPrecios): Promise<FilaPreci
       colores: [...new Set((p.colores ?? []).map((c) => c.trim().slice(0, 30)).filter((c) => c && (!fuente || fuente.toLowerCase().includes(c.toLowerCase()))))].slice(0, 20),
       producto: p.producto.trim().slice(0, 200), unidad: p.unidad?.trim() ? p.unidad.trim().slice(0, 60) : null, ...separarPrecios(p.precio, p.precio_venta, p.precios_rotulados),
       incluye_iva: p.incluye_iva ?? null, iva_alicuota: p.iva_alicuota === 21 || p.iva_alicuota === 10.5 || p.iva_alicuota === 27 ? p.iva_alicuota : null }));
+  return { items, descuentos: descuentos?.trim() ? descuentos.trim().slice(0, 1000) : null };
 }

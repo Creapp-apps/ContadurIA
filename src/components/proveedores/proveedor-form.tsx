@@ -15,7 +15,7 @@ import { CONDICIONES_IVA, TIPOS } from "@/lib/proveedor-schema";
 import type { Fila } from "./proveedores-view";
 import { PestanaDocumentos, type DocumentosPendientes } from "./pestana-documentos";
 import { PestanaPrecios, type FilaNueva, type PreciosPendientes } from "./pestana-precios";
-import { guardarPrecios } from "@/app/(app)/proveedores/archivos-actions";
+import { guardarDescuentos, guardarPrecios } from "@/app/(app)/proveedores/archivos-actions";
 import { reglaIva } from "@/lib/iva";
 import { avisar } from "@/lib/confirmar";
 
@@ -156,6 +156,7 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
   const [usd, setUsd] = useState(proveedor?.cotiza_usd ?? false);
   const precios = useRef<PreciosPendientes>(null);
   const filasNuevas = useRef<FilaNueva[]>([]);
+  const descuentosNuevos = useRef<string | null>(null);
   const documentos = useRef<DocumentosPendientes>(null);
   // La factura que emite completa la condición frente al IVA; se puede corregir a mano.
   const elegirEmite = (v: string) => {
@@ -190,6 +191,10 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
     if (r.ok && r.id && filasNuevas.current.length) {
       const lista = await guardarPrecios(r.id, filasNuevas.current).catch(() => ({ ok: false }));
       if (!lista.ok) void avisar("El proveedor se creó, pero la lista no se guardó", "Entrá al proveedor y volvé a subirla en «Lista de precios».");
+    }
+    if (r.ok && r.id && !p && descuentosNuevos.current) {
+      const d = await guardarDescuentos(r.id, descuentosNuevos.current, true).catch(() => ({ ok: false }));
+      if (!d.ok) void avisar("El proveedor se creó, pero no se guardaron los descuentos", "Anotalos a mano en «Lista de precios».");
     }
     if (r.ok && r.id && !p && documentos.current) {
       const fallidos = await documentos.current.subirA(r.id);
@@ -291,9 +296,9 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
         setCliente({}); setMotivos(null);
         if (p) { startTransition(() => action(fd)); return; }
         void (async () => {
-          const filas = precios.current ? await precios.current.preparar() : [];
-          if (!filas) { setPestana("precios"); return; }
-          filasNuevas.current = filas;
+          const lista = precios.current ? await precios.current.preparar() : { filas: [], descuentos: null };
+          if (!lista) { setPestana("precios"); return; }
+          filasNuevas.current = lista.filas; descuentosNuevos.current = lista.descuentos;
           startTransition(() => action(fd));
         })();
       }}
