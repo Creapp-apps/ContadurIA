@@ -14,6 +14,7 @@ import { fechaCorta } from "@/lib/format";
 import { formatPesos } from "@/lib/pesos";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { comprimir } from "@/lib/comprimir";
 import { DetalleComprobante } from "./detalle-comprobante";
 
 const MAX = 10 * 1024 * 1024;
@@ -57,9 +58,11 @@ export function PestanaDocumentos({ proveedorId = "", puedeEscribir, activa, ref
   const actualizar = (id: string, c: Partial<CargaArchivo>) => setCargas((x) => x.map((a) => (a.id === id ? { ...a, ...c } : a)));
   const frenar = (id: string) => { const t = timers.current.get(id); if (t) clearInterval(t); timers.current.delete(id); };
 
-  async function subir(file: File, tipoDoc: string) {
+  async function subir(original: File, tipoDoc: string) {
     const id = crypto.randomUUID();
-    setCargas((c) => [...c, { id, nombre: file.name, tamano: file.size, progreso: 8, estado: "procesando" }]);
+    setCargas((c) => [...c, { id, nombre: original.name, tamano: original.size, progreso: 8, estado: "procesando" }]);
+    const file = await comprimir(original, (n, total) => actualizar(id, { progreso: (n / total) * 90, detalle: `Comprimiendo página ${n} de ${total}…` }));
+    actualizar(id, { nombre: file.name, tamano: file.size, detalle: undefined });
     if (file.size > MAX) { actualizar(id, { estado: "error", detalle: "Supera los 10 MB." }); return; }
     if (!proveedorId) {
       enEspera.current.set(id, { file, tipo: tipoDoc });
@@ -125,7 +128,7 @@ export function PestanaDocumentos({ proveedorId = "", puedeEscribir, activa, ref
             <Select value={tipo} onChange={setTipo} options={TIPOS_DOCUMENTO} placeholder={null} className="w-56" aria-label="Categoría" />
           </div>
           <ZonaCarga archivos={cargas} onArchivos={(f) => f.forEach((x) => subir(x, tipo))} onQuitar={(id) => { frenar(id); enEspera.current.delete(id); setCargas((c) => c.filter((x) => x.id !== id)); }}
-            titulo="Arrastrá cualquier documento del proveedor" ayuda="Cualquier tipo de archivo de hasta 10 MB: facturas, comprobantes, remitos, contratos… Los guarda tal cual, sin análisis automático. La categoría la elegís vos y la podés cambiar después." />
+            titulo="Arrastrá cualquier documento del proveedor" ayuda="Archivos de hasta 10 MB (los PDF y fotos pesados se comprimen solos): facturas, comprobantes, remitos, contratos… Sin análisis automático. La categoría la elegís vos y la podés cambiar después." />
         </div>
       )}
 

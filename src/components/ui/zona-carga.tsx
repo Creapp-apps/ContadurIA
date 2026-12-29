@@ -95,7 +95,7 @@ export function ZonaCarga({ archivos, onArchivos, onQuitar, accept, titulo, ayud
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{a.nombre}</p>
                 <p className={cn("text-xs", a.estado === "error" ? "text-[#c0392b]" : "text-ink-40")}>
-                  {tamanoLegible(a.tamano)} · {a.estado === "procesando" ? etiquetaProceso : a.estado === "listo" ? (a.detalle ?? "Listo") : (a.detalle ?? "No se pudo procesar")}
+                  {tamanoLegible(a.tamano)} · {a.estado === "procesando" ? (a.detalle ?? etiquetaProceso) : a.estado === "listo" ? (a.detalle ?? "Listo") : (a.detalle ?? "No se pudo procesar")}
                 </p>
                 {a.estado === "procesando" && (
                   <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-wash">

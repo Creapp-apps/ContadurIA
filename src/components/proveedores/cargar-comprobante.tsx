@@ -1,4 +1,5 @@
 "use client";
+import { comprimir } from "@/lib/comprimir";
 import { motion } from "motion/react";
 import { Camera, Check, FileUp, Plus, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -117,10 +118,13 @@ export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: 
   useEffect(() => () => { if (vista) URL.revokeObjectURL(vista); }, [vista]);
   useEffect(() => { onSucio(!!archivo && !fin); }, [archivo, fin, onSucio]);
 
-  async function leer(file: File) {
+  async function leer(original: File) {
     setError(null); setForm(null); setFin(null); setDestino(null); setAceptado(false); setAceptadoEn(null);
-    if (file.size > MAX_ORIGINAL) { setError("El archivo supera los 10 MB."); return; }
-    setArchivo(file); setVista(URL.createObjectURL(file)); setLeyendo(true);
+    setLeyendo(true);
+    // Solo los PDF: de las fotos se guarda el original y a la IA va una copia achicada.
+    const file = original.type === "application/pdf" ? await comprimir(original) : original;
+    if (file.size > MAX_ORIGINAL) { setLeyendo(false); setError("El archivo supera los 10 MB."); return; }
+    setArchivo(file); setVista(URL.createObjectURL(file));
     try {
       let envio: File;
       try { envio = await paraIA(file); } catch { throw new Error("No pudimos abrir la imagen. Probá con una foto en JPG o PNG."); }

@@ -1,5 +1,7 @@
 "use client";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { comprimir } from "@/lib/comprimir";
+import { BorradoLista } from "./borrado-lista";
 import { ClipboardPaste, Download, History, Pencil, Plus, Search, Sparkles, Tag, Trash2 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { contextoPrecios, eliminarListaPrecios, eliminarPrecio, guardarDescuentos, guardarPrecios, marcarIvaLista, listarPrecios, type Precio } from "@/app/(app)/proveedores/archivos-actions";
@@ -34,6 +36,8 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
   const [borrador, setBorrador] = useState<Borrador[]>([]);
   const [guardando, setGuardando] = useState(false);
   const [q, setQ] = useState("");
+  const [borrando, setBorrando] = useState<Precio[] | null>(null); // lista ya borrada, mientras se anima
+  const reducido = !!useReducedMotion();
   const [modoTexto, setModoTexto] = useState(false);
   const [texto, setTexto] = useState("");
   const [admin, setAdmin] = useState(false);
@@ -91,8 +95,17 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
   const actualizar = (id: string, cambios: Partial<CargaArchivo>) => setCargas((c) => c.map((x) => (x.id === id ? { ...x, ...cambios } : x)));
   const frenar = (id: string) => { const t = timers.current.get(id); if (t) clearInterval(t); timers.current.delete(id); };
 
-  async function procesar(file: File) {
-    if (file.size > MAX) { setCargas((c) => [...c, { id: crypto.randomUUID(), nombre: file.name, tamano: file.size, progreso: 100, estado: "error", detalle: "Supera los 4 MB." }]); return; }
+  /** Achica el archivo mostrando el avance en la misma lista de cargas. */
+  async function achicar(original: File) {
+    const id = crypto.randomUUID();
+    const file = await comprimir(original, (n, total) => setCargas((c) => [...c.filter((x) => x.id !== id), { id, nombre: original.name, tamano: original.size, progreso: (n / total) * 100, estado: "procesando", detalle: `Comprimiendo página ${n} de ${total}…` }]));
+    setCargas((c) => c.filter((x) => x.id !== id));
+    return file;
+  }
+
+  async function procesar(original: File) {
+    const file = await achicar(original);
+    if (file.size > MAX) { setCargas((c) => [...c, { id: crypto.randomUUID(), nombre: file.name, tamano: file.size, progreso: 100, estado: "error", detalle: "Supera los 4 MB incluso comprimido. Dividilo en partes." }]); return; }
     if (/\.xlsx$/i.test(file.name)) {
       const propia = await file.arrayBuffer().then(leerPlanilla).catch(() => null);
       if (propia) {
@@ -175,7 +188,8 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
     if (!(await confirmar({ titulo: "¿Eliminar la lista de precios?", mensaje: `Se quitan ${n === 1 ? "el producto" : `los ${n} productos`} de esta lista. No se puede deshacer. El proveedor, sus documentos y los pedidos ya hechos no se tocan.`, confirmar: "Eliminar lista", peligro: true }))) return;
     const r = await eliminarListaPrecios(proveedorId);
     if (!r.ok) { await avisar("No se pudo eliminar", r.message); return; }
-    setEditando(null); setHistorial(null); setQ(""); recargar();
+    setEditando(null); setHistorial(null); setQ("");
+    if (reducido || !guardados?.length) { setGuardados([]); recargar(); } else setBorrando(guardados);
   }
 
   const visibles = useMemo(() => { const t = q.trim().toLowerCase(); return (guardados ?? []).filter((g) => !t || g.producto.toLowerCase().includes(t)); }, [guardados, q]);
@@ -219,7 +233,7 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
         <ZonaCarga conIA archivos={cargas} onArchivos={(f) => f.forEach(procesar)} onQuitar={(id) => { frenar(id); setCargas((c) => c.filter((x) => x.id !== id)); }}
           accept={ACCEPT} titulo="Arrastrá tu lista de precios" etiquetaProceso="Leyendo con IA…"
           onTexto={(t) => { if (t) setTexto((x) => (x ? x + "\n" + t : t)); setModoTexto(true); }}
-          ayuda="PDF, imagen, Excel o CSV de hasta 4 MB, o pegá texto (por ejemplo un mensaje de WhatsApp). La IA detecta los productos y sus precios para que los revises antes de guardar." />
+          ayuda="PDF, imagen, Excel o CSV (los pesados se comprimen solos), o pegá texto (por ejemplo un mensaje de WhatsApp). La IA detecta los productos y sus precios para que los revises antes de guardar." />
       )}
 
       <AnimatePresence>
@@ -305,9 +319,9 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
       <section>
         <div className="flex-wrap mb-2 flex items-center gap-3">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">Lista vigente{usd ? " en dólares" : ""}{guardados ? ` · ${guardados.length}` : ""}</h3>
-          {!!guardados?.length && <button type="button" onClick={() => descargarPlanilla(guardados, regla).catch(() => avisar("No se pudo descargar", "Probá de nuevo."))} className="ml-auto flex h-8 items-center gap-1.5 rounded-lg bg-wash px-3 text-sm text-ink-60 hover:text-ink"><Download className="size-4" /> Descargar Excel</button>}
-          {admin && <button type="button" onClick={() => setEditando("nuevo")} className="flex h-8 items-center gap-1.5 rounded-lg bg-wash px-3 text-sm text-ink-60 hover:text-ink"><Plus className="size-4" /> Agregar a mano</button>}
-          {admin && !!guardados?.length && <button type="button" onClick={() => void borrarLista()} className="flex h-8 items-center gap-1.5 rounded-lg bg-wash px-3 text-sm text-[#c0392b] hover:bg-[#c0392b]/10"><Trash2 className="size-4" /> Eliminar lista de precios</button>}
+          {!borrando && !!guardados?.length && <button type="button" onClick={() => descargarPlanilla(guardados, regla).catch(() => avisar("No se pudo descargar", "Probá de nuevo."))} className="ml-auto flex h-8 items-center gap-1.5 rounded-lg bg-wash px-3 text-sm text-ink-60 hover:text-ink"><Download className="size-4" /> Descargar Excel</button>}
+          {!borrando && admin && <button type="button" onClick={() => setEditando("nuevo")} className="flex h-8 items-center gap-1.5 rounded-lg bg-wash px-3 text-sm text-ink-60 hover:text-ink"><Plus className="size-4" /> Agregar a mano</button>}
+          {!borrando && admin && !!guardados?.length && <button type="button" onClick={() => void borrarLista()} className="flex h-8 items-center gap-1.5 rounded-lg bg-wash px-3 text-sm text-[#c0392b] hover:bg-[#c0392b]/10"><Trash2 className="size-4" /> Eliminar lista de precios</button>}
           {(guardados?.length ?? 0) > 6 && (
             <div className="relative ml-auto w-56"><Search className="absolute left-3 top-2.5 size-4 text-ink-40" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar producto" aria-label="Buscar producto" className="h-9 w-full rounded-lg bg-wash pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ink/20" /></div>
@@ -326,9 +340,10 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
           </div>
         )}
         {editando === "nuevo" && <div className="mb-2 rounded-2xl border border-line bg-white p-3"><FilaEdicion proveedorId={proveedorId} regla={regla} onFin={terminarEdicion} /></div>}
-        {guardados === null ? <p className="py-8 text-center text-ink-40">Cargando…</p>
+        {borrando ? <BorradoLista total={borrando.length} filas={borrando.slice(0, 6).map((g) => ({ id: g.id, producto: g.producto, precio: precioTxt(g.precio) }))} onFin={() => { setBorrando(null); setGuardados([]); recargar(); }} />
+          : guardados === null ? <p className="py-8 text-center text-ink-40">Cargando…</p>
           : guardados.length === 0 ? (
-            <div className="grid place-items-center rounded-2xl bg-wash px-6 py-10 text-center"><div><Tag className="mx-auto mb-2 size-7 text-ink-40" strokeWidth={1.5} /><p className="font-semibold">Todavía no hay precios cargados</p><p className="text-ink-40">Subí la lista del proveedor y la IA arma el listado.</p></div></div>
+            <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className="grid place-items-center rounded-2xl bg-wash px-6 py-10 text-center"><div><Tag className="mx-auto mb-2 size-7 text-ink-40" strokeWidth={1.5} /><p className="font-semibold">Todavía no hay precios cargados</p><p className="text-ink-40">Subí la lista del proveedor y la IA arma el listado.</p></div></motion.div>
           ) : (
             <div className="max-h-[360px] overflow-auto rounded-2xl bg-wash p-1">
               <table className="w-full text-sm">
