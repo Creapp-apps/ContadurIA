@@ -1,6 +1,6 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, Ban, Banknote, History, Lock, PackageCheck, PackageMinus, PackagePlus, Pencil, Sparkles, TrendingDown, TrendingUp, Truck, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowRight, Ban, Banknote, History, Lock, PackageCheck, PackageMinus, PackagePlus, Pencil, Sparkles, TrendingDown, TrendingUp, TriangleAlert, Truck, Wallet, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { Segmented } from "@/components/ui/page";
 import type { Detalle, Suceso, Tipo } from "@/lib/historial";
@@ -14,12 +14,12 @@ const RESORTE = { type: "spring", stiffness: 420, damping: 26 } as const;
 
 // Orden = qué ícono representa al suceso cuando trae varias cosas.
 const TIPOS: [Tipo, LucideIcon, string][] = [
-  ["anulado", Ban, "bg-[#c0392b]"], ["pago", Banknote, "bg-[#15803d]"], ["estado", Truck, "bg-[#ca8a04]"], ["deuda", Wallet, "bg-[#c2410c]"], ["creado", Sparkles, "bg-[#16a34a]"], ["recibido", PackageCheck, "bg-[#16a34a]"],
+  ["alerta", TriangleAlert, "bg-[#c0392b]"], ["anulado", Ban, "bg-[#c0392b]"], ["pago", Banknote, "bg-[#15803d]"], ["estado", Truck, "bg-[#ca8a04]"], ["deuda", Wallet, "bg-[#c2410c]"], ["creado", Sparkles, "bg-[#16a34a]"], ["recibido", PackageCheck, "bg-[#16a34a]"],
   ["quitado", PackageMinus, "bg-[#c0392b]"], ["agregado", PackagePlus, "bg-[#16a34a]"], ["modificado", Pencil, "bg-[#2563eb]"], ["dato", Pencil, "bg-[#7c3aed]"], ["total", Wallet, "bg-ink"],
 ];
 type Filtro = "todo" | "estados" | "productos" | "importes";
 const FILTROS: Record<Exclude<Filtro, "todo">, Tipo[]> = {
-  estados: ["creado", "estado", "deuda", "anulado", "recibido"],
+  estados: ["alerta", "creado", "estado", "deuda", "anulado", "recibido"],
   productos: ["agregado", "quitado", "modificado", "recibido"],
   importes: ["total", "dato", "deuda", "pago"],
 };
@@ -109,6 +109,7 @@ function Linea({ d }: { d: Detalle }) {
       </li>
     );
   }
+  if (d.tipo === "alerta") return <li className="rounded-lg border border-[#c0392b]/40 bg-snow-red px-2.5 py-1.5 text-sm font-semibold text-[#c0392b]">{d.titulo}</li>;
   return (
     <li className="flex flex-wrap items-center gap-1.5 text-sm">
       <span className="mr-0.5">{d.titulo}</span>

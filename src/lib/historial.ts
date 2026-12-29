@@ -4,7 +4,7 @@ import { formatPesos } from "@/lib/pesos";
 
 type Dato = Record<string, unknown>;
 export type FilaAuditoria = { id: number; created_at: string; user_id: string | null; tabla: string; operacion: string; anterior: unknown; posterior: unknown; cambios: unknown };
-export type Tipo = "creado" | "estado" | "deuda" | "anulado" | "agregado" | "quitado" | "modificado" | "recibido" | "dato" | "total" | "pago";
+export type Tipo = "creado" | "estado" | "deuda" | "anulado" | "agregado" | "quitado" | "modificado" | "recibido" | "dato" | "total" | "pago" | "alerta";
 /** `de`/`a` se muestran como antes → después; `valor` es el número crudo del total, para graficarlo. */
 export type Detalle = { tipo: Tipo; titulo: string; de?: string; a?: string; valor?: { de: number; a: number } };
 export type Suceso = { id: number; cuando: string; quien: string; detalles: Detalle[] };
@@ -84,6 +84,10 @@ export function historialPedido(filas: FilaAuditoria[], autores: Map<string, str
       if ((c = cambio("condicion_iva"))) d.push({ tipo: "dato", titulo: "Condición de IVA del proveedor" });
       if ((c = cambio("observaciones"))) dato("Observaciones", texto(c.de), texto(c.a));
 
+      if ((c = cambio("correcciones"))) {
+        const fila = g.find((x) => x.tabla === "pedidos_compra" && (x.posterior as Dato | null)?.correccion);
+        d.unshift({ tipo: "alerta", titulo: `⚠ Corrección justificada: «${String((fila?.posterior as Dato | undefined)?.correccion ?? "sin texto")}»` });
+      }
       if ((c = cambio("motivo_saldo")) && c.a) d.push({ tipo: "deuda", titulo: `Recibió con saldo pendiente: ${c.a}` });
 
       // Recepción: los ítems se actualizan con lo que llegó.

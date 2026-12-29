@@ -1070,6 +1070,8 @@ export type Database = {
           envio_proveedor: number
           estado: string
           fecha: string
+          correccion: string | null
+          correcciones: number
           fecha_despacho: string | null
           fecha_recepcion: string | null
           id: string
@@ -1098,6 +1100,8 @@ export type Database = {
           envio_proveedor?: number
           estado?: string
           fecha?: string
+          correccion?: string | null
+          correcciones?: number
           fecha_despacho?: string | null
           fecha_recepcion?: string | null
           id?: string
@@ -1125,6 +1129,8 @@ export type Database = {
           envio_proveedor?: number
           estado?: string
           fecha?: string
+          correccion?: string | null
+          correcciones?: number
           fecha_despacho?: string | null
           fecha_recepcion?: string | null
           id?: string
@@ -1973,6 +1979,10 @@ export type Database = {
       puede_escribir: { Args: { p_org: string }; Returns: boolean }
       puede_leer: { Args: { p_org: string }; Returns: boolean }
       recalcular_pedido: { Args: { p_pedido: string }; Returns: undefined }
+      volver_pedido: {
+        Args: { p_pedido: string; p_motivo: string }
+        Returns: undefined
+      }
       recibir_pedido: { Args: { p_pedido: string; p_recibido?: Json }; Returns: undefined }
       reordenar_campos: { Args: { p_ids: string[] }; Returns: undefined }
       sembrar_campos_proveedor: { Args: { p_org: string }; Returns: undefined }

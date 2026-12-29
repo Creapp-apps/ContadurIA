@@ -2,6 +2,7 @@
 import { TriangleAlert, Truck } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { DatePicker } from "@/components/ui/date-picker";
+import { Justificacion, justificado } from "./justificacion";
 import { desdeElPedido, hoyAR } from "@/lib/fechas";
 import { recibirPedido, saldoPedido } from "@/app/(app)/pedidos/actions";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -27,6 +28,8 @@ export function Recepcion({ pedidoId, desde, items, onCancel, onDone }: { pedido
   const [cuenta, setCuenta] = useState<Awaited<ReturnType<typeof saldoPedido>>>(null);
   const [motivo, setMotivo] = useState("");
   const [llegada, setLlegada] = useState(hoyAR);
+  const [motivoFecha, setMotivoFecha] = useState("");
+  const rara = llegada < desde;
   const [asumo, setAsumo] = useState(false);
   useEffect(() => { void saldoPedido(pedidoId).then(setCuenta); }, [pedidoId]);
   // El saldo se mueve con lo que llegó: si faltó mercadería, se debe menos.
@@ -34,7 +37,7 @@ export function Recepcion({ pedidoId, desde, items, onCancel, onDone }: { pedido
   const saldoUsd = cuenta?.usd ? cuenta.usd.saldo + items.reduce((s, i) => s + Number(i.precio_usd) * ((Number.isNaN(leido(i)) ? Number(i.cantidad) : leido(i)) - Number(i.cantidad)), 0) : 0;
   const saldo = cuenta?.usd ? Math.round((cuenta.usd.restoArs + Math.max(0, saldoUsd < 0.01 ? 0 : saldoUsd) * cuenta.usd.cotizacion) * 100) / 100 : cuenta ? Math.round((cuenta.total - cuenta.pagado + items.reduce((s, i) => s + Number(i.precio_unitario) * ((Number.isNaN(leido(i)) ? Number(i.cantidad) : leido(i)) - Number(i.cantidad)), 0)) * 100) / 100 : 0;
   const debe = saldo > 0;
-  const falta = !cuenta || (debe && (!motivo.trim() || !asumo));
+  const falta = !cuenta || (debe && (!motivo.trim() || !asumo)) || (rara && !justificado(motivoFecha));
   const llego = (i: Item) => (Number.isNaN(leido(i)) ? Number(i.cantidad) : leido(i));
 
   const confirmar = (e: React.FormEvent) => {
@@ -42,7 +45,7 @@ export function Recepcion({ pedidoId, desde, items, onCancel, onDone }: { pedido
     if (items.some((i) => Number.isNaN(leido(i)))) { setError("Completá la cantidad de cada producto. Si no llegó, poné 0."); return; }
     if (falta) return;
     start(async () => {
-      const r = await recibirPedido(pedidoId, Object.fromEntries(items.map((i) => [i.id, leido(i)])), debe ? motivo : "", llegada);
+      const r = await recibirPedido(pedidoId, Object.fromEntries(items.map((i) => [i.id, leido(i)])), debe ? motivo : "", llegada, rara ? motivoFecha : "");
       if (!r.ok) setError(r.error); else onDone();
     });
   };
@@ -52,8 +55,9 @@ export function Recepcion({ pedidoId, desde, items, onCancel, onDone }: { pedido
       <div className="flex-1 space-y-3 overflow-auto px-6 pb-4">
         <p className="text-ink-60">Anotá cuánto llegó de cada producto. Se usan las cantidades y precios guardados: si cambiaste algo del pedido, guardalo antes.</p>
         <div className="w-44 text-sm font-medium">¿Qué día llegó?
-          <DatePicker aria-label="Día en que llegó" value={llegada} onChange={(v) => setLlegada(v || hoyAR())} min={desdeElPedido(desde)} max={hoyAR()} avisoMin="La llegada no puede ser anterior al pedido ni al despacho" className="mt-1 h-9 font-normal" />
+          <DatePicker aria-label="Día en que llegó" value={llegada} onChange={(v) => setLlegada(v || hoyAR())} min={desdeElPedido(desde)} max={hoyAR()} avisoMin="La llegada es anterior al pedido o al despacho" className="mt-1 h-9 font-normal" />
         </div>
+        {rara && <Justificacion titulo="La llegada es anterior al pedido o al despacho" value={motivoFecha} onChange={setMotivoFecha} />}
         <table className="w-full text-sm">
           <thead><tr><th className={th}>Producto</th><th className={th + " text-right"}>Pedido</th><th className={th + " text-right"}>Llegó</th></tr></thead>
           <tbody>

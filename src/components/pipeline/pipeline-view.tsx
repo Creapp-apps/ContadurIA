@@ -1,6 +1,6 @@
 "use client";
 import { AnimatePresence, LayoutGroup, motion, useDragControls, useMotionValue, useSpring, useTransform, type MotionValue, type PanInfo } from "motion/react";
-import { Banknote, Check, ChevronDown, ClipboardCheck, Eye, GripVertical, MessageCircle, PackageCheck, Plus, TriangleAlert, Truck, X } from "lucide-react";
+import { Banknote, Check, ChevronDown, ClipboardCheck, Eye, GripVertical, MessageCircle, PackageCheck, Plus, TriangleAlert, Truck, Undo2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState, useTransition } from "react";
@@ -8,6 +8,7 @@ import { anularMovimiento, despacharPedido, eliminarPedido, enviarAControl, guar
 import { EliminarPedido } from "./eliminar-pedido";
 import { Despacho } from "@/components/pedidos/despacho";
 import { Recepcion } from "@/components/pedidos/recepcion";
+import { Volver } from "@/components/pedidos/volver";
 import { CampoCotizacion, useCotizacion } from "@/components/ui/campo-cotizacion";
 import { formatUsd } from "@/lib/use-dolar";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -29,7 +30,7 @@ export type Tarjeta = {
   proveedorId: string; proveedor: string; contacto: string; telefono: string | null; items: string[];
   movimientos: { id: string; monto: number; motivo: string; fecha: string }[];
   porStockear: number;
-  despacho: string | null; llegada: string | null;
+  despacho: string | null; llegada: string | null; correcciones: number;
   usd: { saldo: number; restoArs: number } | null;
 };
 const pagado = (t: Tarjeta) => t.movimientos.reduce((s, m) => s + Math.round(m.monto * 100), 0) / 100;
@@ -63,6 +64,9 @@ const COLUMNAS: { id: Columna; titulo: string; ayuda: string; color: string }[] 
   { id: "recibido", titulo: "Recibido", ayuda: "Soltá acá cuando llegue", color: "bg-[#16a34a]" },
 ];
 const columnaDe = (estado: string): Columna => (estado === "recibido" ? "recibido" : estado === "en_camino" ? "camino" : "proceso");
+/** Lo recibido solo se mueve (hacia atrás) mientras no haya salido a control. */
+const seMueve = (t: Tarjeta) => columnaDe(t.estado) !== "recibido" || t.porStockear > 0;
+const anterior = (c: Columna): Columna | null => (c === "recibido" ? "camino" : c === "camino" ? "proceso" : null);
 const REBOTE = { type: "spring", stiffness: 520, damping: 24, mass: 0.8 } as const;
 type ItemsRecepcion = Awaited<ReturnType<typeof itemsPedido>>;
 
@@ -87,14 +91,14 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
   // De a uno se pregunta el envío o las cantidades; en lote, los que necesitan respuesta hacen fila.
   const [colaDespacho, setColaDespacho] = useState<Tarjeta[]>([]);
   const despacho = colaDespacho[0] ?? null;
-  const despachar = (pedidos: { t: Tarjeta; envio: number; fecha: string }[]) => {
+  const despachar = (pedidos: { t: Tarjeta; envio: number; fecha: string; motivo: string }[]) => {
     if (!pedidos.length) return;
     const nuevos = new Map(pedidos.map((p) => [p.t.id, p]));
     setLista((l) => l.map((x) => { const n = nuevos.get(x.id); return n ? { ...x, estado: "en_camino", envio: n.envio, despacho: n.fecha, total: x.total - x.envio + n.envio } : x; }));
     start(async () => {
       const fallos: string[] = [];
-      for (const { t, envio, fecha } of pedidos) {
-        const r = await despacharPedido(t.id, envio, fecha);
+      for (const { t, envio, fecha, motivo } of pedidos) {
+        const r = await despacharPedido(t.id, envio, fecha, motivo);
         if (!r.ok) { setLista((l) => l.map((x) => (x.id === t.id ? t : x))); fallos.push(`#${t.numero}: ${r.error}`); }
       }
       if (fallos.length) setAviso(fallos.join(" · "));
@@ -115,7 +119,8 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
   const [arrastrando, setArrastrando] = useState<string | null>(null);
   const mx = useMotionValue(0), my = useMotionValue(0);
   const [lazo, setLazo] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
-  const movibles = puedeEscribir ? lista.filter((t) => columnaDe(t.estado) !== "recibido") : [];
+  const movibles = puedeEscribir ? lista.filter(seMueve) : [];
+  const [volver, setVolver] = useState<Tarjeta[]>([]);
   const seleccion = movibles.filter((t) => elegidos.has(t.id));
   const marcar = (ids: string[], si: boolean) => setElegidos((v) => { const n = new Set(v); ids.forEach((id) => (si ? n.add(id) : n.delete(id))); return n; });
   const todasCompactas = lista.length > 0 && lista.every((t) => compactas.has(t.id));
@@ -146,11 +151,14 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
     const otros = pedidos.filter((t) => columnaDe(t.estado) !== destino);
     if (!otros.length) return;
     setAviso(null);
+    // Hacia atrás: de a un paso y con justificación.
+    const atras = otros.filter((t) => anterior(columnaDe(t.estado)) === destino);
+    if (atras.length) { setElegidos(new Set()); setVolver(atras); return; }
     const desde: Columna | null = destino === "camino" ? "proceso" : destino === "recibido" ? "camino" : null;
     const van = otros.filter((t) => columnaDe(t.estado) === desde);
     const quedan = otros.length - van.length;
     if (quedan) {
-      const motivo = destino === "recibido" ? "Primero tiene que pasar por «En camino»." : "Un pedido despachado o recibido no vuelve atrás. Si hubo un error, anulalo desde el pedido.";
+      const motivo = destino === "recibido" ? "Primero tiene que pasar por «En camino»." : "Para atrás se va de a un paso.";
       setAviso(pedidos.length > 1 ? `${quedan} no se ${quedan === 1 ? "movió" : "movieron"}. ${motivo}` : motivo);
     }
     if (!van.length) return;
@@ -207,10 +215,14 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
           onCancel={cerrarBorrado} onConfirm={() => eliminar(borrar)} />}
       </AnimatePresence>
       <Drawer open={!!despacho} onClose={() => setColaDespacho([])} title="¿El proveedor ya despachó?" subtitle={despacho ? `#${String(despacho.numero).padStart(5, "0")} · ${despacho.proveedor}${colaDespacho.length > 1 ? ` · quedan ${colaDespacho.length}` : ""}` : undefined} width={440}>
-        {despacho && <Despacho key={despacho.id} pedido={despacho.fecha} envio={despacho.envio} onCancel={() => setColaDespacho([])} onConfirm={(v, fecha) => { despachar([{ t: despacho, envio: v, fecha }]); setColaDespacho((c) => c.slice(1)); }} />}
+        {despacho && <Despacho key={despacho.id} pedido={despacho.fecha} envio={despacho.envio} onCancel={() => setColaDespacho([])} onConfirm={(v, fecha, motivo) => { despachar([{ t: despacho, envio: v, fecha, motivo }]); setColaDespacho((c) => c.slice(1)); }} />}
       </Drawer>
       <Drawer open={!!recepcion} onClose={() => setRecepcion(null)} title="Recibir mercadería" subtitle={recepcion ? `#${String(recepcion.t.numero).padStart(5, "0")} · ${recepcion.t.proveedor}${recepcion.resto.length ? ` · después quedan ${recepcion.resto.length}` : ""}` : ""}>
         {recepcion && <Recepcion key={recepcion.t.id} pedidoId={recepcion.t.id} desde={recepcion.t.despacho ?? recepcion.t.fecha} items={recepcion.items} onCancel={() => setRecepcion(null)} onDone={() => { router.refresh(); void recibirSiguiente(recepcion.resto); }} />}
+      </Drawer>
+
+      <Drawer open={volver.length > 0} onClose={() => setVolver([])} title="Volver un paso atrás" width={460}>
+        {volver.length > 0 && <Volver key={volver.map((t) => t.id).join()} pedidos={volver} onCancel={() => setVolver([])} onDone={() => { setVolver([]); router.refresh(); }} />}
       </Drawer>
 
       <AnimatePresence>
@@ -223,6 +235,7 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
               return n > 0 && <button key={d} type="button" onClick={() => mover(seleccion.filter((t) => columnaDe(t.estado) === (d === "camino" ? "proceso" : "camino")), d)} className="flex h-9 items-center gap-1.5 rounded-lg bg-white px-3 font-semibold text-[#1c1917]">
                 {d === "camino" ? <><Truck className="size-4" /> Marcar en camino ({n})</> : <><PackageCheck className="size-4" /> Recibir ({n})</>}</button>;
             })}
+            {seleccion.some((t) => anterior(columnaDe(t.estado))) && <button type="button" onClick={() => { setVolver(seleccion.filter((t) => anterior(columnaDe(t.estado)))); setElegidos(new Set()); }} className="flex h-9 items-center gap-1.5 rounded-lg bg-[#c0392b] px-3 font-semibold"><Undo2 className="size-4" /> Volver un paso ({seleccion.filter((t) => anterior(columnaDe(t.estado))).length})</button>}
             <button type="button" onClick={() => setElegidos(new Set())} className="h-9 rounded-lg px-3 text-white/70 hover:bg-white/10">Desmarcar</button>
           </motion.div>
         )}
@@ -244,7 +257,7 @@ function Pieza({ t, empresa, puedeEscribir, elegida, onElegir, compacta, onCompa
   const resorte = { stiffness: 420, damping: 28, mass: 0.7 };
   const sx = useSpring(useTransform(mx, (v) => (sigue ? v : 0)), resorte), sy = useSpring(useTransform(my, (v) => (sigue ? v : 0)), resorte);
   const columna = columnaDe(t.estado);
-  const movible = puedeEscribir && columna !== "recibido";
+  const movible = puedeEscribir && seMueve(t);
   const [panel, setPanel] = useState<"costos" | "pago" | null>(null);
   const alternar = (p: "costos" | "pago") => setPanel((v) => (v === p ? null : p));
   const yaPagado = pagado(t), saldo = saldoDe(t);
@@ -305,6 +318,7 @@ function Pieza({ t, empresa, puedeEscribir, elegida, onElegir, compacta, onCompa
           <span className={cn("flex-none rounded-full px-2 py-0.5 text-[11px] font-semibold", estado.cls)}>{estado.titulo}</span>
         </div>
         <p className="truncate text-xs text-ink-60">{t.items.join(" · ")}</p>
+        {t.correcciones > 0 && <p className="mt-1.5 flex w-fit items-center gap-1 rounded-full bg-snow-red px-2 py-0.5 text-[11px] font-semibold text-[#c0392b]" title="El historial del pedido dice qué se cambió y por qué"><TriangleAlert className="size-3" /> Movimiento corregido</p>}
         {columna === "camino" && t.despacho && <p className="mt-1 text-xs font-medium text-[#854d0e]">Salió el {fechaCorta(t.despacho)} · hace {enDias(diasEntre(t.despacho, hoyAR()))}</p>}
         {columna === "recibido" && t.llegada && <p className="mt-2 flex items-center gap-1.5 rounded-lg border border-[#c0392b]/40 bg-snow-red px-2 py-1.5 text-xs font-semibold text-[#c0392b]">
           <TriangleAlert className="size-4 flex-none" />
@@ -351,8 +365,11 @@ function Pieza({ t, empresa, puedeEscribir, elegida, onElegir, compacta, onCompa
           {(puedeEscribir || yaPagado > 0) && <button type="button" onClick={() => alternar("pago")} aria-expanded={panel === "pago"} title={puedeEscribir && saldo > 0 ? "Registrar pago" : "Ver pagos"} className={boton}><Banknote className="size-4" /> {puedeEscribir && saldo > 0 ? "Pagar" : "Pagos"}</button>}
           <Link href={`/pedidos/${t.id}`} className={boton}><Eye className="size-4" /> Ver</Link>
         </div>
-        {movible && <button type="button" onClick={() => onAvanzar(columna === "proceso" ? "camino" : "recibido")} className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-white text-xs font-semibold transition-colors hover:border-[#c2410c] hover:text-[#c2410c]">
+        {movible && columna !== "recibido" && <button type="button" onClick={() => onAvanzar(columna === "proceso" ? "camino" : "recibido")} className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-white text-xs font-semibold transition-colors hover:border-[#c2410c] hover:text-[#c2410c]">
           {columna === "proceso" ? <><Truck className="size-4" /> Marcar en camino</> : <><PackageCheck className="size-4" /> Recibir mercadería</>}
+        </button>}
+        {movible && columna !== "proceso" && <button type="button" onClick={() => onAvanzar(anterior(columna)!)} className="flex h-7 w-full items-center justify-center gap-1.5 rounded-lg text-[11px] font-medium text-ink-40 transition-colors hover:bg-snow-red hover:text-[#c0392b]">
+          <Undo2 className="size-3.5" /> Volver a {columna === "recibido" ? "En camino" : "En proceso"}
         </button>}
       </div>
 

@@ -24,10 +24,11 @@ export function DatePicker({ value, defaultValue, onChange, name, id, required, 
   const [dir, setDir] = useState(1);
   const [hoy, setHoy] = useState("");
 
-  // Un día fuera de rango se puede tocar, pero en vez de elegirlo explica por qué no, con un cartel que hay que aceptar.
-  const rechazar = (v: string) => {
+  // Antes del mínimo se puede, pero avisando. A futuro no.
+  const rechazar = async (v: string) => {
     cerrar();
-    void confirmar({ titulo: "Fecha no permitida", mensaje: min && v < min ? `${avisoMin ?? "No se puede elegir una fecha anterior"} (${mostrar(min)}).` : "No se puede cargar una fecha futura.", peligro: true, soloAviso: true, bloqueante: true, confirmar: "Entendido" });
+    if (max && v > max) { await confirmar({ titulo: "Fecha no permitida", mensaje: "No se puede cargar una fecha futura.", peligro: true, soloAviso: true, bloqueante: true, confirmar: "Entendido" }); return; }
+    if (await confirmar({ titulo: "Fecha fuera de lo normal", mensaje: `${avisoMin ?? "Es anterior a lo esperado"} (${mostrar(min!)}). Si la usás, vas a tener que justificarlo.`, peligro: true, bloqueante: true, confirmar: "Usar igual" })) fijar(v);
   };
   const fijar = (v: string) => { if (value === undefined) setInterno(v); onChange?.(v); cerrar(); anclaRef.current?.focus(); };
   const abrirCal = () => {
@@ -72,10 +73,10 @@ export function DatePicker({ value, defaultValue, onChange, name, id, required, 
                 {celdas.map(({ f, v, otro }) => {
                   const sel = v === actual, esHoy = v === hoy;
                   return (
-                    <button key={v} type="button" aria-disabled={fuera(v)} onClick={() => (fuera(v) ? rechazar(v) : fijar(v))} aria-label={f.toLocaleDateString("es-AR", { dateStyle: "long" })} aria-pressed={sel}
+                    <button key={v} type="button" aria-disabled={fuera(v)} onClick={() => (fuera(v) ? void rechazar(v) : fijar(v))} aria-label={f.toLocaleDateString("es-AR", { dateStyle: "long" })} aria-pressed={sel}
                       className={cn("mx-auto grid size-9 place-items-center rounded-lg text-sm tabular-nums transition-all duration-150 hover:scale-110 hover:bg-[#c2410c]/10 hover:text-[#c2410c] active:scale-95",
                         otro ? "text-ink-40/70" : "text-ink", esHoy && !sel && "font-semibold text-[#c2410c] ring-1 ring-inset ring-[#c2410c]/40",
-                        fuera(v) && "cursor-not-allowed opacity-25 hover:scale-100",
+                        fuera(v) && "opacity-35",
                         sel && "bg-ink font-semibold text-white shadow-[0_4px_12px_rgba(28,25,23,.3)] hover:bg-ink hover:text-white")}>
                       {f.getDate()}
                     </button>
