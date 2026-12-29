@@ -1,8 +1,9 @@
 "use client";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { comprimir } from "@/lib/comprimir";
+import { Buscador, Encabezado, coincide, ordenar, type Orden } from "./orden-lista";
 import { BorradoLista } from "./borrado-lista";
-import { ClipboardPaste, Download, History, Pencil, Plus, Search, Sparkles, Tag, Trash2 } from "lucide-react";
+import { ClipboardPaste, Download, History, Pencil, Plus, Sparkles, Tag, Trash2 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { contextoPrecios, eliminarListaPrecios, eliminarPrecio, guardarDescuentos, guardarPrecios, marcarIvaLista, listarPrecios, type Precio } from "@/app/(app)/proveedores/archivos-actions";
 import { InputMask } from "@/components/ui/input-mask";
@@ -36,6 +37,10 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
   const [borrador, setBorrador] = useState<Borrador[]>([]);
   const [guardando, setGuardando] = useState(false);
   const [q, setQ] = useState("");
+  const [orden, setOrden] = useState<Orden>(null); // de la lista vigente
+  // Búsqueda en la revisión: se fija qué filas mostrar al tipear, así una fila no desaparece mientras se corrige su nombre.
+  const [busqueda, setBusqueda] = useState<{ q: string; ids: Set<string> | null }>({ q: "", ids: null });
+  const [ordenRevision, setOrdenRevision] = useState<Orden>(null);
   const [borrando, setBorrando] = useState<Precio[] | null>(null); // lista ya borrada, mientras se anima
   const reducido = !!useReducedMotion();
   const [modoTexto, setModoTexto] = useState(false);
@@ -109,7 +114,7 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
     if (/\.xlsx$/i.test(file.name)) {
       const propia = await file.arrayBuffer().then(leerPlanilla).catch(() => null);
       if (propia) {
-        setBorrador((b) => [...b, ...propia.filas.map((f) => ({ id: crypto.randomUUID(), codigo: f.codigo, colores: f.colores, producto: f.producto, unidad: f.unidad, precio: formatPesos(f.precio), iva: f.iva, venta: null, rotulados: false, incluye: null, alicuota: null, origen: file.name, id_planilla: f.id || undefined }))]);
+        sinFiltros(); setBorrador((b) => [...b, ...propia.filas.map((f) => ({ id: crypto.randomUUID(), codigo: f.codigo, colores: f.colores, producto: f.producto, unidad: f.unidad, precio: formatPesos(f.precio), iva: f.iva, venta: null, rotulados: false, incluye: null, alicuota: null, origen: file.name, id_planilla: f.id || undefined }))]);
         setCargas((c) => [...c, { id: crypto.randomUUID(), nombre: file.name, tamano: file.size, progreso: 100, estado: propia.filas.length ? "listo" : "error", detalle: `${propia.filas.length} productos leídos de tu planilla${propia.ignoradas ? ` · ${propia.ignoradas} filas sin nombre o precio válido` : ""}` }]);
         return;
       }
@@ -139,7 +144,7 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
       const items = (j.items ?? []) as { codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number; precio_venta: number | null; precios_rotulados: boolean; incluye_iva: boolean | null; iva_alicuota: number | null }[];
       if (typeof j.descuentos === "string") setDetectados(j.descuentos);
       if (!items.length) { actualizar(id, { estado: "error", progreso: 100, detalle: "No encontramos productos con precio." }); return; }
-      setBorrador((b) => [...b, ...items.map((it) => ({ id: crypto.randomUUID(), codigo: it.codigo ?? "", colores: (it.colores ?? []).join(", "), producto: it.producto, unidad: it.unidad ?? "", precio: formatPesos(it.precio), iva: "", venta: it.precio_venta, rotulados: it.precios_rotulados, incluye: it.incluye_iva, alicuota: it.iva_alicuota, origen: nombre }))]);
+      sinFiltros(); setBorrador((b) => [...b, ...items.map((it) => ({ id: crypto.randomUUID(), codigo: it.codigo ?? "", colores: (it.colores ?? []).join(", "), producto: it.producto, unidad: it.unidad ?? "", precio: formatPesos(it.precio), iva: "", venta: it.precio_venta, rotulados: it.precios_rotulados, incluye: it.incluye_iva, alicuota: it.iva_alicuota, origen: nombre }))]);
       actualizar(id, { estado: "listo", progreso: 100, detalle: `${items.length} ${items.length === 1 ? "producto detectado" : "productos detectados"}` });
     } catch {
       frenar(id); actualizar(id, { estado: "error", detalle: "Falló la conexión. Probá de nuevo." });
@@ -173,7 +178,7 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
     setGuardando(false);
     if (!r.ok) { await avisar("No se pudo guardar", r.message); recargar(); return; }
     if (listo.descuentos && !(await guardarDescuentos(proveedorId, listo.descuentos, true)).ok) await avisar("No se guardaron los descuentos", "La lista quedó guardada. Cargá la escala a mano.");
-    setBorrador([]); setCargas([]); setDetectados(null); recargar();
+    setBorrador([]); setCargas([]); setDetectados(null); sinFiltros(); recargar();
     await avisar("Lista actualizada", `${r.actualizados} actualizados, ${r.nuevos} nuevos, ${r.sinCambios} sin cambios.${r.sinPermiso ? ` ${r.sinPermiso} no se cambiaron: solo un administrador puede modificar precios ya cargados.` : ""}`);
   }
 
@@ -192,7 +197,18 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
     if (reducido || !guardados?.length) { setGuardados([]); recargar(); } else setBorrando(guardados);
   }
 
-  const visibles = useMemo(() => { const t = q.trim().toLowerCase(); return (guardados ?? []).filter((g) => !t || g.producto.toLowerCase().includes(t)); }, [guardados, q]);
+  const visibles = useMemo(() => ordenar((guardados ?? []).filter((g) => coincide(g, q)), orden, (g) => ({ codigo: g.codigo, producto: g.producto, precio: Number(g.precio) })), [guardados, q, orden]);
+
+  function sinFiltros() { setBusqueda({ q: "", ids: null }); setOrdenRevision(null); }
+  function buscarEnRevision(v: string) {
+    setBusqueda({ q: v, ids: v.trim() ? new Set(borrador.filter((b) => coincide({ ...b, precio: 0 }, v)).map((b) => b.id)) : null });
+  }
+  /** Reordena las filas una sola vez, al tocar el encabezado: mientras se edita no saltan de lugar. */
+  function ordenarRevision(o: NonNullable<Orden>) {
+    setOrdenRevision(o);
+    setBorrador((x) => ordenar(x, o, (b) => ({ codigo: b.codigo, producto: b.producto, precio: parsePesos(b.precio) })));
+  }
+  const enRevision = borrador.filter((b) => !busqueda.ids || busqueda.ids.has(b.id));
 
   async function guardarEscala() {
     const r = await guardarDescuentos(proveedorId, editandoDesc ?? "");
@@ -271,11 +287,17 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
                 {OPCIONES_IVA.map(([v, l]) => <button key={v} type="button" onClick={() => setBorrador((x) => x.map((y) => ({ ...y, iva: v })))} className="h-7 rounded-full bg-white px-3 text-ink-60 hover:text-ink">{l}</button>)}
               </div>
             )}
+            {borrador.length > 1 && (
+              <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
+                <Buscador valor={busqueda.q} onChange={buscarEnRevision} className="[&_input]:bg-white" />
+                {busqueda.ids && <span role="status" className="text-xs text-ink-60">Mostrando {enRevision.length} de {borrador.length}. Al guardar se guardan los {borrador.length}.</span>}
+              </div>
+            )}
             <div className="max-h-72 overflow-auto rounded-xl bg-white">
               <table className="w-full min-w-[640px] table-fixed text-sm">
-                <thead className="sticky top-0 bg-white text-left text-xs text-ink-40"><tr><th className="w-20 px-1 py-2 pl-3 font-normal">Código</th><th className="px-3 py-2 font-normal">Producto</th><th className="w-20 px-1 py-2 font-normal">Colores</th><th className="w-20 px-1 py-2 font-normal">Unidad</th><th className="w-24 px-1 py-2 font-normal">Precio</th><th className="w-36 px-1 py-2 font-normal">IVA</th><th className="w-10" /></tr></thead>
+                <thead className="sticky top-0 bg-white text-left text-xs text-ink-40"><tr><Encabezado campo="codigo" etiqueta="Código" orden={ordenRevision} onOrdenar={ordenarRevision} className="w-20 px-1 pl-3" /><Encabezado campo="producto" etiqueta="Producto" orden={ordenRevision} onOrdenar={ordenarRevision} className="px-3" /><th className="w-20 px-1 py-2 font-normal">Colores</th><th className="w-20 px-1 py-2 font-normal">Unidad</th><Encabezado campo="precio" etiqueta="Precio" orden={ordenRevision} onOrdenar={ordenarRevision} className="w-24 px-1" /><th className="w-36 px-1 py-2 font-normal">IVA</th><th className="w-10" /></tr></thead>
                 <tbody>
-                  {borrador.map((b) => (
+                  {enRevision.map((b) => (
                     <Fragment key={b.id}>
                     <tr className="border-t border-line">
                       <td className="px-1 py-0.5"><input className={celda} defaultValue={b.codigo} placeholder="-" aria-label="Código de producto" onChange={(e) => editar(b.id, { codigo: e.target.value })} /></td>
@@ -309,7 +331,7 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
               </table>
             </div>
             <div className="mt-3 flex justify-end gap-2">
-              <button type="button" onClick={() => { setBorrador([]); setCargas([]); setDetectados(null); }} className="h-10 rounded-lg px-4 text-ink-60 hover:bg-white">Descartar</button>
+              <button type="button" onClick={() => { setBorrador([]); setCargas([]); setDetectados(null); sinFiltros(); }} className="h-10 rounded-lg px-4 text-ink-60 hover:bg-white">Descartar</button>
               {!proveedorId ? <p className="self-center text-sm text-ink-60">Se guardan al tocar «Crear proveedor».</p> : <button type="button" disabled={guardando || guardados === null} onClick={guardar} className="h-10 rounded-lg bg-ink px-5 font-medium text-white disabled:opacity-60">{guardando ? "Guardando…" : `Guardar ${borrador.length} ${borrador.length === 1 ? "producto" : "productos"}`}</button>}
             </div>
           </motion.section>
@@ -322,10 +344,7 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
           {!borrando && !!guardados?.length && <button type="button" onClick={() => descargarPlanilla(guardados, regla).catch(() => avisar("No se pudo descargar", "Probá de nuevo."))} className="ml-auto flex h-8 items-center gap-1.5 rounded-lg bg-wash px-3 text-sm text-ink-60 hover:text-ink"><Download className="size-4" /> Descargar Excel</button>}
           {!borrando && admin && <button type="button" onClick={() => setEditando("nuevo")} className="flex h-8 items-center gap-1.5 rounded-lg bg-wash px-3 text-sm text-ink-60 hover:text-ink"><Plus className="size-4" /> Agregar a mano</button>}
           {!borrando && admin && !!guardados?.length && <button type="button" onClick={() => void borrarLista()} className="flex h-8 items-center gap-1.5 rounded-lg bg-wash px-3 text-sm text-[#c0392b] hover:bg-[#c0392b]/10"><Trash2 className="size-4" /> Eliminar lista de precios</button>}
-          {(guardados?.length ?? 0) > 6 && (
-            <div className="relative ml-auto w-56"><Search className="absolute left-3 top-2.5 size-4 text-ink-40" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar producto" aria-label="Buscar producto" className="h-9 w-full rounded-lg bg-wash pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ink/20" /></div>
-          )}
+          {!borrando && (guardados?.length ?? 0) > 1 && <Buscador valor={q} onChange={setQ} className="ml-auto" />}
         </div>
         {sinConfirmar > 0 && (
           <div className="mb-2 flex flex-wrap items-center gap-2 rounded-2xl bg-snow-yellow p-3 text-sm">
@@ -347,6 +366,15 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
           ) : (
             <div className="max-h-[360px] overflow-auto rounded-2xl bg-wash p-1">
               <table className="w-full text-sm">
+                <thead className="sticky top-0 z-10 bg-wash text-left text-xs text-ink-40">
+                  <tr>
+                    <Encabezado campo="codigo" etiqueta="Código" orden={orden} onOrdenar={setOrden} className="px-3" />
+                    <Encabezado campo="producto" etiqueta="Producto" orden={orden} onOrdenar={setOrden} className="px-3" />
+                    <th className="px-3 py-2 font-normal">Unidad</th>
+                    <Encabezado campo="precio" etiqueta="Precio" orden={orden} onOrdenar={setOrden} className="px-3 text-right" derecha />
+                    <th />
+                  </tr>
+                </thead>
                 <tbody>
                   {visibles.map((g) => editando === g.id ? (
                     <tr key={g.id} className="border-b border-line bg-white last:border-0"><td colSpan={5} className="p-3"><FilaEdicion proveedorId={proveedorId} regla={regla} precio={g} onFin={terminarEdicion} /></td></tr>
