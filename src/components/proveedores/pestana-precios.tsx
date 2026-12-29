@@ -141,11 +141,13 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
       const j = await r.json().catch(() => ({}));
       frenar(id);
       if (!r.ok) { actualizar(id, { estado: "error", detalle: j.message ?? "No se pudo leer el contenido." }); return; }
-      const items = (j.items ?? []) as { codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number; precio_venta: number | null; precios_rotulados: boolean; incluye_iva: boolean | null; iva_alicuota: number | null }[];
+      const items = (j.items ?? []) as { codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number | null; precio_venta: number | null; precios_rotulados: boolean; incluye_iva: boolean | null; iva_alicuota: number | null }[];
       if (typeof j.descuentos === "string") setDetectados(j.descuentos);
       if (!items.length) { actualizar(id, { estado: "error", progreso: 100, detalle: "No encontramos productos con precio." }); return; }
-      sinFiltros(); setBorrador((b) => [...b, ...items.map((it) => ({ id: crypto.randomUUID(), codigo: it.codigo ?? "", colores: (it.colores ?? []).join(", "), producto: it.producto, unidad: it.unidad ?? "", precio: formatPesos(it.precio), iva: "", venta: it.precio_venta, rotulados: it.precios_rotulados, incluye: it.incluye_iva, alicuota: it.iva_alicuota, origen: nombre }))]);
-      actualizar(id, { estado: "listo", progreso: 100, detalle: `${items.length} ${items.length === 1 ? "producto detectado" : "productos detectados"}` });
+      sinFiltros(); setBorrador((b) => [...b, ...items.map((it) => ({ id: crypto.randomUUID(), codigo: it.codigo ?? "", colores: (it.colores ?? []).join(", "), producto: it.producto, unidad: it.unidad ?? "", precio: it.precio == null ? "" : formatPesos(it.precio), iva: "", venta: it.precio_venta, rotulados: it.precios_rotulados, incluye: it.incluye_iva, alicuota: it.iva_alicuota, origen: nombre }))]);
+      const faltan = items.filter((it) => it.precio == null).length;
+      actualizar(id, { estado: "listo", progreso: 100, detalle: `${items.length} ${items.length === 1 ? "producto detectado" : "productos detectados"}${faltan ? ` · ${faltan} sin precio` : ""}` });
+      if (faltan) void avisar(faltan === 1 ? "Hay 1 producto sin precio" : `Hay ${faltan} productos sin precio`, "El archivo no les asigna uno. Quedaron marcados en rojo: cargales el precio a mano o quitalos antes de guardar.");
     } catch {
       frenar(id); actualizar(id, { estado: "error", detalle: "Falló la conexión. Probá de nuevo." });
     }
@@ -153,12 +155,16 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
 
   const editar = (id: string, c: Partial<Borrador>) => setBorrador((x) => x.map((y) => (y.id === id ? { ...y, ...c } : y)));
 
+  const sinPrecio = (b: { precio: string }) => !(parsePesos(b.precio) > 0);
+  const faltantes = borrador.filter(sinPrecio);
+
   /** Valida lo revisado y lo deja listo para guardar. */
   async function preparar(): Promise<{ filas: FilaNueva[]; descuentos: string | null } | null> {
     const filas = borrador.map((b) => {
       const id = destinoDe(b) || null;
       return { id, renombrar: !!id && b.id_planilla === id, codigo: b.codigo.trim() || null, colores: b.colores.split(",").map((c) => c.trim()).filter(Boolean), producto: b.producto, unidad: b.unidad || null, precio: parsePesos(b.precio), precio_venta_sugerido: b.venta, ...deCodigoIva(ivaDe(b)), origen: b.origen };
     });
+    if (faltantes.length) { await avisar("Faltan precios", `${faltantes.length === 1 ? "1 producto no tiene precio" : `${faltantes.length} productos no tienen precio`}. Cargalo a mano o quitalo antes de guardar.`); return null; }
     if (filas.some((f) => !f.producto.trim() || Number.isNaN(f.precio))) { await avisar("Revisá la lista", "Hay productos sin nombre o con un precio inválido. Corregilos o quitalos antes de guardar."); return null; }
     if (filas.some((f) => !f.id && f.incluye_iva == null)) { await avisar("Falta el IVA", "Indicá en cada producto nuevo si el precio ya incluye IVA o hay que sumarlo."); return null; }
     const destinos = filas.flatMap((f) => (f.id ? [f.id] : []));
@@ -206,7 +212,7 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
   /** Reordena las filas una sola vez, al tocar el encabezado: mientras se edita no saltan de lugar. */
   function ordenarRevision(o: NonNullable<Orden>) {
     setOrdenRevision(o);
-    setBorrador((x) => ordenar(x, o, (b) => ({ codigo: b.codigo, producto: b.producto, precio: parsePesos(b.precio) })));
+    setBorrador((x) => ordenar(x, o, (b) => ({ codigo: b.codigo, producto: b.producto, precio: sinPrecio(b) ? NaN : parsePesos(b.precio) })));
   }
   const enRevision = borrador.filter((b) => !busqueda.ids || busqueda.ids.has(b.id));
 
@@ -287,6 +293,12 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
                 {OPCIONES_IVA.map(([v, l]) => <button key={v} type="button" onClick={() => setBorrador((x) => x.map((y) => ({ ...y, iva: v })))} className="h-7 rounded-full bg-white px-3 text-ink-60 hover:text-ink">{l}</button>)}
               </div>
             )}
+            {faltantes.length > 0 && (
+              <div role="alert" className="mb-2 flex flex-wrap items-center gap-2 rounded-2xl border border-[#c0392b]/30 bg-snow-red p-3 text-sm">
+                <span className="mr-auto min-w-0"><b className="font-semibold">{faltantes.length === 1 ? "1 producto sin precio." : `${faltantes.length} productos sin precio.`}</b> Cargalo a mano o quitalo para poder guardar.<span className="block break-words text-xs text-ink-60">{faltantes.map((b) => b.producto).join(" · ")}</span></span>
+                <button type="button" onClick={() => setBorrador((x) => x.filter((y) => !sinPrecio(y)))} className="h-8 rounded-lg bg-white px-3">Quitar los que no tienen precio</button>
+              </div>
+            )}
             {borrador.length > 1 && (
               <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
                 <Buscador valor={busqueda.q} onChange={buscarEnRevision} className="[&_input]:bg-white" />
@@ -299,16 +311,16 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
                 <tbody>
                   {enRevision.map((b) => (
                     <Fragment key={b.id}>
-                    <tr className="border-t border-line">
+                    <tr className={"border-t border-line" + (sinPrecio(b) ? " bg-snow-red" : "")}>
                       <td className="px-1 py-0.5"><input className={celda} defaultValue={b.codigo} placeholder="-" aria-label="Código de producto" onChange={(e) => editar(b.id, { codigo: e.target.value })} /></td>
                       <td className="px-1 py-0.5"><input className={celda} defaultValue={b.producto} aria-label="Producto" onChange={(e) => editar(b.id, { producto: e.target.value })} /></td>
                       <td className="px-1 py-0.5"><input className={celda} defaultValue={b.colores} placeholder="-" aria-label="Colores (separados por coma)" onChange={(e) => editar(b.id, { colores: e.target.value })} /></td>
                       <td className="px-1 py-0.5"><input className={celda} defaultValue={b.unidad} aria-label="Unidad" onChange={(e) => editar(b.id, { unidad: e.target.value })} /></td>
-                      <td className="px-1 py-0.5"><InputMask key={`${b.venta}`} mascara="pesos" className={celda + " tabular-nums"} defaultValue={b.precio} aria-label="Precio" onChange={(e) => editar(b.id, { precio: e.currentTarget.value })} /></td>
+                      <td className="px-1 py-0.5"><InputMask key={`${b.venta}`} mascara="pesos" className={celda + " tabular-nums" + (sinPrecio(b) ? " ring-1 ring-[#c0392b]" : "")} placeholder="Falta" aria-invalid={sinPrecio(b)} defaultValue={b.precio} aria-label="Precio" onChange={(e) => editar(b.id, { precio: e.currentTarget.value })} /></td>
                       <td className="px-1 py-0.5"><Select value={ivaDe(b)} onChange={(v) => editar(b.id, { iva: v })} options={OPCIONES_IVA} placeholder="¿Incluye IVA?" disabled={regla.siempreIncluido} className="h-9 w-full text-xs" aria-label={`IVA de ${b.producto}`} /></td>
                       <td className="px-1"><button type="button" aria-label={`Quitar ${b.producto}`} onClick={() => setBorrador((x) => x.filter((y) => y.id !== b.id))} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5 hover:text-[#c0392b]"><Trash2 className="size-4" /></button></td>
                     </tr>
-                    <tr>
+                    <tr className={sinPrecio(b) ? "bg-snow-red" : undefined}>
                       <td colSpan={7} className="px-3 pb-2">
                         <span className="flex items-center gap-2">
                           {b.venta != null && (

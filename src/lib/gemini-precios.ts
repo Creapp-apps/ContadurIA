@@ -1,13 +1,15 @@
 import "server-only";
 
-export type FilaPrecio = { codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number; precio_venta: number | null; precios_rotulados: boolean; incluye_iva: boolean | null; iva_alicuota: number | null };
+export type FilaPrecio = { codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number | null; precio_venta: number | null; precios_rotulados: boolean; incluye_iva: boolean | null; iva_alicuota: number | null };
 
 const MODELO = process.env.GEMINI_MODEL || "gemini-3.5-flash";
 export const MIMES_IA = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 export const MAX_BYTES_IA = 4 * 1024 * 1024; // límite del cuerpo de una función en Vercel (4,5 MB)
 
-const PROMPT = `Sos un asistente contable argentino. Del contenido adjunto (una lista de precios de un proveedor: archivo o texto) extraé SOLO los productos con su precio.
+const PROMPT = `Sos un asistente contable argentino. Del contenido adjunto (una lista de precios de un proveedor: archivo o texto) extraé TODOS los productos que ofrece, tengan o no precio.
 Reglas:
+- Un producto o variante ofrecido SIN un precio propio escrito junto a él va igual en la lista, con "precio": null. NUNCA le copies ni le deduzcas el precio de otro producto, de otra variante, de otra página o de un título, aunque parezca evidente que cuesta lo mismo.
+- Si el nombre de una variante no se entiende solo (por ejemplo "CON GUARDA PAMPA"), anteponé el nombre del producto del que es variante.
 - "codigo": código, SKU o referencia del producto SOLO si el proveedor lo informa de forma explícita (por ejemplo en una columna "Código", "Cód.", "Art." o "SKU", o delante del nombre). Si la lista no tiene códigos, devolvé null en todos. NUNCA inventes, deduzcas ni generes un código; no uses el número de renglón, ni el precio, ni partes del nombre como código.
 - "colores": lista de colores disponibles de ese producto SOLO si el documento los informa de forma explícita para ese producto (por ejemplo "Colores: rojo, azul, negro" o una columna "Color"). Si el producto no tiene colores informados, devolvé una lista vacía []. NUNCA inventes colores ni los deduzcas de fotos, de la marca o del nombre del producto.
 - "producto": nombre completo tal como figura (incluí marca, medida o presentación si es parte del nombre).
@@ -30,7 +32,7 @@ const ESQUEMA = {
       type: "ARRAY",
       items: {
         type: "OBJECT",
-        properties: { codigo: { type: "STRING", nullable: true }, colores: { type: "ARRAY", items: { type: "STRING" } }, producto: { type: "STRING" }, unidad: { type: "STRING", nullable: true }, precio: { type: "NUMBER" }, precio_venta: { type: "NUMBER", nullable: true }, precios_rotulados: { type: "BOOLEAN" }, incluye_iva: { type: "BOOLEAN", nullable: true }, iva_alicuota: { type: "NUMBER", nullable: true } },
+        properties: { codigo: { type: "STRING", nullable: true }, colores: { type: "ARRAY", items: { type: "STRING" } }, producto: { type: "STRING" }, unidad: { type: "STRING", nullable: true }, precio: { type: "NUMBER", nullable: true }, precio_venta: { type: "NUMBER", nullable: true }, precios_rotulados: { type: "BOOLEAN" }, incluye_iva: { type: "BOOLEAN", nullable: true }, iva_alicuota: { type: "NUMBER", nullable: true } },
         required: ["producto", "precio"],
       },
     },
@@ -89,15 +91,16 @@ export async function extraerPrecios(entrada: EntradaPrecios): Promise<{ items: 
   const j = await r.json();
   const texto: string | undefined = j.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("");
   if (!texto) throw new Error("La IA no devolvió resultados.");
-  const { productos, descuentos } = JSON.parse(texto) as { descuentos?: string | null; productos: { codigo?: string | null; colores?: string[] | null; producto: string; unidad?: string | null; precio: number; precio_venta?: number | null; precios_rotulados?: boolean | null; incluye_iva?: boolean | null; iva_alicuota?: number | null }[] };
+  const { productos, descuentos } = JSON.parse(texto) as { descuentos?: string | null; productos: { codigo?: string | null; colores?: string[] | null; producto: string; unidad?: string | null; precio?: number | null; precio_venta?: number | null; precios_rotulados?: boolean | null; incluye_iva?: boolean | null; iva_alicuota?: number | null }[] };
   const items = productos
-    .filter((p) => p.producto?.trim() && Number.isFinite(p.precio) && p.precio >= 0)
+    .filter((p) => p.producto?.trim())
     .slice(0, 1000)
     .map((p) => ({
       // Sin código en el documento → null. Si podemos comparar con el texto original y el código no aparece, se descarta.
       codigo: (() => { const c = p.codigo?.trim().slice(0, 40); if (!c || (fuente && !fuente.toLowerCase().includes(c.toLowerCase()))) return null; return c; })(),
       colores: [...new Set((p.colores ?? []).map((c) => c.trim().slice(0, 30)).filter((c) => c && (!fuente || fuente.toLowerCase().includes(c.toLowerCase()))))].slice(0, 20),
-      producto: p.producto.trim().slice(0, 200), unidad: p.unidad?.trim() ? p.unidad.trim().slice(0, 60) : null, ...separarPrecios(p.precio, p.precio_venta, p.precios_rotulados),
+      producto: p.producto.trim().slice(0, 200), unidad: p.unidad?.trim() ? p.unidad.trim().slice(0, 60) : null, // Sin precio propio queda vacío para completar a mano; nunca se rellena solo.
+      ...(typeof p.precio === "number" && p.precio > 0 ? separarPrecios(p.precio, p.precio_venta, p.precios_rotulados) : { precio: null, precio_venta: null, precios_rotulados: false }),
       incluye_iva: p.incluye_iva ?? null, iva_alicuota: p.iva_alicuota === 21 || p.iva_alicuota === 10.5 || p.iva_alicuota === 27 ? p.iva_alicuota : null }));
   return { items, descuentos: descuentos?.trim() ? descuentos.trim().slice(0, 1000) : null };
 }
