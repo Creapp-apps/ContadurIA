@@ -1,4 +1,5 @@
 "use server";
+import { hoyAR } from "@/lib/fechas";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getContext } from "@/lib/auth";
@@ -76,14 +77,31 @@ export async function cambiarEstadoPedido(id: string, nuevo: string): Promise<Re
 }
 
 /** "En camino" es el momento en que se compromete la compra: ahí nace la deuda (la genera la base al confirmar). */
-export async function despacharPedido(id: string, envio: number): Promise<Resultado> {
+const fechaReal = z.iso.date("Revisá la fecha.").refine((f) => f <= hoyAR(), "La fecha no puede ser futura.");
+
+export async function fijarFechas(id: string, despacho: string | null, llegada: string | null): Promise<Resultado> {
+  const ctx = await getContext();
+  if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
+  const p = z.object({ id: z.uuid(), despacho: fechaReal.nullable(), llegada: fechaReal.nullable() }).safeParse({ id, despacho, llegada });
+  if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  if (despacho && llegada && llegada < despacho) return { ok: false, error: "La llegada no puede ser anterior al despacho." };
+  const { data, error } = await ctx.supabase.from("pedidos_compra").update({ fecha_despacho: despacho, ...(llegada ? { fecha_recepcion: llegada } : {}) })
+    .eq("id", id).in("estado", ["en_camino", "recibido"]).select("id");
+  if (error || !data.length) return { ok: false, error: "No pudimos guardar las fechas." };
+  revalidatePath("/pipeline"); revalidatePath(`/pedidos/${id}`);
+  return { ok: true };
+}
+
+export async function despacharPedido(id: string, envio: number, fecha: string = hoyAR()): Promise<Resultado> {
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
   const { data: actual } = await ctx.supabase.from("pedidos_compra").select("estado").eq("id", id).maybeSingle();
   if (!actual) return { ok: false, error: "El pedido no existe." };
   if (!z.number().min(0).safeParse(envio).success) return { ok: false, error: "Cargá el valor del envío para pasarlo a «En camino»." };
+  const f = fechaReal.safeParse(fecha);
+  if (!f.success) return { ok: false, error: f.error.issues[0].message };
   // Primero el envío: así la deuda nace ya con ese importe.
-  const { error } = await ctx.supabase.from("pedidos_compra").update({ envio_proveedor: envio }).eq("id", id).in("estado", ["borrador", "confirmado"]);
+  const { error } = await ctx.supabase.from("pedidos_compra").update({ envio_proveedor: envio, fecha_despacho: f.data }).eq("id", id).in("estado", ["borrador", "confirmado"]);
   if (error) return { ok: false, error: "No pudimos guardar el envío." };
   if (actual.estado === "borrador") {
     const r = await cambiarEstadoPedido(id, "confirmado");
@@ -189,11 +207,16 @@ export async function saldoPedido(id: string) {
   return { usd, total: Number(p.total), envio: Number(p.envio_proveedor), otros: Number(p.otros_cargos), impuestos: Number(p.impuestos_adicionales), pagado: pagos.reduce((s, m) => s + Math.round(Number(m.monto) * 100), 0) / 100 };
 }
 
-export async function recibirPedido(id: string, recibido: Record<string, number>, motivoSaldo = ""): Promise<Resultado> {
+export async function recibirPedido(id: string, recibido: Record<string, number>, motivoSaldo = "", llegada: string = hoyAR()): Promise<Resultado> {
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
   const p = z.record(z.uuid(), z.number().min(0, "La cantidad recibida no puede ser negativa.")).safeParse(recibido);
   if (!p.success) return { ok: false, error: "Revisá las cantidades recibidas." };
+  // Se valida antes de recibir: después el pedido queda cerrado.
+  const f = fechaReal.safeParse(llegada);
+  if (!f.success) return { ok: false, error: f.error.issues[0].message };
+  const { data: previo } = await ctx.supabase.from("pedidos_compra").select("fecha_despacho").eq("id", id).maybeSingle();
+  if (previo?.fecha_despacho && f.data < previo.fecha_despacho) return { ok: false, error: "La llegada no puede ser anterior al despacho." };
   // Con saldo sin pagar solo se recibe dejando el motivo por escrito. Se calcula acá, no se confía en la pantalla.
   const [cuenta, items] = await Promise.all([saldoPedido(id), itemsPedido(id)]);
   if (!cuenta) return { ok: false, error: "No pudimos verificar el saldo del pedido." };
@@ -210,6 +233,8 @@ export async function recibirPedido(id: string, recibido: Record<string, number>
   }
   const { error } = await ctx.supabase.rpc("recibir_pedido", { p_pedido: id, p_recibido: p.data });
   if (error) return { ok: false, error: error.message.length < 160 ? error.message : "No pudimos recibir el pedido." };
+  // La base anota hoy; si llegó otro día, manda lo que se cargó.
+  await ctx.supabase.from("pedidos_compra").update({ fecha_recepcion: f.data }).eq("id", id);
   revalidatePath("/pedidos"); revalidatePath("/pipeline"); revalidatePath(`/pedidos/${id}`); revalidatePath("/stock"); revalidatePath("/pagos"); revalidatePath("/costos");
   return { ok: true };
 }

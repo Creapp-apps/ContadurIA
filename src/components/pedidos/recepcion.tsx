@@ -1,6 +1,7 @@
 "use client";
 import { TriangleAlert, Truck } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
+import { hoyAR } from "@/lib/fechas";
 import { recibirPedido, saldoPedido } from "@/app/(app)/pedidos/actions";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InputMask } from "@/components/ui/input-mask";
@@ -24,6 +25,7 @@ export function Recepcion({ pedidoId, items, onCancel, onDone }: { pedidoId: str
 
   const [cuenta, setCuenta] = useState<Awaited<ReturnType<typeof saldoPedido>>>(null);
   const [motivo, setMotivo] = useState("");
+  const [llegada, setLlegada] = useState(hoyAR);
   const [asumo, setAsumo] = useState(false);
   useEffect(() => { void saldoPedido(pedidoId).then(setCuenta); }, [pedidoId]);
   // El saldo se mueve con lo que llegó: si faltó mercadería, se debe menos.
@@ -39,7 +41,7 @@ export function Recepcion({ pedidoId, items, onCancel, onDone }: { pedidoId: str
     if (items.some((i) => Number.isNaN(leido(i)))) { setError("Completá la cantidad de cada producto. Si no llegó, poné 0."); return; }
     if (falta) return;
     start(async () => {
-      const r = await recibirPedido(pedidoId, Object.fromEntries(items.map((i) => [i.id, leido(i)])), debe ? motivo : "");
+      const r = await recibirPedido(pedidoId, Object.fromEntries(items.map((i) => [i.id, leido(i)])), debe ? motivo : "", llegada);
       if (!r.ok) setError(r.error); else onDone();
     });
   };
@@ -48,6 +50,9 @@ export function Recepcion({ pedidoId, items, onCancel, onDone }: { pedidoId: str
     <form onSubmit={confirmar} className="flex min-h-0 flex-1 flex-col">
       <div className="flex-1 space-y-3 overflow-auto px-6 pb-4">
         <p className="text-ink-60">Anotá cuánto llegó de cada producto. Se usan las cantidades y precios guardados: si cambiaste algo del pedido, guardalo antes.</p>
+        <label className="block text-sm font-medium">¿Qué día llegó?
+          <input type="date" required max={hoyAR()} value={llegada} onChange={(e) => setLlegada(e.target.value)} className="mt-1 h-9 w-44 rounded-lg border border-line bg-white px-3 font-normal outline-none focus:ring-2 focus:ring-ink/10" />
+        </label>
         <table className="w-full text-sm">
           <thead><tr><th className={th}>Producto</th><th className={th + " text-right"}>Pedido</th><th className={th + " text-right"}>Llegó</th></tr></thead>
           <tbody>

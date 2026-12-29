@@ -406,7 +406,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
         <div className="ml-auto flex gap-2">
           {pedido && esAdmin && estado === "recibido" && <button type="button" className={btnGhost} onClick={() => setCorrigiendo(true)}>Corregir proveedor</button>}
           {pedido && estado !== "anulado" && <button type="button" className={btnGhost + " bg-wash"} disabled={generando || pending} onClick={pdf}><FileText className="size-4" /> {generando ? "Generando…" : "PDF para el proveedor"}</button>}
-          {pedido && puedeEscribir && ["borrador", "confirmado"].includes(estado) && <button className={btnPrimary} disabled={pending} type="button" onClick={() => { const v = parseNum(envio) || 0; if (v > 0) transicion(() => despacharPedido(pedido.id, v)); else setDespachando(true); }}>Marcar en camino</button>}
+          {pedido && puedeEscribir && ["borrador", "confirmado"].includes(estado) && <button className={btnPrimary} disabled={pending} type="button" onClick={() => { setDespachando(true); }}>Marcar en camino</button>}
           {pedido && puedeEscribir && estado === "en_camino" && <button className={btnPrimary} disabled={pending} onClick={() => setRecibiendo(true)}>Recibir mercadería</button>}
           {pedido && puedeEscribir && ["borrador", "confirmado", "en_camino"].includes(estado) && <button className={btnGhost} disabled={pending} onClick={async () => { if (await confirmar({ titulo: "¿Anular este pedido?", mensaje: "También se anulan sus pagos pendientes. No se puede deshacer.", confirmar: "Anular pedido", peligro: true })) transicion(() => cambiarEstadoPedido(pedido.id, "anulado")); }}>Anular</button>}
           {editable && <button className={pedido ? btnGhost + " bg-wash" : btnPrimary} disabled={pending} onClick={guardar}>{pending ? "Guardando…" : pedido ? "Guardar cambios" : "Crear pedido"}</button>}
@@ -417,7 +417,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
           onDone={() => { setCorrigiendo(false); setProveedorId(""); window.location.reload(); }} />}
       </Drawer>
       <Drawer open={despachando} onClose={() => setDespachando(false)} title="¿El proveedor ya despachó?" subtitle={pedido ? `#${String(pedido.numero).padStart(5, "0")}` : undefined} width={440}>
-        {pedido && despachando && <Despacho envio={parseNum(envio) || 0} onCancel={() => setDespachando(false)} onConfirm={(v) => { setDespachando(false); transicion(() => despacharPedido(pedido.id, v)); }} />}
+        {pedido && despachando && <Despacho envio={parseNum(envio) || 0} onCancel={() => setDespachando(false)} onConfirm={(v, fecha) => { setDespachando(false); transicion(() => despacharPedido(pedido.id, v, fecha)); }} />}
       </Drawer>
       <Drawer open={recibiendo} onClose={() => setRecibiendo(false)} title="Recibir mercadería" subtitle={pedido ? `#${String(pedido.numero).padStart(5, "0")}` : undefined} width={620}>
         {pedido && recibiendo && <Recepcion pedidoId={pedido.id} items={pedido.items} onCancel={() => setRecibiendo(false)} onDone={() => { setRecibiendo(false); router.refresh(); }} />}

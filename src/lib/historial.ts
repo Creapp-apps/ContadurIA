@@ -76,6 +76,9 @@ export function historialPedido(filas: FilaAuditoria[], autores: Map<string, str
       if ((c = cambio("proveedor_id"))) dato("Proveedor", proveedores.get(String(c.de)) ?? "otro", proveedores.get(String(c.a)) ?? "otro");
       if ((c = cambio("correccion_proveedor")) && c.a) d.push({ tipo: "dato", titulo: `Corrigió el proveedor: ${c.a}` });
       if ((c = cambio("fecha"))) dato("Fecha", fecha(c.de), fecha(c.a));
+      for (const [campo, titulo] of [["fecha_despacho", "Fecha de despacho"], ["fecha_recepcion", "Fecha de llegada"]] as const) {
+        if ((c = cambio(campo)) && c.a) d.push({ tipo: "dato", titulo, de: c.de ? fecha(c.de) : "sin cargar", a: fecha(c.a) });
+      }
       if ((c = cambio("envio_proveedor"))) dato("Envío", plata(c.de), plata(c.a));
       if ((c = cambio("otros_cargos"))) dato("Otros cargos", plata(c.de), plata(c.a));
       if ((c = cambio("condicion_iva"))) d.push({ tipo: "dato", titulo: "Condición de IVA del proveedor" });

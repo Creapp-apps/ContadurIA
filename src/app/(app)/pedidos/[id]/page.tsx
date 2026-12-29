@@ -5,10 +5,11 @@ import { getContext } from "@/lib/auth";
 import { cargarEditor } from "@/components/pedidos/cargar";
 import { PedidoEditor } from "@/components/pedidos/pedido-editor";
 import { historialPedido } from "@/lib/historial";
+import { FechasPedido } from "@/components/pedidos/fechas-pedido";
 
 async function Datos({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [d, { supabase, orgId }] = await Promise.all([cargarEditor(), getContext()]);
+  const [d, { supabase, orgId, puedeEscribir }] = await Promise.all([cargarEditor(), getContext()]);
   const [{ data: p }, { data: items }, { data: impuestos }] = await Promise.all([
     supabase.from("pedidos_compra").select("*").eq("id", id).maybeSingle(),
     supabase.from("pedido_items").select("*").eq("pedido_id", id).order("id"),
@@ -25,7 +26,16 @@ async function Datos({ params }: { params: Promise<{ id: string }> }) {
   ]);
   const historial = historialPedido(filas ?? [], new Map((miembros ?? []).map((m) => [m.user_id, m.nombre || m.email])), new Map(d.proveedores.map((x) => [x.id, x.nombre])), p.condicion_iva);
   const { count } = await supabase.from("pagos").select("id", { count: "exact", head: true }).eq("pedido_id", p.id).eq("estado", "pagado");
-  return <PedidoEditor pagado={!!count} historial={historial} {...d} pedido={{ ...p, items: items ?? [], impuestos: impuestos ?? [] }} />;
+  const recorrido = p.estado === "en_camino" || p.estado === "recibido";
+  const { data: controles } = recorrido ? await supabase.from("controles_calidad").select("controlado_at").eq("pedido_id", p.id).not("controlado_at", "is", null).order("controlado_at", { ascending: false }).limit(1) : { data: null };
+  const control = controles?.[0]?.controlado_at;
+  return (
+    <>
+      {recorrido && <FechasPedido key={`${p.fecha_despacho}|${p.fecha_recepcion}`} id={p.id} pedido={p.fecha} despacho={p.fecha_despacho} llegada={p.fecha_recepcion}
+        control={control ? new Date(control).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }) : null} recibido={p.estado === "recibido"} puedeEscribir={puedeEscribir} />}
+      <PedidoEditor pagado={!!count} historial={historial} {...d} pedido={{ ...p, items: items ?? [], impuestos: impuestos ?? [] }} />
+    </>
+  );
 }
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   return <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6"><Suspense fallback={<Cargando ruta="/pedidos" />}><Datos params={params} /></Suspense></main>;

@@ -1070,6 +1070,7 @@ export type Database = {
           envio_proveedor: number
           estado: string
           fecha: string
+          fecha_despacho: string | null
           fecha_recepcion: string | null
           id: string
           impuestos_adicionales: number
@@ -1097,6 +1098,7 @@ export type Database = {
           envio_proveedor?: number
           estado?: string
           fecha?: string
+          fecha_despacho?: string | null
           fecha_recepcion?: string | null
           id?: string
           impuestos_adicionales?: number
@@ -1123,6 +1125,7 @@ export type Database = {
           envio_proveedor?: number
           estado?: string
           fecha?: string
+          fecha_despacho?: string | null
           fecha_recepcion?: string | null
           id?: string
           impuestos_adicionales?: number
