@@ -132,7 +132,7 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
                 className={cn("flex min-h-[420px] flex-col gap-3 rounded-card bg-wash p-3 transition-shadow duration-200", sobre === c.id && "shadow-[inset_0_0_0_2px_#c2410c]")}>
                 <header className="px-1">
                   <h2 className="flex items-center gap-2 font-semibold"><i className={cn("size-2 rounded-full", c.color)} />{c.titulo}<span className="rounded-full bg-white px-2 text-xs font-medium tabular-nums">{suyas.length}</span></h2>
-                  <p className="text-xs text-ink-40">{c.ayuda} · {formatARS(suyas.reduce((s, t) => s + t.total, 0))}</p>
+                  <p className="text-xs text-ink-40">{c.ayuda}</p>
                 </header>
                 {suyas.map((t) => (
                   <Pieza key={t.id} t={t} empresa={empresa} puedeEscribir={puedeEscribir}
