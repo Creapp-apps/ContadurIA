@@ -35,6 +35,7 @@ export const proveedorSchema = z.object({
   rubro: txt,
   tipo: z.enum(["juridica", "fisica", ""]).transform((v) => (v === "" ? null : v)),
   condicion_iva: z.enum(["responsable_inscripto", "monotributo", "exento", "consumidor_final", ""]).transform((v) => (v === "" ? null : v)),
+  emite: z.enum(["factura_a", "factura_c", "factura_x", "ninguno", ""]).transform((v) => (v === "" ? null : v)),
   compra_minima: importe,
   plazo_entrega_dias: entero,
   condicion_pago: txt,

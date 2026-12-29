@@ -6,7 +6,7 @@ import { btnPrimary } from "@/components/ui/page";
 import { CONDICIONES_IVA } from "@/lib/proveedor-schema";
 import { useAccion } from "./use-accion";
 
-export type DatosEmpresa = { nombre: string; razon_social: string | null; cuit: string | null; condicion_iva: string | null; domicilio: string | null; telefono: string | null };
+export type DatosEmpresa = { prefijo_codigo: string; nombre: string; razon_social: string | null; cuit: string | null; condicion_iva: string | null; domicilio: string | null; telefono: string | null };
 
 export function EmpresaSection({ datos, esAdmin }: { datos: DatosEmpresa; esAdmin: boolean }) {
   const { pending, run, aviso } = useAccion();
@@ -19,10 +19,12 @@ export function EmpresaSection({ datos, esAdmin }: { datos: DatosEmpresa; esAdmi
         <form className="grid grid-cols-2 gap-3" onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
-          run(() => guardarEmpresa(Object.fromEntries(["nombre", "razon_social", "cuit", "condicion_iva", "domicilio", "telefono"].map((k) => [k, String(f.get(k) ?? "")]))), "Datos guardados.");
+          run(() => guardarEmpresa(Object.fromEntries(["nombre", "prefijo_codigo", "razon_social", "cuit", "condicion_iva", "domicilio", "telefono"].map((k) => [k, String(f.get(k) ?? "")]))), "Datos guardados.");
         }}>
           <fieldset disabled={!esAdmin} className="contents">
-            <Field name="nombre" label="Nombre comercial *" defaultValue={datos.nombre} required className="col-span-2" />
+            <Field name="nombre" label="Nombre comercial *" defaultValue={datos.nombre} required />
+            <div><Field name="prefijo_codigo" label="Iniciales para códigos de producto *" defaultValue={datos.prefijo_codigo} required maxLength={6} />
+              <p className="mt-1 text-xs text-ink-40">Así empiezan los códigos del stock (ej. {datos.prefijo_codigo}-0001). Si las cambiás, se actualizan todos.</p></div>
             <Field name="razon_social" label="Razón social" defaultValue={datos.razon_social ?? ""} />
             <Field name="cuit" label="CUIT" defaultValue={datos.cuit ?? ""} mascara="cuit" />
             <SelectField name="condicion_iva" label="Condición frente al IVA" options={CONDICIONES_IVA} defaultValue={datos.condicion_iva ?? ""} />

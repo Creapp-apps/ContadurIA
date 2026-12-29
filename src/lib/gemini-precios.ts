@@ -1,6 +1,6 @@
 import "server-only";
 
-export type FilaPrecio = { codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number; incluye_iva: boolean | null; iva_alicuota: number | null };
+export type FilaPrecio = { codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number; precio_venta: number | null; precios_rotulados: boolean; incluye_iva: boolean | null; iva_alicuota: number | null };
 
 const MODELO = process.env.GEMINI_MODEL || "gemini-3.5-flash";
 export const MIMES_IA = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
@@ -12,7 +12,10 @@ Reglas:
 - "colores": lista de colores disponibles de ese producto SOLO si el documento los informa de forma explícita para ese producto (por ejemplo "Colores: rojo, azul, negro" o una columna "Color"). Si el producto no tiene colores informados, devolvé una lista vacía []. NUNCA inventes colores ni los deduzcas de fotos, de la marca o del nombre del producto.
 - "producto": nombre completo tal como figura (incluí marca, medida o presentación si es parte del nombre).
 - "unidad": unidad o presentación si aparece (ej: "caja x12", "kg", "unidad"); si no aparece, null.
-- "precio": número en pesos, sin símbolo ni separadores de miles, con punto decimal. Si hay varios precios (ej: sin IVA / con IVA / por mayor), usá el precio de lista principal sin IVA; si no se distingue, el primero.
+- "precio": el precio de COMPRA (costo para quien recibe la lista), en pesos, sin símbolo ni separadores de miles, con punto decimal. Si hay variantes del costo (sin IVA / con IVA), usá la que es sin IVA; si no se distingue, la primera.
+- "precio_venta": precio de venta al público o sugerido de reventa, si la lista lo informa además del costo; si no, null. No pongas acá una variante con IVA del mismo costo ni un precio por cantidad.
+- Muchas listas muestran dos precios por producto sin decir cuál es cuál (por ejemplo uno en un círculo o etiqueta chica y otro grande junto al nombre). En ese caso el MENOR es el costo ("precio") y el MAYOR la venta sugerida ("precio_venta"), sin importar el tamaño de la letra ni cuál aparece primero.
+- "precios_rotulados": true SOLO si el documento dice con palabras cuál es el costo y cuál la venta ("costo", "precio gremio", "PVP", "venta sugerida", "público"). Un título general del proveedor como "Mayorista" o "Distribuidor" no cuenta. Si no, false.
 - "incluye_iva": true si el documento dice que ese precio incluye IVA ("IVA incluido", "precio final", columna "con IVA"); false si dice que no lo incluye ("+ IVA", "más IVA", "sin IVA", "neto"). Si no lo aclara, null. No lo deduzcas.
 - "iva_alicuota": porcentaje de IVA (21, 10.5, 27) solo si el documento lo informa; si no, null.
 - Ignorá encabezados, títulos, teléfonos, condiciones comerciales y totales.
@@ -26,7 +29,7 @@ const ESQUEMA = {
       type: "ARRAY",
       items: {
         type: "OBJECT",
-        properties: { codigo: { type: "STRING", nullable: true }, colores: { type: "ARRAY", items: { type: "STRING" } }, producto: { type: "STRING" }, unidad: { type: "STRING", nullable: true }, precio: { type: "NUMBER" }, incluye_iva: { type: "BOOLEAN", nullable: true }, iva_alicuota: { type: "NUMBER", nullable: true } },
+        properties: { codigo: { type: "STRING", nullable: true }, colores: { type: "ARRAY", items: { type: "STRING" } }, producto: { type: "STRING" }, unidad: { type: "STRING", nullable: true }, precio: { type: "NUMBER" }, precio_venta: { type: "NUMBER", nullable: true }, precios_rotulados: { type: "BOOLEAN" }, incluye_iva: { type: "BOOLEAN", nullable: true }, iva_alicuota: { type: "NUMBER", nullable: true } },
         required: ["producto", "precio"],
       },
     },
@@ -55,6 +58,14 @@ export const MAX_CHARS_TEXTO = 20_000;
 
 export type EntradaPrecios = { buf: Buffer; mime: string; nombre: string } | { texto: string };
 
+/** Sin rótulos en el documento, el costo es siempre el menor: no dependemos de que la IA haya cumplido la regla. */
+function separarPrecios(precio: number, venta: number | null | undefined, rotulados: boolean | null | undefined) {
+  const r = (n: number) => Math.round(n * 100) / 100;
+  if (venta == null || !Number.isFinite(venta) || venta <= 0 || r(venta) === r(precio)) return { precio: r(precio), precio_venta: null, precios_rotulados: false };
+  const invertir = !rotulados && venta < precio;
+  return { precio: r(invertir ? venta : precio), precio_venta: r(invertir ? precio : venta), precios_rotulados: !!rotulados };
+}
+
 export async function extraerPrecios(entrada: EntradaPrecios): Promise<FilaPrecio[]> {
   const key = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   if (!key) throw new Error("La extracción con IA no está configurada.");
@@ -76,7 +87,7 @@ export async function extraerPrecios(entrada: EntradaPrecios): Promise<FilaPreci
   const j = await r.json();
   const texto: string | undefined = j.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("");
   if (!texto) throw new Error("La IA no devolvió resultados.");
-  const { productos } = JSON.parse(texto) as { productos: { codigo?: string | null; colores?: string[] | null; producto: string; unidad?: string | null; precio: number; incluye_iva?: boolean | null; iva_alicuota?: number | null }[] };
+  const { productos } = JSON.parse(texto) as { productos: { codigo?: string | null; colores?: string[] | null; producto: string; unidad?: string | null; precio: number; precio_venta?: number | null; precios_rotulados?: boolean | null; incluye_iva?: boolean | null; iva_alicuota?: number | null }[] };
   return productos
     .filter((p) => p.producto?.trim() && Number.isFinite(p.precio) && p.precio >= 0)
     .slice(0, 1000)
@@ -84,6 +95,6 @@ export async function extraerPrecios(entrada: EntradaPrecios): Promise<FilaPreci
       // Sin código en el documento → null. Si podemos comparar con el texto original y el código no aparece, se descarta.
       codigo: (() => { const c = p.codigo?.trim().slice(0, 40); if (!c || (fuente && !fuente.toLowerCase().includes(c.toLowerCase()))) return null; return c; })(),
       colores: [...new Set((p.colores ?? []).map((c) => c.trim().slice(0, 30)).filter((c) => c && (!fuente || fuente.toLowerCase().includes(c.toLowerCase()))))].slice(0, 20),
-      producto: p.producto.trim().slice(0, 200), unidad: p.unidad?.trim() ? p.unidad.trim().slice(0, 60) : null, precio: Math.round(p.precio * 100) / 100,
+      producto: p.producto.trim().slice(0, 200), unidad: p.unidad?.trim() ? p.unidad.trim().slice(0, 60) : null, ...separarPrecios(p.precio, p.precio_venta, p.precios_rotulados),
       incluye_iva: p.incluye_iva ?? null, iva_alicuota: p.iva_alicuota === 21 || p.iva_alicuota === 10.5 || p.iva_alicuota === 27 ? p.iva_alicuota : null }));
 }

@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { MASCARAS, type Mascara } from "@/lib/mascaras";
 import { guardarProveedor, type FormState } from "@/app/(app)/proveedores/actions";
 import { AJUSTES_POR_CONDICION, FIJOS_PROVEEDOR, GRUPO_DEFECTO, SECCIONES_FIJAS, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
+import { EMITE, sinFacturaLegal } from "@/lib/facturas";
 import { CONDICIONES_IVA, TIPOS } from "@/lib/proveedor-schema";
 import type { Fila } from "./proveedores-view";
 import { PestanaDocumentos } from "./pestana-documentos";
@@ -18,8 +19,8 @@ import { PestanaPrecios } from "./pestana-precios";
 const ROJO = " border-[#c0392b] bg-[#c0392b]/[.04] ring-2 ring-[#c0392b]/25";
 const baseSinAncho = "h-10 rounded-lg border border-line bg-white px-3 outline-none transition-shadow placeholder:text-ink-40 focus:ring-2 focus:ring-ink/20";
 
-type Pestana = "datos" | "precios" | "documentos";
-const PESTANAS: { id: Pestana; titulo: string }[] = [{ id: "datos", titulo: "Datos generales" }, { id: "precios", titulo: "Lista de precios" }, { id: "documentos", titulo: "Documentos" }];
+type Pestana = "datos" | "comercial" | "precios" | "documentos";
+const PESTANAS: { id: Pestana; titulo: string }[] = [{ id: "datos", titulo: "Datos generales" }, { id: "comercial", titulo: "Datos comerciales" }, { id: "precios", titulo: "Lista de precios" }, { id: "documentos", titulo: "Documentos" }];
 
 function MensajeError({ id, children }: { id?: string; children: React.ReactNode }) {
   return (
@@ -144,6 +145,13 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
   const [tocados, setTocados] = useState<Set<string>>(new Set());
   const [condIva, setCondIva] = useState(proveedor?.condicion_iva ?? "");
   const [pestana, setPestana] = useState<Pestana>("datos");
+  const [emite, setEmite] = useState(proveedor?.emite ?? "");
+  // La factura que emite completa la condición frente al IVA; se puede corregir a mano.
+  const elegirEmite = (v: string) => {
+    setEmite(v);
+    if (v === "factura_a") setCondIva("responsable_inscripto");
+    if (v === "factura_c" && condIva !== "exento") setCondIva("monotributo");
+  };
   const [motivos, setMotivos] = useState<{ campo?: string; texto: string }[] | null>(null);
   const p = proveedor;
   const cfg = new Map(fijos.map((f) => [f.clave, f]));
@@ -157,7 +165,7 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
   const cerrarAviso = () => {
     const campo = motivos?.find((m) => m.campo)?.campo;
     setMotivos(null);
-    if (campo) setTimeout(() => { const el = document.getElementById(campo) ?? document.getElementById(`${campo}_car`); el?.scrollIntoView({ block: "center", behavior: "smooth" }); el?.focus({ preventScroll: true }); }, 200);
+    if (campo) setTimeout(() => { const el = document.getElementById(campo) ?? document.getElementById(`${campo}_car`); const solapa = el?.closest("[role=tabpanel]")?.id.replace("panel-", ""); if (solapa) setPestana(solapa as Pestana); requestAnimationFrame(() => { el?.scrollIntoView({ block: "center", behavior: "smooth" }); el?.focus({ preventScroll: true }); }); }, 200);
   };
   useEffect(() => {
     if (!motivos) return;
@@ -180,7 +188,10 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
       case "nombre": return <Campo key={k} name={k} label={L(k) + " *"} errors={e} defaultValue={p?.nombre} required autoFocus className="col-span-2" />;
       case "cuit": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.cuit} mascara="cuit" />;
       case "tipo": return <Selector key={k} name={k} label={L(k)} opciones={TIPOS} defaultValue={p?.tipo} />;
-      case "condicion_iva": return <Selector key={k} name={k} label={L(k)} opciones={CONDICIONES_IVA} defaultValue={p?.condicion_iva} onChange={setCondIva} />;
+      case "emite": return <Selector key={k} name={k} label={L(k)} opciones={EMITE} defaultValue={p?.emite} onChange={elegirEmite}
+        nota={sinFacturaLegal(emite) ? "Sus compras van a figurar en Facturas pendientes hasta que mande una factura válida." : undefined} />;
+      // La clave cambia cuando el preset completa la condición, para que la lista muestre el valor nuevo.
+      case "condicion_iva": return <Selector key={`${k}-${condIva}`} name={k} label={L(k)} opciones={CONDICIONES_IVA} defaultValue={condIva} onChange={setCondIva} />;
       case "telefono": return <CampoTelefono key={k} name={k} label={L(k)} errors={e} defaultValue={p?.telefono} />;
       case "email": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.email} mascara="email" />;
       case "compra_minima": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={pesosDefecto(p?.compra_minima)} mascara="pesos" />;
@@ -271,7 +282,7 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
       {p && <input type="hidden" name="id" value={p.id} />}
       <div role="tablist" aria-label="Secciones del proveedor" className="flex gap-1 border-b border-line px-6">
         {PESTANAS.map((t) => {
-          const bloqueada = !p && t.id !== "datos";
+          const bloqueada = !p && (t.id === "precios" || t.id === "documentos");
           return (
             <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} aria-selected={pestana === t.id} aria-controls={`panel-${t.id}`} disabled={bloqueada}
               title={bloqueada ? "Guardá el proveedor para habilitar esta sección" : undefined}
@@ -289,21 +300,23 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
       <div role="tabpanel" id="panel-documentos" aria-labelledby="tab-documentos" hidden={pestana !== "documentos"} className="flex-1 overflow-auto px-6 py-6">
         {p && <PestanaDocumentos proveedorId={p.id} puedeEscribir activa={pestana === "documentos"} />}
       </div>
-      <div role="tabpanel" id="panel-datos" aria-labelledby="tab-datos" hidden={pestana !== "datos"} className={cn("flex-1 space-y-6 overflow-auto px-6 pb-6 pt-5", pestana !== "datos" && "hidden")}>
-        {secciones.map((s) => (
-          <section key={s.titulo} className="space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">{s.titulo}</h3>
-            <div className="grid grid-cols-2 gap-3">{s.items}</div>
-            {s.titulo === "Condiciones comerciales" && (
-              <label className="flex items-start gap-2 rounded-xl bg-wash p-3 text-sm">
-                <input type="checkbox" name="cotiza_usd" defaultChecked={p?.cotiza_usd} className="mt-0.5 size-4 accent-ink" />
-                <span>Cotiza en dólares<span className="block text-xs text-ink-40">Su lista de precios está en US$. Se le paga en pesos al dólar blue vendedor del día de cada pago.</span></span>
-              </label>
-            )}
-          </section>
-        ))}
-      </div>
-      <div className={cn("flex items-center gap-3 border-t border-line px-6 py-4", pestana !== "datos" && "hidden")}>
+      {(["datos", "comercial"] as const).map((id) => (
+        <div key={id} role="tabpanel" id={`panel-${id}`} aria-labelledby={`tab-${id}`} hidden={pestana !== id} className={cn("flex-1 space-y-6 overflow-auto px-6 pb-6 pt-5", pestana !== id && "hidden")}>
+          {secciones.filter((s) => (s.titulo === "Datos generales") === (id === "datos")).map((s) => (
+            <section key={s.titulo} className="space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">{s.titulo}</h3>
+              <div className="grid grid-cols-2 gap-3">{s.items}</div>
+              {s.titulo === "Condiciones comerciales" && (
+                <label className="flex items-start gap-2 rounded-xl bg-wash p-3 text-sm">
+                  <input type="checkbox" name="cotiza_usd" defaultChecked={p?.cotiza_usd} className="mt-0.5 size-4 accent-ink" />
+                  <span>Cotiza en dólares<span className="block text-xs text-ink-40">Su lista de precios está en US$. Se le paga en pesos al dólar blue vendedor del día de cada pago.</span></span>
+                </label>
+              )}
+            </section>
+          ))}
+        </div>
+      ))}
+      <div className={cn("flex items-center gap-3 border-t border-line px-6 py-4", pestana !== "datos" && pestana !== "comercial" && "hidden")}>
         <button type="button" onClick={onCancel} className="ml-auto h-10 rounded-lg px-4 text-ink-60 transition-colors hover:bg-wash">Cancelar</button>
         <button type="submit" disabled={pending} className="h-10 rounded-lg bg-ink px-5 font-medium text-white disabled:opacity-60">
           {pending ? "Guardando…" : p ? "Guardar cambios" : "Crear proveedor"}

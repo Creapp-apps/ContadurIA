@@ -663,6 +663,7 @@ export type Database = {
       }
       organizations: {
         Row: {
+          prefijo_codigo: string
           condicion_iva: string | null
           created_at: string
           cuit: string | null
@@ -678,6 +679,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          prefijo_codigo?: string
           condicion_iva?: string | null
           created_at?: string
           cuit?: string | null
@@ -692,6 +694,7 @@ export type Database = {
           telefono?: string | null
         }
         Update: {
+          prefijo_codigo?: string
           condicion_iva?: string | null
           created_at?: string
           cuit?: string | null
@@ -785,6 +788,42 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      reclamo_notas: {
+        Row: {
+          control_id: string
+          created_at: string
+          id: string
+          org_id: string
+          texto: string
+          usuario: string | null
+          usuario_nombre: string | null
+        }
+        Insert: {
+          control_id: string
+          created_at?: string
+          id?: string
+          org_id: string
+          texto: string
+          usuario?: string | null
+          usuario_nombre?: string | null
+        }
+        Update: {
+          control_id?: string
+          created_at?: string
+          id?: string
+          org_id?: string
+          texto?: string
+          usuario?: string | null
+          usuario_nombre?: string | null
+        }
+        Relationships: []
+      }
+      factura_pedido: {
+        Row: { comprobante_id: string; created_at: string; created_by: string | null; org_id: string; pedido_id: string }
+        Insert: { comprobante_id: string; created_at?: string; created_by?: string | null; org_id: string; pedido_id: string }
+        Update: { comprobante_id?: string; created_at?: string; created_by?: string | null; org_id?: string; pedido_id?: string }
+        Relationships: []
       }
       controles_calidad: {
         Row: {
@@ -1299,6 +1338,7 @@ export type Database = {
           id: string
           org_id: string
           origen: string | null
+          precio_venta_sugerido: number | null
           precio: number
           producto: string
           proveedor_id: string
@@ -1314,6 +1354,7 @@ export type Database = {
           id?: string
           org_id: string
           origen?: string | null
+          precio_venta_sugerido?: number | null
           precio: number
           producto: string
           proveedor_id: string
@@ -1328,6 +1369,7 @@ export type Database = {
           id?: string
           org_id?: string
           origen?: string | null
+          precio_venta_sugerido?: number | null
           precio?: number
           producto?: string
           proveedor_id?: string
@@ -1339,6 +1381,7 @@ export type Database = {
       }
       proveedores: {
         Row: {
+          emite: string | null
           cotiza_usd: boolean
           campos_extra: NonNullable<Json>
           ciudad: string | null
@@ -1370,6 +1413,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          emite?: string | null
           cotiza_usd?: boolean
           campos_extra?: NonNullable<Json>
           ciudad?: string | null
@@ -1400,6 +1444,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          emite?: string | null
           cotiza_usd?: boolean
           campos_extra?: NonNullable<Json>
           ciudad?: string | null

@@ -100,7 +100,7 @@ function Campo({ label, className, children }: { label: string; className?: stri
   return <label className={cn("block", className)}><span className="mb-1 block text-xs text-ink-60">{label}</span>{children}</label>;
 }
 
-export function CargarComprobante({ proveedores, onDone, onSucio }: { proveedores: ProveedorOpcion[]; onDone: () => void; onSucio: (v: boolean) => void }) {
+export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: { proveedores: ProveedorOpcion[]; onDone: () => void; onSucio: (v: boolean) => void; onGuardado?: (g: { comprobanteId: string; proveedorId: string; tipo: string }) => void | Promise<void> }) {
   const [archivo, setArchivo] = useState<File | null>(null);
   const [vista, setVista] = useState<string | null>(null);
   const [form, setForm] = useState<Form | null>(null);
@@ -169,6 +169,7 @@ export function CargarComprobante({ proveedores, onDone, onSucio }: { proveedore
       generar_deuda: puedeDeber && form.deuda,
     }).catch(() => ({ ok: false as const, error: "Falló la conexión. Antes de reintentar, fijate si el comprobante quedó cargado." }));
     if (!r.ok) { setError(r.error); setGuardando(false); return; }
+    await onGuardado?.({ comprobanteId: r.comprobanteId, proveedorId: r.proveedorId, tipo: form.tipo });
 
     // La foto va al legajo del proveedor. Si falla, los datos ya están guardados: se avisa.
     let aviso: string | null = null;

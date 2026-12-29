@@ -6,8 +6,17 @@ import { getContext } from "@/lib/auth";
 
 async function Shell({ children }: { children: React.ReactNode }) {
   const ctx = await getContext();
+  // Compras recibidas sin factura = recibidas menos las que ya tienen una.
+  const [recibidas, facturadas] = await Promise.all([
+    ctx.supabase.from("pedidos_compra").select("id", { count: "exact", head: true }).eq("estado", "recibido"),
+    ctx.supabase.from("factura_pedido").select("pedido_id", { count: "exact", head: true }),
+  ]);
+  const sinFactura = facturadas.error ? 0 : Math.max(0, (recibidas.count ?? 0) - (facturadas.count ?? 0));
+  // Reclamos abiertos: el número queda en el menú hasta que se resuelvan.
+  const { count } = await ctx.supabase.from("controles_calidad").select("id, pedidos_compra!inner(estado)", { count: "exact", head: true })
+    .eq("reclamo", "abierto").neq("pedidos_compra.estado", "anulado");
   return (
-    <NavShell empresa={ctx.orgNombre} email={ctx.user.email ?? ""}>{children}</NavShell>
+    <NavShell pendientes={{ "/reclamos": count ?? 0, "/facturas": sinFactura }} empresa={ctx.orgNombre} email={ctx.user.email ?? ""}>{children}</NavShell>
   );
 }
 

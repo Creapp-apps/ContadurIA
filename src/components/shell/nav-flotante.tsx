@@ -16,7 +16,7 @@ import { useNovedades, visto } from "./proyectil";
 const MUELLE = { type: "spring", stiffness: 260, damping: 30 } as const;
 const LEJOS = 1e6;
 
-function ItemDock({ it, activo, modo, colapsado, mouseX }: { it: ItemNav; activo: boolean; modo: Modo; colapsado: boolean; mouseX: MotionValue<number> }) {
+function ItemDock({ it, activo, modo, colapsado, mouseX, pendientes }: { pendientes: number; it: ItemNav; activo: boolean; modo: Modo; colapsado: boolean; mouseX: MotionValue<number> }) {
   const ref = useRef<HTMLAnchorElement>(null);
   const inferior = modo === "inferior";
   // Efecto dock: el ícono crece según la cercanía del mouse (solo en la barra inferior).
@@ -24,13 +24,15 @@ function ItemDock({ it, activo, modo, colapsado, mouseX }: { it: ItemNav; activo
   const escala = useSpring(useTransform(distancia, [-120, 0, 120], [1, 1.45, 1]), { stiffness: 420, damping: 28 });
   const alza = useTransform(escala, [1, 1.45], [0, -9]);
   const mostrarTexto = !inferior && !colapsado;
-  const nuevos = useNovedades(it.href);
-  useEffect(() => { if (activo) visto(it.href); }, [activo, nuevos, it.href]);
+  const novedades = useNovedades(it.href);
+  useEffect(() => { if (activo) visto(it.href); }, [activo, novedades, it.href]);
+  // Los pendientes (reclamos abiertos) no se apagan por entrar a la sección.
+  const nuevos = pendientes || novedades;
 
   return (
     <motion.div layout="position" transition={MUELLE} className={cn("group relative", inferior ? "size-11" : "h-9 w-full")}>
       <motion.div style={inferior ? { scale: escala, y: alza } : undefined} className="h-full w-full">
-        <Link ref={ref} href={it.href} data-nav={it.href} aria-label={nuevos ? `${it.label}, ${nuevos} nuevo${nuevos > 1 ? "s" : ""}` : it.label} aria-current={activo ? "page" : undefined}
+        <Link ref={ref} href={it.href} data-nav={it.href} aria-label={nuevos ? `${it.label}, ${nuevos} ${pendientes ? "pendiente" : "nuevo"}${nuevos > 1 ? "s" : ""}` : it.label} aria-current={activo ? "page" : undefined}
           className={cn("group/item relative flex h-full w-full items-center overflow-hidden rounded-xl outline-none transition-[color,background-color,transform,box-shadow] duration-200 focus-visible:ring-2 focus-visible:ring-ink/30",
             inferior ? "justify-center" : "gap-3 pl-3 pr-3", activo ? "text-white hover:-translate-y-px hover:shadow-[0_10px_22px_rgba(28,25,23,.34)]" : "text-ink-60 hover:bg-[#c2410c]/[.07] hover:text-[#c2410c] active:scale-[.98]")}>
           {activo && <motion.span layoutId="nav-activo" transition={MUELLE} className="absolute inset-0 rounded-xl bg-ink shadow-[0_6px_16px_rgba(28,25,23,.28)]" />}
@@ -69,7 +71,7 @@ function Boton({ onClick, label, atajo, children }: { onClick: () => void; label
   );
 }
 
-export function NavFlotante({ empresa, email }: { empresa: string; email: string }) {
+export function NavFlotante({ empresa, email, pendientes }: { empresa: string; email: string; pendientes: Record<string, number> }) {
   const pathname = usePathname();
   const modo = modoStore.useValor();
   const ancho = anchoStore.useValor();
@@ -138,7 +140,7 @@ export function NavFlotante({ empresa, email }: { empresa: string; email: string
                 <motion.div key="t" layout="position" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="px-3 pb-1 pt-3 text-xs text-ink-40">{g.titulo}</motion.div>
               )}
             </AnimatePresence>
-            {g.items.map((it) => <ItemDock key={it.href} it={it} activo={esActivo(it.href, pathname)} modo={modo} colapsado={colapsado} mouseX={mouseX} />)}
+            {g.items.map((it) => <ItemDock key={it.href} it={it} activo={esActivo(it.href, pathname)} modo={modo} colapsado={colapsado} mouseX={mouseX} pendientes={pendientes[it.href] ?? 0} />)}
           </div>
         ))}
 

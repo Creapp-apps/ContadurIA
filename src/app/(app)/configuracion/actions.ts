@@ -133,6 +133,7 @@ export async function configurarFijo(clave: string, etiqueta: string | null, ocu
 
 const empresaSchema = z.object({
   nombre: z.string().trim().min(1, "Poné el nombre de la empresa.").max(80, "El nombre es muy largo."),
+  prefijo_codigo: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,6}$/, "Las iniciales van de 2 a 6 letras o números, sin espacios."),
   razon_social: z.string().trim().max(120).transform((v) => v || null),
   cuit: z.string().trim().transform((v) => v || null).refine((v) => v === null || cuitValido(v), "El CUIT no es válido.").transform((v) => (v ? formatoCuit(v) : null)),
   condicion_iva: z.enum(["responsable_inscripto", "monotributo", "exento", "consumidor_final", ""]).transform((v) => v || null),

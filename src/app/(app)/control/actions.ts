@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getContext } from "@/lib/auth";
 
 export type Res = { ok: true } | { ok: false; error: string };
-const refrescar = () => { revalidatePath("/control"); revalidatePath("/stock"); revalidatePath("/costos"); revalidatePath("/pipeline"); revalidatePath("/"); };
+const refrescar = () => { revalidatePath("/control"); revalidatePath("/reclamos"); revalidatePath("/informes"); revalidatePath("/stock"); revalidatePath("/costos"); revalidatePath("/pipeline"); revalidatePath("/"); };
 const fallo = (m: string, base: string): Res => ({ ok: false, error: m.length < 140 ? m : base });
 
 export async function controlarItem(id: string, aprobadas: number, motivo: string): Promise<Res> {

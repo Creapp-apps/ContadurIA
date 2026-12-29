@@ -13,7 +13,7 @@ const claveRuta = (p: string) => (p.startsWith("/configuracion") ? "/configuraci
 
 type Fase = "listo" | "cargando" | "desplegar" | "revelar";
 
-export function NavShell({ empresa, email, children }: { empresa: string; email: string; children: React.ReactNode }) {
+export function NavShell({ empresa, email, pendientes, children }: { pendientes: Record<string, number>; empresa: string; email: string; children: React.ReactNode }) {
   const pathname = usePathname();
   const modo = modoStore.useValor();
   const ancho = anchoStore.useValor();
@@ -43,7 +43,7 @@ export function NavShell({ empresa, email, children }: { empresa: string; email:
 
   return (
     <div className="flex h-full">
-      <NavFlotante empresa={empresa} email={email} />
+      <NavFlotante empresa={empresa} email={email} pendientes={pendientes} />
       <motion.div aria-hidden initial={false} animate={{ width: lateral ? (ancho === "colapsado" ? 92 : 256) : 0 }} transition={{ type: "spring", stiffness: 260, damping: 30 }} className="shrink-0" />
       <motion.div initial={false} animate={{ paddingBottom: lateral ? 0 : 96 }} transition={{ type: "spring", stiffness: 260, damping: 30 }} className="relative flex min-w-0 flex-1">
         {mostrarPagina && (

@@ -15,7 +15,7 @@ import { avisar, confirmar } from "@/lib/confirmar";
 import { formatPesos, parsePesos } from "@/lib/pesos";
 import { formatUsd } from "@/lib/use-dolar";
 
-type Borrador = { id: string; codigo: string; colores: string; producto: string; unidad: string; precio: string; iva: string; incluye: boolean | null; alicuota: number | null; origen: string; id_planilla?: string; destino?: string };
+type Borrador = { id: string; codigo: string; colores: string; producto: string; unidad: string; precio: string; iva: string; venta: number | null; rotulados: boolean; incluye: boolean | null; alicuota: number | null; origen: string; id_planilla?: string; destino?: string };
 const celda = "h-9 w-full rounded-md border border-transparent bg-transparent px-2 outline-none hover:border-line focus:border-line focus:bg-white focus:ring-2 focus:ring-ink/10";
 const MAX = 4 * 1024 * 1024;
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.csv,application/pdf,image/jpeg,image/png,image/webp";
@@ -79,7 +79,7 @@ export function PestanaPrecios({ proveedorId, puedeEscribir, usd = false }: { pr
     if (/\.xlsx$/i.test(file.name)) {
       const propia = await file.arrayBuffer().then(leerPlanilla).catch(() => null);
       if (propia) {
-        setBorrador((b) => [...b, ...propia.filas.map((f) => ({ id: crypto.randomUUID(), codigo: f.codigo, colores: f.colores, producto: f.producto, unidad: f.unidad, precio: formatPesos(f.precio), iva: f.iva, incluye: null, alicuota: null, origen: file.name, id_planilla: f.id || undefined }))]);
+        setBorrador((b) => [...b, ...propia.filas.map((f) => ({ id: crypto.randomUUID(), codigo: f.codigo, colores: f.colores, producto: f.producto, unidad: f.unidad, precio: formatPesos(f.precio), iva: f.iva, venta: null, rotulados: false, incluye: null, alicuota: null, origen: file.name, id_planilla: f.id || undefined }))]);
         setCargas((c) => [...c, { id: crypto.randomUUID(), nombre: file.name, tamano: file.size, progreso: 100, estado: propia.filas.length ? "listo" : "error", detalle: `${propia.filas.length} productos leídos de tu planilla${propia.ignoradas ? ` · ${propia.ignoradas} filas sin nombre o precio válido` : ""}` }]);
         return;
       }
@@ -106,9 +106,9 @@ export function PestanaPrecios({ proveedorId, puedeEscribir, usd = false }: { pr
       const j = await r.json().catch(() => ({}));
       frenar(id);
       if (!r.ok) { actualizar(id, { estado: "error", detalle: j.message ?? "No se pudo leer el contenido." }); return; }
-      const items = (j.items ?? []) as { codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number; incluye_iva: boolean | null; iva_alicuota: number | null }[];
+      const items = (j.items ?? []) as { codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number; precio_venta: number | null; precios_rotulados: boolean; incluye_iva: boolean | null; iva_alicuota: number | null }[];
       if (!items.length) { actualizar(id, { estado: "error", progreso: 100, detalle: "No encontramos productos con precio." }); return; }
-      setBorrador((b) => [...b, ...items.map((it) => ({ id: crypto.randomUUID(), codigo: it.codigo ?? "", colores: (it.colores ?? []).join(", "), producto: it.producto, unidad: it.unidad ?? "", precio: formatPesos(it.precio), iva: "", incluye: it.incluye_iva, alicuota: it.iva_alicuota, origen: nombre }))]);
+      setBorrador((b) => [...b, ...items.map((it) => ({ id: crypto.randomUUID(), codigo: it.codigo ?? "", colores: (it.colores ?? []).join(", "), producto: it.producto, unidad: it.unidad ?? "", precio: formatPesos(it.precio), iva: "", venta: it.precio_venta, rotulados: it.precios_rotulados, incluye: it.incluye_iva, alicuota: it.iva_alicuota, origen: nombre }))]);
       actualizar(id, { estado: "listo", progreso: 100, detalle: `${items.length} ${items.length === 1 ? "producto detectado" : "productos detectados"}` });
     } catch {
       frenar(id); actualizar(id, { estado: "error", detalle: "Falló la conexión. Probá de nuevo." });
@@ -120,12 +120,14 @@ export function PestanaPrecios({ proveedorId, puedeEscribir, usd = false }: { pr
   async function guardar() {
     const filas = borrador.map((b) => {
       const id = destinoDe(b) || null;
-      return { id, renombrar: !!id && b.id_planilla === id, codigo: b.codigo.trim() || null, colores: b.colores.split(",").map((c) => c.trim()).filter(Boolean), producto: b.producto, unidad: b.unidad || null, precio: parsePesos(b.precio), ...deCodigoIva(ivaDe(b)), origen: b.origen };
+      return { id, renombrar: !!id && b.id_planilla === id, codigo: b.codigo.trim() || null, colores: b.colores.split(",").map((c) => c.trim()).filter(Boolean), producto: b.producto, unidad: b.unidad || null, precio: parsePesos(b.precio), precio_venta_sugerido: b.venta, ...deCodigoIva(ivaDe(b)), origen: b.origen };
     });
     if (filas.some((f) => !f.producto.trim() || Number.isNaN(f.precio))) { await avisar("Revisá la lista", "Hay productos sin nombre o con un precio inválido. Corregilos o quitalos antes de guardar."); return; }
     if (filas.some((f) => !f.id && f.incluye_iva == null)) { await avisar("Falta el IVA", "Indicá en cada producto nuevo si el precio ya incluye IVA o hay que sumarlo."); return; }
     const destinos = filas.flatMap((f) => (f.id ? [f.id] : []));
     if (new Set(destinos).size !== destinos.length) { await avisar("Hay filas repetidas", "Dos filas actualizan el mismo producto. Quitá una o cambiá a qué producto corresponde."); return; }
+    const dudosos = borrador.filter((b) => b.venta != null && !b.rotulados).length;
+    if (dudosos && !(await confirmar({ titulo: "Revisá cuál es el precio de compra", mensaje: `${dudosos === 1 ? "1 producto tiene" : `${dudosos} productos tienen`} dos precios y el archivo no dice cuál es cuál. Tomamos como compra el que ves en la columna Precio; el otro queda como venta sugerida.`, confirmar: "Los precios de compra están bien" }))) return;
     setGuardando(true);
     const r = await guardarPrecios(proveedorId, filas).catch(() => ({ ok: false as const, message: "Falló la conexión. Probá de nuevo.", nuevos: 0, actualizados: 0, sinCambios: 0, sinPermiso: 0 }));
     setGuardando(false);
@@ -173,6 +175,9 @@ export function PestanaPrecios({ proveedorId, puedeEscribir, usd = false }: { pr
       <AnimatePresence>
         {borrador.length > 0 && (
           <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} className="rounded-2xl border border-[#c2410c]/30 bg-[#c2410c]/[.04] p-3">
+            {borrador.some((b) => b.venta != null && !b.rotulados) && (
+              <p role="alert" className="mb-2 rounded-xl bg-snow-yellow p-3 text-sm"><b className="font-semibold">Hay dos precios por producto y el archivo no dice cuál es cuál.</b> Tomamos el menor como precio de compra. Revisá cada renglón antes de guardar.</p>
+            )}
             <div className="mb-2 flex items-center gap-2 px-1">
               <Sparkles className="size-4 text-[#c2410c]" />
               <h3 className="font-semibold">Revisá antes de guardar</h3>
@@ -194,13 +199,19 @@ export function PestanaPrecios({ proveedorId, puedeEscribir, usd = false }: { pr
                       <td className="px-1 py-0.5"><input className={celda} defaultValue={b.producto} aria-label="Producto" onChange={(e) => editar(b.id, { producto: e.target.value })} /></td>
                       <td className="px-1 py-0.5"><input className={celda} defaultValue={b.colores} placeholder="-" aria-label="Colores (separados por coma)" onChange={(e) => editar(b.id, { colores: e.target.value })} /></td>
                       <td className="px-1 py-0.5"><input className={celda} defaultValue={b.unidad} aria-label="Unidad" onChange={(e) => editar(b.id, { unidad: e.target.value })} /></td>
-                      <td className="px-1 py-0.5"><InputMask mascara="pesos" className={celda + " tabular-nums"} defaultValue={b.precio} aria-label="Precio" onChange={(e) => editar(b.id, { precio: e.currentTarget.value })} /></td>
+                      <td className="px-1 py-0.5"><InputMask key={`${b.venta}`} mascara="pesos" className={celda + " tabular-nums"} defaultValue={b.precio} aria-label="Precio" onChange={(e) => editar(b.id, { precio: e.currentTarget.value })} /></td>
                       <td className="px-1 py-0.5"><Select value={ivaDe(b)} onChange={(v) => editar(b.id, { iva: v })} options={OPCIONES_IVA} placeholder="¿Incluye IVA?" disabled={regla.siempreIncluido} className="h-9 w-full text-xs" aria-label={`IVA de ${b.producto}`} /></td>
                       <td className="px-1"><button type="button" aria-label={`Quitar ${b.producto}`} onClick={() => setBorrador((x) => x.filter((y) => y.id !== b.id))} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5 hover:text-[#c0392b]"><Trash2 className="size-4" /></button></td>
                     </tr>
                     <tr>
                       <td colSpan={7} className="px-3 pb-2">
                         <span className="flex items-center gap-2">
+                          {b.venta != null && (
+                            <span className="flex items-center gap-2 whitespace-nowrap text-xs tabular-nums">
+                              <span className="text-ink-60">Venta sugerida {precioTxt(b.venta)}</span>
+                              <button type="button" onClick={() => editar(b.id, { precio: formatPesos(b.venta!), venta: parsePesos(b.precio) || null })} className="rounded-full border border-line px-2.5 py-0.5 text-ink-60 hover:text-ink">Usar como compra</button>
+                            </span>
+                          )}
                           <span className="text-xs text-ink-40">Al guardar:</span>
                           <span className={"whitespace-nowrap rounded-full px-2 py-0.5 text-xs tabular-nums " + situacion(b).tono}>{situacion(b).texto}</span>
                           {sugerido(b) && <button type="button" onClick={() => editar(b.id, { destino: sugerido(b)!.id })} className="rounded-full border border-[#c2410c]/40 px-2.5 py-0.5 text-xs text-[#c2410c] hover:bg-[#c2410c]/10">¿Es «{sugerido(b)!.producto}»? Actualizar ese</button>}
@@ -253,7 +264,7 @@ export function PestanaPrecios({ proveedorId, puedeEscribir, usd = false }: { pr
                         <td className="w-28 px-3 py-2.5 text-ink-60 tabular-nums">{g.codigo ?? "-"}</td>
                         <td className="px-3 py-2.5"><b className="font-medium">{g.producto}</b>{g.colores.length > 0 && <span className="block text-xs text-ink-40">Colores: {g.colores.join(", ")}</span>}{g.origen && <span className="block text-xs text-ink-40">de {g.origen}</span>}</td>
                         <td className="px-3 py-2.5 text-ink-60">{g.unidad ?? "—"}</td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums">{precioTxt(g.precio)}<span className="block text-xs font-normal text-ink-40">{estadoIva(g, regla).incluido == null ? "IVA sin confirmar" : estadoIva(g, regla).incluido ? "IVA incluido" : `+ IVA = ${precioTxt(precioFinal(g, regla))}`}</span></td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums">{precioTxt(g.precio)}{g.precio_venta_sugerido != null && <span className="block text-xs font-normal text-ink-40">venta sugerida {precioTxt(g.precio_venta_sugerido)}</span>}<span className="block text-xs font-normal text-ink-40">{estadoIva(g, regla).incluido == null ? "IVA sin confirmar" : estadoIva(g, regla).incluido ? "IVA incluido" : `+ IVA = ${precioTxt(precioFinal(g, regla))}`}</span></td>
                         <td className="w-28 px-1"><span className="flex justify-end">
                           <Tooltip texto="Cambios de precio"><button type="button" aria-label={`Cambios de precio de ${g.producto}`} aria-expanded={historial === g.id} onClick={() => setHistorial(historial === g.id ? null : g.id)} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5 hover:text-ink"><History className="size-4" /></button></Tooltip>
                           {admin && <Tooltip texto="Editar precio"><button type="button" aria-label={`Editar ${g.producto}`} onClick={() => setEditando(g.id)} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5 hover:text-ink"><Pencil className="size-4" /></button></Tooltip>}

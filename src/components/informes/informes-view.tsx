@@ -120,7 +120,7 @@ export function InformesView({ pedidos, stock, hoy, empresa }: { stock: Producto
                 ))}
               </ul>
             </Caja>
-            <Caja titulo="Calidad y reclamos" extra={<Link href="/control" className="text-xs text-ink-60 underline">Ver control de calidad</Link>}>
+            <Caja titulo="Calidad y reclamos" extra={<Link href="/reclamos" className="text-xs text-ink-60 underline">Ver reclamos</Link>}>
               <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
                 <p><b className="text-2xl font-semibold tabular-nums">{porciento(r.reclamos.tasa)}</b><span className="ml-2 text-sm text-ink-60">de falla</span></p>
                 <p className="text-sm text-ink-60">{cant(r.reclamos.falladas)} falladas de {cant(r.reclamos.controladas)} controladas · {r.reclamos.casos} reclamos</p>

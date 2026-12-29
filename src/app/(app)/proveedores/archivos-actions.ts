@@ -4,7 +4,7 @@ import { getContext } from "@/lib/auth";
 import { TIPOS_DOCUMENTO } from "@/lib/documentos";
 import { reglaIva, REGLA_SIN_DATOS, type ReglaIva } from "@/lib/iva";
 
-export type Precio = { id: string; codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number; incluye_iva: boolean | null; iva_alicuota: number | null; origen: string | null; created_at: string };
+export type Precio = { id: string; codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number; precio_venta_sugerido: number | null; incluye_iva: boolean | null; iva_alicuota: number | null; origen: string | null; created_at: string };
 export type Documento = { id: string; nombre: string; tipo: string; mime: string | null; tamano: number; fecha_documento: string; controlado: boolean; comprobante_id: string | null; created_at: string };
 export type Resultado = { ok: boolean; message?: string };
 
@@ -14,12 +14,12 @@ const sinPermiso: Resultado = { ok: false, message: "Tu rol solo permite ver los
 // ─────────── Lista de precios ───────────
 export async function listarPrecios(proveedorId: string): Promise<Precio[]> {
   const ctx = await getContext();
-  const { data } = await ctx.supabase.from("proveedor_precios").select("id, codigo, colores, producto, unidad, precio, incluye_iva, iva_alicuota, origen, created_at")
+  const { data } = await ctx.supabase.from("proveedor_precios").select("id, codigo, colores, producto, unidad, precio, precio_venta_sugerido, incluye_iva, iva_alicuota, origen, created_at")
     .eq("proveedor_id", proveedorId).order("producto").limit(2000);
   return (data ?? []) as Precio[];
 }
 
-type FilaCarga = { id: string | null; renombrar?: boolean; codigo?: string | null; colores?: string[]; producto: string; unidad: string | null; precio: number; incluye_iva: boolean | null; iva_alicuota: number | null; origen?: string | null };
+type FilaCarga = { id: string | null; renombrar?: boolean; codigo?: string | null; colores?: string[]; producto: string; unidad: string | null; precio: number; precio_venta_sugerido?: number | null; incluye_iva: boolean | null; iva_alicuota: number | null; origen?: string | null };
 export type ResultadoCarga = Resultado & { nuevos?: number; actualizados?: number; sinCambios?: number; sinPermiso?: number };
 
 /** Con `id` actualiza ese producto; sin `id` lo agrega. Lo que no viene en la carga no se toca. */
@@ -27,14 +27,14 @@ export async function guardarPrecios(proveedorId: string, filas: FilaCarga[]): P
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return sinPermiso;
   const validas = filas
-    .map((f) => ({ id: f.id, renombrar: !!f.renombrar, colores: [...new Set((f.colores ?? []).map((c) => String(c).trim().slice(0, 30)).filter(Boolean))].slice(0, 20), codigo: f.codigo?.trim() ? f.codigo.trim().slice(0, 40) : null, producto: String(f.producto ?? "").trim().slice(0, 200), unidad: f.unidad?.trim() ? f.unidad.trim().slice(0, 60) : null, precio: Math.round(Number(f.precio) * 100) / 100, ...limpiarIva(f), origen: f.origen?.slice(0, 200) || null }))
+    .map((f) => ({ id: f.id, renombrar: !!f.renombrar, colores: [...new Set((f.colores ?? []).map((c) => String(c).trim().slice(0, 30)).filter(Boolean))].slice(0, 20), codigo: f.codigo?.trim() ? f.codigo.trim().slice(0, 40) : null, producto: String(f.producto ?? "").trim().slice(0, 200), unidad: f.unidad?.trim() ? f.unidad.trim().slice(0, 60) : null, precio: Math.round(Number(f.precio) * 100) / 100, precio_venta_sugerido: Number(f.precio_venta_sugerido) > 0 ? Math.round(Number(f.precio_venta_sugerido) * 100) / 100 : null, ...limpiarIva(f), origen: f.origen?.slice(0, 200) || null }))
     .filter((f) => f.producto && Number.isFinite(f.precio) && f.precio >= 0);
   if (!validas.length) return { ok: false, message: "No hay productos válidos para guardar." };
 
   const ids = validas.flatMap((f) => (f.id ? [f.id] : []));
   const actuales = new Map<string, Precio>();
   for (let i = 0; i < ids.length; i += 200) {
-    const { data, error } = await ctx.supabase.from("proveedor_precios").select("id, codigo, colores, producto, unidad, precio, incluye_iva, iva_alicuota, origen, created_at")
+    const { data, error } = await ctx.supabase.from("proveedor_precios").select("id, codigo, colores, producto, unidad, precio, precio_venta_sugerido, incluye_iva, iva_alicuota, origen, created_at")
       .eq("proveedor_id", proveedorId).in("id", ids.slice(i, i + 200));
     if (error) return { ok: false, message: "No pudimos leer la lista actual. Probá de nuevo." };
     data.forEach((p) => actuales.set(p.id, p as Precio));
@@ -50,6 +50,7 @@ export async function guardarPrecios(proveedorId: string, filas: FilaCarga[]): P
     const cambios: Partial<typeof f> = {};
     if (f.precio !== Number(antes.precio)) cambios.precio = f.precio;
     if (f.incluye_iva != null && (f.incluye_iva !== antes.incluye_iva || (f.iva_alicuota ?? null) !== (antes.iva_alicuota == null ? null : Number(antes.iva_alicuota)))) Object.assign(cambios, { incluye_iva: f.incluye_iva, iva_alicuota: f.iva_alicuota });
+    if (f.precio_venta_sugerido != null && f.precio_venta_sugerido !== Number(antes.precio_venta_sugerido)) cambios.precio_venta_sugerido = f.precio_venta_sugerido;
     if (f.codigo && f.codigo !== antes.codigo) cambios.codigo = f.codigo;
     if (f.unidad && f.unidad !== antes.unidad) cambios.unidad = f.unidad;
     if (f.colores.length && f.colores.join("|") !== antes.colores.join("|")) cambios.colores = f.colores;

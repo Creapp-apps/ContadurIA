@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { animStore } from "./nav-store";
 
 // Contadores de novedades sin mirar en el menú, guardados en este navegador.
-export type Seccion = "/pipeline" | "/stock" | "/control";
+export type Seccion = "/pipeline" | "/stock" | "/control" | "/reclamos";
 const clave = (s: string) => `${s.slice(1)}-nuevos`;
 const oyentes = new Set<() => void>();
 const leer = (s: string) => { try { return Number(localStorage.getItem(clave(s))) || 0; } catch { return 0; } };

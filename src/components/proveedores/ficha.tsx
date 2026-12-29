@@ -1,6 +1,7 @@
 "use client";
 import { Pencil } from "lucide-react";
 import { FIJOS_PROVEEDOR, GRUPO_DEFECTO, SECCIONES_FIJAS, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
+import { EMITE } from "@/lib/facturas";
 import { formatARS, fechaCorta } from "@/lib/format";
 import { CONDICIONES_IVA, TIPOS } from "@/lib/proveedor-schema";
 import { cn } from "@/lib/utils";
@@ -13,6 +14,7 @@ function valorFijo(k: string, p: Fila): React.ReactNode {
   const v = (p as unknown as Record<string, string | number | null>)[k];
   if (v == null || v === "") return null;
   switch (k) {
+    case "emite": return etiquetaDe(EMITE, String(v));
     case "tipo": return etiquetaDe(TIPOS, String(v));
     case "condicion_iva": return etiquetaDe(CONDICIONES_IVA, String(v));
     case "compra_minima": return formatARS(Number(v));
