@@ -1,5 +1,5 @@
 "use server";
-import { hoyAR } from "@/lib/fechas";
+import { desdeElPedido, hoyAR } from "@/lib/fechas";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getContext } from "@/lib/auth";
@@ -85,6 +85,9 @@ export async function fijarFechas(id: string, despacho: string | null, llegada: 
   const p = z.object({ id: z.uuid(), despacho: fechaReal.nullable(), llegada: fechaReal.nullable() }).safeParse({ id, despacho, llegada });
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   if (despacho && llegada && llegada < despacho) return { ok: false, error: "La llegada no puede ser anterior al despacho." };
+  const { data: orden } = await ctx.supabase.from("pedidos_compra").select("fecha").eq("id", id).maybeSingle();
+  if (!orden) return { ok: false, error: "El pedido no existe." };
+  if ([despacho, llegada].some((f) => f && f < desdeElPedido(orden.fecha))) return { ok: false, error: "No puede haber fechas anteriores al pedido." };
   const { data, error } = await ctx.supabase.from("pedidos_compra").update({ fecha_despacho: despacho, ...(llegada ? { fecha_recepcion: llegada } : {}) })
     .eq("id", id).in("estado", ["en_camino", "recibido"]).select("id");
   if (error || !data.length) return { ok: false, error: "No pudimos guardar las fechas." };
@@ -95,11 +98,12 @@ export async function fijarFechas(id: string, despacho: string | null, llegada: 
 export async function despacharPedido(id: string, envio: number, fecha: string = hoyAR()): Promise<Resultado> {
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
-  const { data: actual } = await ctx.supabase.from("pedidos_compra").select("estado").eq("id", id).maybeSingle();
+  const { data: actual } = await ctx.supabase.from("pedidos_compra").select("estado, fecha").eq("id", id).maybeSingle();
   if (!actual) return { ok: false, error: "El pedido no existe." };
   if (!z.number().min(0).safeParse(envio).success) return { ok: false, error: "Cargá el valor del envío para pasarlo a «En camino»." };
   const f = fechaReal.safeParse(fecha);
   if (!f.success) return { ok: false, error: f.error.issues[0].message };
+  if (f.data < desdeElPedido(actual.fecha)) return { ok: false, error: "El despacho no puede ser anterior al pedido." };
   // Primero el envío: así la deuda nace ya con ese importe.
   const { error } = await ctx.supabase.from("pedidos_compra").update({ envio_proveedor: envio, fecha_despacho: f.data }).eq("id", id).in("estado", ["borrador", "confirmado"]);
   if (error) return { ok: false, error: "No pudimos guardar el envío." };
@@ -215,8 +219,10 @@ export async function recibirPedido(id: string, recibido: Record<string, number>
   // Se valida antes de recibir: después el pedido queda cerrado.
   const f = fechaReal.safeParse(llegada);
   if (!f.success) return { ok: false, error: f.error.issues[0].message };
-  const { data: previo } = await ctx.supabase.from("pedidos_compra").select("fecha_despacho").eq("id", id).maybeSingle();
-  if (previo?.fecha_despacho && f.data < previo.fecha_despacho) return { ok: false, error: "La llegada no puede ser anterior al despacho." };
+  const { data: previo } = await ctx.supabase.from("pedidos_compra").select("fecha, fecha_despacho").eq("id", id).maybeSingle();
+  if (!previo) return { ok: false, error: "El pedido no existe." };
+  if (f.data < desdeElPedido(previo.fecha)) return { ok: false, error: "La llegada no puede ser anterior al pedido." };
+  if (previo.fecha_despacho && f.data < previo.fecha_despacho) return { ok: false, error: "La llegada no puede ser anterior al despacho." };
   // Con saldo sin pagar solo se recibe dejando el motivo por escrito. Se calcula acá, no se confía en la pantalla.
   const [cuenta, items] = await Promise.all([saldoPedido(id), itemsPedido(id)]);
   if (!cuenta) return { ok: false, error: "No pudimos verificar el saldo del pedido." };

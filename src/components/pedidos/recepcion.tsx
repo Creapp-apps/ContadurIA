@@ -1,7 +1,8 @@
 "use client";
 import { TriangleAlert, Truck } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
-import { hoyAR } from "@/lib/fechas";
+import { DatePicker } from "@/components/ui/date-picker";
+import { desdeElPedido, hoyAR } from "@/lib/fechas";
 import { recibirPedido, saldoPedido } from "@/app/(app)/pedidos/actions";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InputMask } from "@/components/ui/input-mask";
@@ -16,7 +17,7 @@ type Item = Database["public"]["Tables"]["pedido_items"]["Row"];
 const cant = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 3 });
 const nombre = (i: Item) => (i.color ? `${i.descripcion} (${i.color})` : i.descripcion);
 
-export function Recepcion({ pedidoId, items, onCancel, onDone }: { pedidoId: string; items: Item[]; onCancel: () => void; onDone: () => void }) {
+export function Recepcion({ pedidoId, desde, items, onCancel, onDone }: { pedidoId: string; desde: string; items: Item[]; onCancel: () => void; onDone: () => void }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [valores, setValores] = useState<Record<string, string>>(() => Object.fromEntries(items.map((i) => [i.id, String(Number(i.cantidad)).replace(".", ",")])));
@@ -50,9 +51,9 @@ export function Recepcion({ pedidoId, items, onCancel, onDone }: { pedidoId: str
     <form onSubmit={confirmar} className="flex min-h-0 flex-1 flex-col">
       <div className="flex-1 space-y-3 overflow-auto px-6 pb-4">
         <p className="text-ink-60">Anotá cuánto llegó de cada producto. Se usan las cantidades y precios guardados: si cambiaste algo del pedido, guardalo antes.</p>
-        <label className="block text-sm font-medium">¿Qué día llegó?
-          <input type="date" required max={hoyAR()} value={llegada} onChange={(e) => setLlegada(e.target.value)} className="mt-1 h-9 w-44 rounded-lg border border-line bg-white px-3 font-normal outline-none focus:ring-2 focus:ring-ink/10" />
-        </label>
+        <div className="w-44 text-sm font-medium">¿Qué día llegó?
+          <DatePicker aria-label="Día en que llegó" value={llegada} onChange={(v) => setLlegada(v || hoyAR())} min={desdeElPedido(desde)} max={hoyAR()} avisoMin="La llegada no puede ser anterior al pedido ni al despacho" className="mt-1 h-9 font-normal" />
+        </div>
         <table className="w-full text-sm">
           <thead><tr><th className={th}>Producto</th><th className={th + " text-right"}>Pedido</th><th className={th + " text-right"}>Llegó</th></tr></thead>
           <tbody>

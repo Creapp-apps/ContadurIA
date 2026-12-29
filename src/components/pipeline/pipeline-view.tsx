@@ -1,6 +1,6 @@
 "use client";
 import { AnimatePresence, LayoutGroup, motion, useDragControls, useMotionValue, useSpring, useTransform, type MotionValue, type PanInfo } from "motion/react";
-import { Banknote, Check, ChevronDown, ClipboardCheck, Eye, GripVertical, MessageCircle, PackageCheck, Plus, Truck, X } from "lucide-react";
+import { Banknote, Check, ChevronDown, ClipboardCheck, Eye, GripVertical, MessageCircle, PackageCheck, Plus, TriangleAlert, Truck, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState, useTransition } from "react";
@@ -207,10 +207,10 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
           onCancel={cerrarBorrado} onConfirm={() => eliminar(borrar)} />}
       </AnimatePresence>
       <Drawer open={!!despacho} onClose={() => setColaDespacho([])} title="¿El proveedor ya despachó?" subtitle={despacho ? `#${String(despacho.numero).padStart(5, "0")} · ${despacho.proveedor}${colaDespacho.length > 1 ? ` · quedan ${colaDespacho.length}` : ""}` : undefined} width={440}>
-        {despacho && <Despacho key={despacho.id} envio={despacho.envio} onCancel={() => setColaDespacho([])} onConfirm={(v, fecha) => { despachar([{ t: despacho, envio: v, fecha }]); setColaDespacho((c) => c.slice(1)); }} />}
+        {despacho && <Despacho key={despacho.id} pedido={despacho.fecha} envio={despacho.envio} onCancel={() => setColaDespacho([])} onConfirm={(v, fecha) => { despachar([{ t: despacho, envio: v, fecha }]); setColaDespacho((c) => c.slice(1)); }} />}
       </Drawer>
       <Drawer open={!!recepcion} onClose={() => setRecepcion(null)} title="Recibir mercadería" subtitle={recepcion ? `#${String(recepcion.t.numero).padStart(5, "0")} · ${recepcion.t.proveedor}${recepcion.resto.length ? ` · después quedan ${recepcion.resto.length}` : ""}` : ""}>
-        {recepcion && <Recepcion key={recepcion.t.id} pedidoId={recepcion.t.id} items={recepcion.items} onCancel={() => setRecepcion(null)} onDone={() => { router.refresh(); void recibirSiguiente(recepcion.resto); }} />}
+        {recepcion && <Recepcion key={recepcion.t.id} pedidoId={recepcion.t.id} desde={recepcion.t.despacho ?? recepcion.t.fecha} items={recepcion.items} onCancel={() => setRecepcion(null)} onDone={() => { router.refresh(); void recibirSiguiente(recepcion.resto); }} />}
       </Drawer>
 
       <AnimatePresence>
@@ -306,7 +306,10 @@ function Pieza({ t, empresa, puedeEscribir, elegida, onElegir, compacta, onCompa
         </div>
         <p className="truncate text-xs text-ink-60">{t.items.join(" · ")}</p>
         {columna === "camino" && t.despacho && <p className="mt-1 text-xs font-medium text-[#854d0e]">Salió el {fechaCorta(t.despacho)} · hace {enDias(diasEntre(t.despacho, hoyAR()))}</p>}
-        {columna === "recibido" && t.llegada && <p className="mt-1 text-xs font-medium text-[#166534]">Llegó el {fechaCorta(t.llegada)} · tardó {enDias(diasEntre(t.fecha, t.llegada))}</p>}
+        {columna === "recibido" && t.llegada && <p className="mt-2 flex items-center gap-1.5 rounded-lg border border-[#c0392b]/40 bg-snow-red px-2 py-1.5 text-xs font-semibold text-[#c0392b]">
+          <TriangleAlert className="size-4 flex-none" />
+          {t.llegada < t.fecha ? "Llegada anterior al pedido: revisá las fechas" : `Llegó el ${fechaCorta(t.llegada)} · tardó ${enDias(diasEntre(t.fecha, t.llegada))}`}
+        </p>}
         {compacta && <p className="mt-1 text-right text-sm font-semibold tabular-nums">{saldo <= 0 ? "Pagado" : formatPesos(saldo)}</p>}
         <Plegable abierta={!compacta}>
         {/* Qué compone el importe, y abajo en grande lo que falta pagar: baja con cada movimiento. */}

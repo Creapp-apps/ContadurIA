@@ -11,6 +11,8 @@ export type OpcionesConfirmar = {
   peligro?: boolean;
   /** Solo informa (un único botón). */
   soloAviso?: boolean;
+  /** Solo se cierra con el botón: ni clic afuera ni Escape. */
+  bloqueante?: boolean;
 };
 type Pedido = { opts: OpcionesConfirmar; resolver: (ok: boolean) => void } | null;
 

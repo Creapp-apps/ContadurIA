@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { confirmar } from "@/lib/confirmar";
 import { inputCls } from "./fields";
 import { Panel, usePopover } from "./popover";
 
@@ -12,9 +13,10 @@ const p2 = (n: number) => String(n).padStart(2, "0");
 const iso = (y: number, m: number, d: number) => `${y}-${p2(m + 1)}-${p2(d)}`;
 const mostrar = (v: string) => { const [y, m, d] = v.split("-"); return y && m && d ? `${d}/${m}/${y}` : ""; };
 
-type Props = { value?: string; defaultValue?: string; onChange?: (v: string) => void; name?: string; id?: string; required?: boolean; disabled?: boolean; className?: string; placeholder?: string; "aria-label"?: string };
+type Props = { value?: string; defaultValue?: string; onChange?: (v: string) => void; name?: string; id?: string; required?: boolean; disabled?: boolean; className?: string; placeholder?: string; "aria-label"?: string; min?: string; max?: string; avisoMin?: string };
 
-export function DatePicker({ value, defaultValue, onChange, name, id, required, disabled, className, placeholder = "dd/mm/aaaa", ...aria }: Props) {
+export function DatePicker({ value, defaultValue, onChange, name, id, required, disabled, className, placeholder = "dd/mm/aaaa", min, max, avisoMin, ...aria }: Props) {
+  const fuera = (v: string) => (!!min && v < min) || (!!max && v > max);
   const [interno, setInterno] = useState(defaultValue ?? "");
   const actual = value ?? interno;
   const { anclaRef, pos, abierto, abrir, cerrar } = usePopover(380);
@@ -22,6 +24,11 @@ export function DatePicker({ value, defaultValue, onChange, name, id, required, 
   const [dir, setDir] = useState(1);
   const [hoy, setHoy] = useState("");
 
+  // Un día fuera de rango se puede tocar, pero en vez de elegirlo explica por qué no, con un cartel que hay que aceptar.
+  const rechazar = (v: string) => {
+    cerrar();
+    void confirmar({ titulo: "Fecha no permitida", mensaje: min && v < min ? `${avisoMin ?? "No se puede elegir una fecha anterior"} (${mostrar(min)}).` : "No se puede cargar una fecha futura.", peligro: true, soloAviso: true, bloqueante: true, confirmar: "Entendido" });
+  };
   const fijar = (v: string) => { if (value === undefined) setInterno(v); onChange?.(v); cerrar(); anclaRef.current?.focus(); };
   const abrirCal = () => {
     const n = new Date(), h = iso(n.getFullYear(), n.getMonth(), n.getDate());
@@ -65,9 +72,10 @@ export function DatePicker({ value, defaultValue, onChange, name, id, required, 
                 {celdas.map(({ f, v, otro }) => {
                   const sel = v === actual, esHoy = v === hoy;
                   return (
-                    <button key={v} type="button" onClick={() => fijar(v)} aria-label={f.toLocaleDateString("es-AR", { dateStyle: "long" })} aria-pressed={sel}
+                    <button key={v} type="button" aria-disabled={fuera(v)} onClick={() => (fuera(v) ? rechazar(v) : fijar(v))} aria-label={f.toLocaleDateString("es-AR", { dateStyle: "long" })} aria-pressed={sel}
                       className={cn("mx-auto grid size-9 place-items-center rounded-lg text-sm tabular-nums transition-all duration-150 hover:scale-110 hover:bg-[#c2410c]/10 hover:text-[#c2410c] active:scale-95",
                         otro ? "text-ink-40/70" : "text-ink", esHoy && !sel && "font-semibold text-[#c2410c] ring-1 ring-inset ring-[#c2410c]/40",
+                        fuera(v) && "cursor-not-allowed opacity-25 hover:scale-100",
                         sel && "bg-ink font-semibold text-white shadow-[0_4px_12px_rgba(28,25,23,.3)] hover:bg-ink hover:text-white")}>
                       {f.getDate()}
                     </button>
@@ -77,7 +85,7 @@ export function DatePicker({ value, defaultValue, onChange, name, id, required, 
             </AnimatePresence>
             <div className="mt-2 flex items-center justify-between border-t border-line pt-2 text-sm">
               <button type="button" onClick={() => fijar("")} className="rounded-lg px-2 py-1 text-ink-60 transition-colors hover:bg-black/[.05] hover:text-ink">Borrar</button>
-              <button type="button" onClick={() => fijar(hoy)} className="rounded-lg px-2 py-1 font-medium text-[#c2410c] transition-colors hover:bg-[#c2410c]/10">Hoy</button>
+              <button type="button" disabled={fuera(hoy)} onClick={() => fijar(hoy)} className="disabled:opacity-30 rounded-lg px-2 py-1 font-medium text-[#c2410c] transition-colors hover:bg-[#c2410c]/10">Hoy</button>
             </div>
           </Panel>
         )}

@@ -417,10 +417,10 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
           onDone={() => { setCorrigiendo(false); setProveedorId(""); window.location.reload(); }} />}
       </Drawer>
       <Drawer open={despachando} onClose={() => setDespachando(false)} title="¿El proveedor ya despachó?" subtitle={pedido ? `#${String(pedido.numero).padStart(5, "0")}` : undefined} width={440}>
-        {pedido && despachando && <Despacho envio={parseNum(envio) || 0} onCancel={() => setDespachando(false)} onConfirm={(v, fecha) => { setDespachando(false); transicion(() => despacharPedido(pedido.id, v, fecha)); }} />}
+        {pedido && despachando && <Despacho pedido={pedido.fecha} envio={parseNum(envio) || 0} onCancel={() => setDespachando(false)} onConfirm={(v, fecha) => { setDespachando(false); transicion(() => despacharPedido(pedido.id, v, fecha)); }} />}
       </Drawer>
       <Drawer open={recibiendo} onClose={() => setRecibiendo(false)} title="Recibir mercadería" subtitle={pedido ? `#${String(pedido.numero).padStart(5, "0")}` : undefined} width={620}>
-        {pedido && recibiendo && <Recepcion pedidoId={pedido.id} items={pedido.items} onCancel={() => setRecibiendo(false)} onDone={() => { setRecibiendo(false); router.refresh(); }} />}
+        {pedido && recibiendo && <Recepcion pedidoId={pedido.id} desde={pedido.fecha_despacho ?? pedido.fecha} items={pedido.items} onCancel={() => setRecibiendo(false)} onDone={() => { setRecibiendo(false); router.refresh(); }} />}
       </Drawer>
     </>
   );

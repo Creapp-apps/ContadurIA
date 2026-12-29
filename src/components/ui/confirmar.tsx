@@ -11,7 +11,7 @@ export function ConfirmarHost() {
 
   useEffect(() => {
     if (!p) return;
-    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); cerrarConfirmacion(false); } };
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); if (!p.opts.bloqueante) cerrarConfirmacion(false); } };
     window.addEventListener("keydown", tecla, true);
     return () => window.removeEventListener("keydown", tecla, true);
   }, [p]);
@@ -22,7 +22,7 @@ export function ConfirmarHost() {
     <AnimatePresence>
       {p && o && (
         <div key="confirmar" className="fixed inset-0 z-[260] grid place-items-center p-4">
-          <motion.div aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={() => cerrarConfirmacion(false)} className="absolute inset-0 bg-ink/30 backdrop-blur-[6px]" />
+          <motion.div aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={() => { if (!o.bloqueante) cerrarConfirmacion(false); }} className="absolute inset-0 bg-ink/30 backdrop-blur-[6px]" />
           <motion.div role="alertdialog" aria-modal="true" aria-labelledby="conf-t" aria-describedby={o.mensaje ? "conf-m" : undefined}
             initial={{ opacity: 0, y: 40, scale: 0.9, filter: "blur(8px)" }} animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
             exit={{ opacity: 0, y: 16, scale: 0.96, filter: "blur(4px)", transition: { duration: 0.16 } }}
@@ -43,7 +43,7 @@ export function ConfirmarHost() {
                 <button type="button" autoFocus={peligro} onClick={() => cerrarConfirmacion(false)}
                   className="h-10 rounded-lg px-4 text-ink-60 outline-none transition-[color,background-color,transform] duration-200 hover:bg-wash hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/30 active:scale-[.97]">{o.cancelar ?? "Cancelar"}</button>
               )}
-              <button type="button" autoFocus={!peligro} onClick={() => cerrarConfirmacion(true)}
+              <button type="button" autoFocus={!peligro || o.soloAviso} onClick={() => cerrarConfirmacion(true)}
                 className={cn("h-10 rounded-lg px-4 font-medium text-white outline-none transition-[transform,box-shadow] duration-200 hover:-translate-y-px focus-visible:ring-2 focus-visible:ring-offset-2 active:translate-y-0 active:scale-[.97]",
                   peligro ? "bg-[#c0392b] hover:shadow-[0_8px_18px_rgba(192,57,43,.35)] focus-visible:ring-[#c0392b]/50" : "bg-ink hover:shadow-[0_8px_18px_rgba(28,25,23,.25)] focus-visible:ring-ink/40")}>{o.confirmar ?? "Aceptar"}</button>
             </div>
