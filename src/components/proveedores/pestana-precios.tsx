@@ -2,7 +2,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { ClipboardPaste, Download, History, Pencil, Plus, Search, Sparkles, Tag, Trash2 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { contextoPrecios, eliminarPrecio, guardarDescuentos, guardarPrecios, marcarIvaLista, listarPrecios, type Precio } from "@/app/(app)/proveedores/archivos-actions";
+import { contextoPrecios, eliminarListaPrecios, eliminarPrecio, guardarDescuentos, guardarPrecios, marcarIvaLista, listarPrecios, type Precio } from "@/app/(app)/proveedores/archivos-actions";
 import { InputMask } from "@/components/ui/input-mask";
 import { FilaEdicion, FilaHistorial } from "./precio-manual";
 import { descargarPlanilla, leerPlanilla } from "./planilla-precios";
@@ -170,6 +170,14 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
     if (!r.ok) await avisar("No se pudo eliminar", r.message); else recargar();
   }
 
+  async function borrarLista() {
+    const n = guardados?.length ?? 0;
+    if (!(await confirmar({ titulo: "¿Eliminar la lista de precios?", mensaje: `Se quitan ${n === 1 ? "el producto" : `los ${n} productos`} de esta lista. No se puede deshacer. El proveedor, sus documentos y los pedidos ya hechos no se tocan.`, confirmar: "Eliminar lista", peligro: true }))) return;
+    const r = await eliminarListaPrecios(proveedorId);
+    if (!r.ok) { await avisar("No se pudo eliminar", r.message); return; }
+    setEditando(null); setHistorial(null); setQ(""); recargar();
+  }
+
   const visibles = useMemo(() => { const t = q.trim().toLowerCase(); return (guardados ?? []).filter((g) => !t || g.producto.toLowerCase().includes(t)); }, [guardados, q]);
 
   async function guardarEscala() {
@@ -295,10 +303,11 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
       </AnimatePresence>
 
       <section>
-        <div className="mb-2 flex items-center gap-3">
+        <div className="flex-wrap mb-2 flex items-center gap-3">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">Lista vigente{usd ? " en dólares" : ""}{guardados ? ` · ${guardados.length}` : ""}</h3>
           {!!guardados?.length && <button type="button" onClick={() => descargarPlanilla(guardados, regla).catch(() => avisar("No se pudo descargar", "Probá de nuevo."))} className="ml-auto flex h-8 items-center gap-1.5 rounded-lg bg-wash px-3 text-sm text-ink-60 hover:text-ink"><Download className="size-4" /> Descargar Excel</button>}
           {admin && <button type="button" onClick={() => setEditando("nuevo")} className="flex h-8 items-center gap-1.5 rounded-lg bg-wash px-3 text-sm text-ink-60 hover:text-ink"><Plus className="size-4" /> Agregar a mano</button>}
+          {admin && !!guardados?.length && <button type="button" onClick={() => void borrarLista()} className="flex h-8 items-center gap-1.5 rounded-lg bg-wash px-3 text-sm text-[#c0392b] hover:bg-[#c0392b]/10"><Trash2 className="size-4" /> Eliminar lista de precios</button>}
           {(guardados?.length ?? 0) > 6 && (
             <div className="relative ml-auto w-56"><Search className="absolute left-3 top-2.5 size-4 text-ink-40" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar producto" aria-label="Buscar producto" className="h-9 w-full rounded-lg bg-wash pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ink/20" /></div>

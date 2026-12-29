@@ -1,4 +1,5 @@
 "use server";
+import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { getContext } from "@/lib/auth";
 import { TIPOS_DOCUMENTO } from "@/lib/documentos";
@@ -73,6 +74,16 @@ export async function eliminarPrecio(id: string): Promise<Resultado> {
   if (!ctx.puedeEscribir) return sinPermiso;
   const { error } = await ctx.supabase.from("proveedor_precios").delete().eq("id", id);
   return error ? { ok: false, message: "No pudimos eliminar el producto." } : { ok: true };
+}
+
+/** Vacía la lista del proveedor para cargar una nueva. Los pedidos y el historial de cambios no se tocan. */
+export async function eliminarListaPrecios(proveedorId: string): Promise<Resultado> {
+  const ctx = await getContext();
+  if (!ctx.esAdmin) return { ok: false, message: "Solo un administrador puede eliminar la lista completa." };
+  const { error } = await ctx.supabase.from("proveedor_precios").delete().eq("proveedor_id", proveedorId);
+  if (error) return { ok: false, message: "No pudimos eliminar la lista." };
+  revalidatePath("/proveedores");
+  return { ok: true };
 }
 
 export async function contextoPrecios(proveedorId: string): Promise<{ admin: boolean; regla: ReglaIva; descuentos: string | null }> {
