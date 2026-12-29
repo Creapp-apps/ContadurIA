@@ -1,4 +1,5 @@
 "use client";
+import type { Plazo } from "@/lib/plazos";
 import { AnimatePresence, motion } from "motion/react";
 import { Download, Eye, FileSpreadsheet, FileText, Pencil, Plus, Power, ScanLine, Search, Trash2, Truck, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -16,7 +17,7 @@ import { Importar } from "./importar";
 import { FichaProveedor } from "./ficha";
 import { ProveedorForm } from "./proveedor-form";
 
-export type Fila = Database["public"]["Tables"]["proveedores"]["Row"] & { deuda: number; proximo_vencimiento: string | null; sin_lista: boolean };
+export type Fila = Database["public"]["Tables"]["proveedores"]["Row"] & { deuda: number; proximo_vencimiento: string | null; sin_lista: boolean; plazo: Plazo | null };
 type Filtro = "todos" | "activo" | "inactivo";
 
 const sigla = (n: string) => n.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");

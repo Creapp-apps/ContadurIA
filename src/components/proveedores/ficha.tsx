@@ -34,6 +34,28 @@ function valorPropio(c: CampoDef, p: Fila): React.ReactNode {
   return String(v);
 }
 
+const num = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 1 });
+
+/** Lo que dijo que tarda contra lo que viene tardando. */
+function PlazoEntrega({ informado, real }: { informado: number | null; real: Fila["plazo"] }) {
+  const extra = real && informado != null ? Math.round((real.total - informado) * 10) / 10 : null;
+  return (
+    <section className="space-y-2" aria-label="Plazo de entrega">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">Cuánto tarda</h3>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-2xl bg-wash p-3"><p className="text-xs text-ink-40">Informado</p><p className="text-lg font-semibold tabular-nums">{informado != null ? dias(informado) : "Sin cargar"}</p></div>
+        <div className={cn("rounded-2xl p-3", extra == null ? "bg-wash" : extra > 0 ? "bg-snow-red" : "bg-snow-green")}>
+          <p className="text-xs text-ink-40">Real promedio</p>
+          <p className="text-lg font-semibold tabular-nums">{real ? `${num(real.total)} ${real.total === 1 ? "día" : "días"}` : "Sin datos"}</p>
+        </div>
+      </div>
+      <p className="text-xs text-ink-60">{real
+        ? <>Del pedido a la llegada, sobre {real.pedidos} {real.pedidos === 1 ? "compra" : "compras"}{real.pedidos > 1 && ` (entre ${real.minimo} y ${real.maximo} días)`}: {num(real.preparacion)} de preparación y {num(real.envio)} de envío.{extra != null && extra > 0 && <b className="text-[#c0392b]"> Tarda {num(extra)} más de lo que informó.</b>}</>
+        : "Se calcula solo con las compras recibidas que tengan cargada la fecha de despacho."}</p>
+    </section>
+  );
+}
+
 function Dato({ etiqueta, valor, ancho }: { etiqueta: string; valor: React.ReactNode; ancho?: boolean }) {
   return (
     <div className={cn(ancho && "col-span-2")}>
@@ -69,6 +91,7 @@ export function FichaProveedor({ proveedor: p, campos, fijos, puedeEscribir, onE
             {p.deuda > 0 && p.proximo_vencimiento && <p className="text-xs text-ink-40">vence {fechaCorta(p.proximo_vencimiento)}</p>}
           </div>
         </div>
+        <PlazoEntrega informado={p.plazo_entrega_dias} real={p.plazo} />
         {secciones.map((s) => (
           <section key={s.titulo} className="space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">{s.titulo}</h3>
