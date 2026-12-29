@@ -8,7 +8,7 @@ const FINAL = 168; // del recuadro, ya comprimido
 const DURACION_MS = 2000;
 
 /** Despedida de la lista ya borrada: los renglones se comprimen contra el centro y caen al tacho. */
-export function BorradoLista({ filas, total, onFin }: { filas: { id: string; producto: string; precio: string }[]; total: number; onFin: () => void }) {
+export function BorradoLista({ filas, total, titulo = "Lista eliminada", onFin }: { titulo?: string; filas: { id: string; producto: string; precio: string }[]; total: number; onFin: () => void }) {
   const fin = useRef(onFin);
   useEffect(() => { fin.current = onFin; });
   useEffect(() => { const t = setTimeout(() => fin.current(), DURACION_MS); return () => clearTimeout(t); }, []);
@@ -32,7 +32,7 @@ export function BorradoLista({ filas, total, onFin }: { filas: { id: string; pro
             <motion.span animate={{ rotate: [0, -16, 13, -8, 4, 0] }} transition={{ delay: 1.05, duration: 0.55 }}><Trash2 className="size-6" /></motion.span>
           </motion.span>
           <motion.p initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.1 }} className="font-semibold">
-            Lista eliminada · {total} {total === 1 ? "producto" : "productos"}
+            {titulo} · {total} {total === 1 ? "producto" : "productos"}
           </motion.p>
         </div>
       </div>

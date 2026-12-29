@@ -86,6 +86,19 @@ export async function eliminarListaPrecios(proveedorId: string): Promise<Resulta
   return { ok: true };
 }
 
+/** Borrado en lote de productos elegidos de la lista de un proveedor. */
+export async function eliminarPrecios(proveedorId: string, ids: string[]): Promise<Resultado> {
+  const ctx = await getContext();
+  if (!ctx.puedeEscribir) return sinPermiso;
+  // De a tandas: los ids viajan en la dirección de la consulta y una lista larga no entra.
+  for (let i = 0; i < ids.length; i += 100) {
+    const { error } = await ctx.supabase.from("proveedor_precios").delete().eq("proveedor_id", proveedorId).in("id", ids.slice(i, i + 100));
+    if (error) return { ok: false, message: "No pudimos eliminar los productos elegidos." };
+  }
+  revalidatePath("/proveedores");
+  return { ok: true };
+}
+
 export async function contextoPrecios(proveedorId: string): Promise<{ admin: boolean; regla: ReglaIva; descuentos: string | null }> {
   const ctx = await getContext();
   const { data } = await ctx.supabase.from("proveedores").select("condicion_iva, campos_extra, emite, descuentos").eq("id", proveedorId).maybeSingle();
