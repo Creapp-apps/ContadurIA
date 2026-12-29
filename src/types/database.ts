@@ -832,6 +832,8 @@ export type Database = {
           controlado_at: string | null
           created_at: string
           descripcion: string
+          fecha_nota: string | null
+          fecha_stock: string | null
           id: string
           motivo: string | null
           org_id: string
@@ -848,6 +850,8 @@ export type Database = {
           controlado_at?: string | null
           created_at?: string
           descripcion?: string
+          fecha_nota?: string | null
+          fecha_stock?: string | null
           id?: string
           motivo?: string | null
           org_id?: string
@@ -864,6 +868,8 @@ export type Database = {
           controlado_at?: string | null
           created_at?: string
           descripcion?: string
+          fecha_nota?: string | null
+          fecha_stock?: string | null
           id?: string
           motivo?: string | null
           org_id?: string
@@ -1903,7 +1909,7 @@ export type Database = {
         Returns: number
       }
       controlar_item: {
-        Args: { p_aprobadas: number; p_control: string; p_motivo?: string }
+        Args: { p_aprobadas: number; p_control: string; p_motivo?: string; p_fecha?: string; p_nota_fecha?: string }
         Returns: undefined
       }
       resolver_reclamo: {

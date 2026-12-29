@@ -50,7 +50,8 @@ export function historialPedido(filas: FilaAuditoria[], autores: Map<string, str
       const que = String(ahora.descripcion);
       if (!antes) d.push({ tipo: "estado", titulo: `Envió a control de calidad: ${num(ahora.cantidad)} × ${que}` });
       else if (antes.aprobadas == null && ahora.aprobadas != null) {
-        if (Number(ahora.aprobadas) > 0) d.push({ tipo: "recibido", titulo: `Control OK: ${num(ahora.aprobadas)} × ${que} al stock` });
+        if (Number(ahora.aprobadas) > 0) d.push({ tipo: "recibido", titulo: `Control OK: ${num(ahora.aprobadas)} × ${que} al stock${ahora.fecha_stock ? ` el ${String(ahora.fecha_stock).split("-").reverse().join("/")}` : ""}` });
+        if (ahora.fecha_nota) d.push({ tipo: "alerta", titulo: `⚠ Fecha de stock anterior a la llegada: «${String(ahora.fecha_nota)}»` });
         if (Number(ahora.rechazadas) > 0) d.push({ tipo: "quitado", titulo: `Reclamo: ${num(ahora.rechazadas)} × ${que} (${ahora.motivo})` });
       } else if (antes.reclamo === "abierto" && (Number(antes.rechazadas) !== Number(ahora.rechazadas) || (ahora.reclamo === "abierto" && antes.motivo !== ahora.motivo))) {
         d.push({ tipo: "modificado", titulo: `Corrigió el reclamo de ${que}${ahora.motivo ? ` (${ahora.motivo})` : ""}`, de: num(antes.rechazadas), a: num(ahora.rechazadas) });

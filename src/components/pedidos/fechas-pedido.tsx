@@ -45,7 +45,7 @@ export function FechasPedido({ id, pedido, despacho, llegada, control, recibido,
       </div>
       {explicar && <div className="mt-3"><Justificacion titulo={pisa ? "Vas a cambiar una fecha ya guardada" : "Hay una fecha fuera de orden"} value={motivo} onChange={setMotivo} /></div>}
       {[despacho, llegada].some((f) => f && f < pedido) && <p role="alert" className="mt-2 rounded-lg bg-snow-red px-3 py-2 text-xs font-semibold text-[#c0392b]">⚠ Hay una fecha anterior al pedido.</p>}
-      {llegada && llegada >= pedido && <p className="mt-2 text-xs text-ink-60">Desde el pedido hasta la llegada: <b>{enDias(diasEntre(pedido, llegada))}</b>{despacho && <> (preparación {enDias(diasEntre(pedido, despacho))}, envío {enDias(diasEntre(despacho, llegada))})</>}.</p>}
+      {llegada && llegada >= pedido && <p className="mt-2 text-xs text-ink-60">Desde el pedido hasta la llegada: <b>{llegada === pedido ? "el mismo día" : enDias(diasEntre(pedido, llegada))}</b>{despacho && <> (preparación {enDias(diasEntre(pedido, despacho))}, envío {enDias(diasEntre(despacho, llegada))})</>}.</p>}
       {error && <p role="alert" className="mt-2 text-xs text-[#c0392b]">{error}</p>}
     </form>
   );

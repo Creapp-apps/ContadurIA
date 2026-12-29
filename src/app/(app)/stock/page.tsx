@@ -7,14 +7,18 @@ import { StockView, type Compra, type FilaStock } from "@/components/stock/stock
 
 async function Datos() {
   const { supabase, puedeEscribir } = await getContext();
-  const [{ data: prods }, { data: stock }, { data: ingresos }, capas, pedidos] = await Promise.all([
+  const [{ data: prods }, { data: stock }, { data: ingresos }, capas, pedidos, ventas] = await Promise.all([
     supabase.from("productos").select("*").order("nombre"),
     supabase.from("v_stock_actual").select("producto_id, stock"),
     supabase.from("movimientos_stock").select("producto_id, costo_unitario, pedido_items(precio_unitario, costo_neto_unitario, pedidos_compra(numero, estado, envio_proveedor, otros_cargos, subtotal_mercaderia, pedido_items(cantidad, cantidad_recibida)))")
       .eq("tipo", "ingreso_compra").not("pedido_item_id", "is", null).order("fecha", { ascending: false }),
     cargarCapas(supabase),
     todo((d) => supabase.from("pedidos_compra").select("numero, total, pagos(monto, estado)").neq("estado", "anulado").order("id").range(d, d + 999)),
+    todo((d) => supabase.from("movimientos_stock").select("producto_id, cantidad").eq("tipo", "venta").order("id").range(d, d + 999)),
   ]);
+  // Las ventas restan; una anulada devuelve lo que había restado, así que la suma ya queda neta.
+  const vendidas = new Map<string, number>();
+  for (const v of ventas) vendidas.set(v.producto_id, Math.round(((vendidas.get(v.producto_id) ?? 0) - Number(v.cantidad)) * 1000) / 1000);
   // Qué parte de cada compra falta pagar (0 a 1).
   const debe = new Map<number, number>();
   for (const p of pedidos) {
@@ -42,7 +46,7 @@ async function Datos() {
     const base = Number(it.costo_neto_unitario), envio = unidades > 0 ? Number(p.envio_proveedor) / unidades : 0, otros = Number(p.otros_cargos) * peso, real = Number(m.costo_unitario);
     compras.set(m.producto_id, { numero: p.numero, base, envio, otros, impuestos: Math.max(0, Math.round((real - base - envio - otros) * 100) / 100), real });
   }
-  const filas: FilaStock[] = (prods ?? []).map((p) => ({ ...p, costo_actual: Number(p.costo_actual), precio_venta: p.precio_venta == null ? null : Number(p.precio_venta), stock_minimo: Number(p.stock_minimo), stock: mapa.get(p.id) ?? 0, compra: compras.get(p.id) ?? null, sinPagar: sinPagar.get(p.id) ?? null }));
+  const filas: FilaStock[] = (prods ?? []).map((p) => ({ ...p, costo_actual: Number(p.costo_actual), precio_venta: p.precio_venta == null ? null : Number(p.precio_venta), stock_minimo: Number(p.stock_minimo), stock: mapa.get(p.id) ?? 0, vendidas: vendidas.get(p.id) ?? 0, compra: compras.get(p.id) ?? null, sinPagar: sinPagar.get(p.id) ?? null }));
   return <StockView filas={filas} puedeEscribir={puedeEscribir} />;
 }
 export default function Page() {

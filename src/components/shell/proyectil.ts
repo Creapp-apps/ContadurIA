@@ -12,6 +12,10 @@ const suscribir = (f: () => void) => { oyentes.add(f); return () => void oyentes
 export const useNovedades = (seccion: string) => useSyncExternalStore(suscribir, () => leer(seccion), () => 0);
 export const visto = (seccion: string) => { if (leer(seccion)) fijar(seccion, 0); };
 
+/** Posición y texto de algo que puede desaparecer antes de que arranque la animación. */
+export type Foto = { caja: DOMRect; texto: string };
+export const foto = (el: Element, texto: string): Foto => ({ caja: el.getBoundingClientRect(), texto });
+
 const NARANJA = "#c2410c";
 function ficha(estilo: Partial<CSSStyleDeclaration>, texto = "") {
   const el = document.createElement("div");
@@ -27,19 +31,19 @@ const fin = (a: Animation) => a.finished.catch(() => undefined);
  * Los elementos se comprimen en una bola, que sale disparada en arco hasta la sección del menú.
  * Al impactar suma 1 al contador. Si el usuario pidió menos movimiento, solo suma.
  */
-export async function lanzar(seccion: Seccion, renglones: HTMLElement[]) {
+export async function lanzar(seccion: Seccion, renglones: (HTMLElement | Foto)[]) {
   const destino = document.querySelector<HTMLElement>(`[data-nav="${seccion}"]`);
   if (!destino || !renglones.length || animStore.leer() === "sin" || matchMedia("(prefers-reduced-motion: reduce)").matches) { fijar(seccion, leer(seccion) + 1); return; }
 
-  const cajas = renglones.map((r) => r.getBoundingClientRect());
+  const cajas = renglones.map((r) => (r instanceof HTMLElement ? r.getBoundingClientRect() : r.caja));
   const cx = cajas.reduce((s, c) => s + c.left + c.width / 2, 0) / cajas.length;
   const cy = cajas.reduce((s, c) => s + c.top + c.height / 2, 0) / cajas.length;
 
   // 1) Compresión: cada renglón se estira apenas y se cierra sobre el centro.
-  renglones.forEach((r) => r.animate([{ opacity: 1 }, { opacity: 0.15 }], { duration: 250, fill: "forwards" }));
+  renglones.forEach((r) => r instanceof HTMLElement && r.animate([{ opacity: 1 }, { opacity: 0.15 }], { duration: 250, fill: "forwards" }));
   await Promise.all(cajas.map(async (c, i) => {
     const el = ficha({ width: `${c.width}px`, height: `${c.height}px`, borderRadius: "12px", background: "#fff", border: `2px solid ${NARANJA}`, boxShadow: "0 12px 30px rgba(194,65,12,.25)", font: "600 14px var(--font-inter), sans-serif", color: "#1c1917" },
-      renglones[i].dataset.itemPedido ?? "");
+      (() => { const r = renglones[i]; return r instanceof HTMLElement ? r.dataset.itemPedido ?? "" : r.texto; })());
     const x = c.left, y = c.top;
     await fin(el.animate([
       { transform: `translate(${x}px, ${y}px) scale(1)`, opacity: 1 },

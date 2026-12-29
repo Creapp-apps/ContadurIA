@@ -13,7 +13,7 @@ import { parseNum } from "@/lib/num";
 import type { Database } from "@/types/database";
 import { cn } from "@/lib/utils";
 
-export type FilaStock = Omit<Database["public"]["Tables"]["productos"]["Row"], "costo_actual" | "precio_venta" | "stock_minimo"> & { costo_actual: number; precio_venta: number | null; stock_minimo: number; stock: number; compra: Compra | null; sinPagar: { unidades: number; valor: number } | null };
+export type FilaStock = Omit<Database["public"]["Tables"]["productos"]["Row"], "costo_actual" | "precio_venta" | "stock_minimo"> & { costo_actual: number; precio_venta: number | null; stock_minimo: number; stock: number; vendidas: number; compra: Compra | null; sinPagar: { unidades: number; valor: number } | null };
 export type Compra = { numero: number; base: number; envio: number; otros: number; impuestos: number; real: number };
 const TIPOS = [["materia_prima", "Materia prima"], ["insumo", "Insumo"], ["producto_terminado", "Producto terminado"]] as const;
 const tipoLabel = Object.fromEntries(TIPOS);
@@ -35,7 +35,6 @@ export function StockView({ filas, puedeEscribir }: { filas: FilaStock[]; puedeE
   const visibles = useMemo(() => filas.filter((f) => filtro === "todos" ? f.activo : filtro === "reponer" ? f.activo && f.stock < f.stock_minimo : filtro === "porpagar" ? f.activo && !!f.sinPagar : filtro === "inactivos" ? !f.activo : f.activo && f.tipo === filtro), [filas, filtro]);
   const activos = filas.filter((f) => f.activo);
   const bajos = activos.filter((f) => f.stock < f.stock_minimo);
-  const valor = activos.reduce((s, f) => s + Math.max(f.stock, 0) * f.costo_actual, 0);
   const porPagar = activos.filter((f) => f.sinPagar);
   const deuda = porPagar.reduce((s, f) => s + f.sinPagar!.valor, 0);
 
@@ -43,8 +42,7 @@ export function StockView({ filas, puedeEscribir }: { filas: FilaStock[]; puedeE
     <>
       <PageHeader title="Stock y reposición" subtitle={`${activos.length} productos activos`}
         action={puedeEscribir && <button onClick={() => setEdit({ abierto: true, p: null })} className={btnPrimary}><Plus className="size-4" /> Nuevo producto</button>} />
-      <div className={cn("grid gap-4", porPagar.length ? "grid-cols-5" : "grid-cols-4")}>
-        <Stat i={0} tone="blue" label="Valor del inventario" value={formatARS(valor)} hint="A costo real vigente" />
+      <div className={cn("grid gap-4", porPagar.length ? "grid-cols-4" : "grid-cols-3")}>
         <Stat i={1} label="Productos activos" value={activos.length} />
         <Stat i={2} tone={bajos.length ? "red" : "green"} label="Para reponer" value={bajos.length} hint={bajos.length ? "Bajo el stock mínimo" : "Todo en orden"} />
         <Stat i={3} tone="violet" label="Terminados" value={activos.filter((f) => f.tipo === "producto_terminado").length} />
@@ -60,7 +58,7 @@ export function StockView({ filas, puedeEscribir }: { filas: FilaStock[]; puedeE
       ) : (
         <div className="overflow-x-auto rounded-card bg-wash p-2">
           <table className="w-full min-w-[860px]">
-            <thead><tr><th className={th}>Código</th><th className={th}>Producto</th><th className={th}>Tipo</th><th className={th + " text-right"}>Stock</th><th className={th + " text-right"}>Mínimo</th><th className={th + " text-right"}>Costo real</th><th className={th + " text-right"}>Valor</th><th className={th}>Estado</th><th className={th} /></tr></thead>
+            <thead><tr><th className={th}>Código</th><th className={th}>Producto</th><th className={th}>Tipo</th><th className={th + " text-right"}>Stock</th><th className={th + " text-right"}>Vendidas</th><th className={th + " text-right"}>Mínimo</th><th className={th + " text-right"}>Último precio</th><th className={th}>Estado</th><th className={th} /></tr></thead>
             <tbody>
               <AnimatePresence initial>
                 {visibles.map((f, i) => {
@@ -77,9 +75,9 @@ export function StockView({ filas, puedeEscribir }: { filas: FilaStock[]; puedeE
                         {f.sinPagar && <span className="mt-1 ml-auto block w-fit rounded-full bg-[#fef08a] px-2 py-0.5 text-[11px] font-semibold text-[#713f12]" title={`Falta pagar ${formatARS(f.sinPagar.valor)} del costo`}>{formatNum(f.sinPagar.unidades, f.sinPagar.unidades % 1 ? 2 : 0)} sin pagar · {formatARS(f.sinPagar.valor)}</span>}
                         <span className="mt-1 ml-auto block h-1 w-20 overflow-hidden rounded bg-black/10"><motion.span initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} transition={{ duration: 0.9, delay: 0.2 }} className={cn("block h-full", bajo ? "bg-[#e57373]" : "bg-ink")} /></span>
                       </td>
+                      <td className={td + " text-right tabular-nums text-ink-60"}>{f.vendidas ? formatNum(f.vendidas, f.vendidas % 1 ? 2 : 0) : "—"}</td>
                       <td className={td + " text-right tabular-nums text-ink-60"}>{formatNum(f.stock_minimo, 0)}</td>
                       <td className={td + " text-right tabular-nums"}><b className="font-semibold">{formatARS(f.costo_actual)}</b>{f.compra && <Desglose c={f.compra} />}</td>
-                      <td className={td + " text-right tabular-nums"}>{formatARS(Math.max(f.stock, 0) * f.costo_actual)}</td>
                       <td className={td}>{!f.activo ? <Badge>Eliminado</Badge> : bajo ? <Badge tone="red">Reponer {formatNum(falta, 0)}</Badge> : <Badge tone="green">En stock</Badge>}</td>
                       <td className={td + " text-right"}>
                         <span className="inline-flex gap-1">

@@ -6,12 +6,12 @@ import { getContext } from "@/lib/auth";
 async function Datos() {
   const { supabase, puedeEscribir } = await getContext();
   const { data } = await supabase.from("controles_calidad")
-    .select("id, descripcion, cantidad, aprobadas, rechazadas, motivo, reclamo, reclamo_nota, pedidos_compra(numero, estado, proveedores(nombre, nombre_contacto, telefono)), pedido_items(precio_unitario, color)")
+    .select("id, descripcion, cantidad, aprobadas, rechazadas, motivo, reclamo, reclamo_nota, pedidos_compra(numero, estado, fecha, fecha_recepcion, proveedores(nombre, nombre_contacto, telefono)), pedido_items(precio_unitario, color)")
     .order("created_at");
   const controles: Control[] = (data ?? []).filter((c) => c.pedidos_compra && c.pedidos_compra.estado !== "anulado").map((c) => ({
     id: c.id, producto: c.descripcion, color: c.pedido_items?.color ?? null, precio: Number(c.pedido_items?.precio_unitario ?? 0),
     cantidad: Number(c.cantidad), sinRevisar: c.aprobadas == null, rechazadas: Number(c.rechazadas), motivo: c.motivo, reclamo: c.reclamo, nota: c.reclamo_nota,
-    numero: c.pedidos_compra!.numero, proveedor: c.pedidos_compra!.proveedores?.nombre ?? "Proveedor",
+    numero: c.pedidos_compra!.numero, desde: c.pedidos_compra!.fecha_recepcion ?? c.pedidos_compra!.fecha, proveedor: c.pedidos_compra!.proveedores?.nombre ?? "Proveedor",
     contacto: c.pedidos_compra!.proveedores?.nombre_contacto ?? "", telefono: c.pedidos_compra!.proveedores?.telefono ?? null,
   }));
   return <ControlView controles={controles} puedeEscribir={puedeEscribir} />;

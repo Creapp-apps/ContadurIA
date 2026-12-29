@@ -15,7 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Drawer } from "@/components/ui/drawer";
 import { inputCls } from "@/components/ui/fields";
 import { InputPesos, numeroAPesos, pesosANumero } from "@/components/ui/input-pesos";
-import { lanzar } from "@/components/shell/proyectil";
+import { foto, lanzar } from "@/components/shell/proyectil";
 import { PageHeader, btnGhost, btnPrimary } from "@/components/ui/page";
 import { Panel, usePopover } from "@/components/ui/popover";
 import { confirmar } from "@/lib/confirmar";
@@ -115,7 +115,7 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
 
   // --- selección, tarjetas compactas y arrastre en grupo ---
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
-  const [compactas, setCompactas] = useState<Set<string>>(new Set());
+  const [abiertas, setAbiertas] = useState<Set<string>>(new Set()); // por defecto, todas colapsadas
   const [arrastrando, setArrastrando] = useState<string | null>(null);
   const mx = useMotionValue(0), my = useMotionValue(0);
   const [lazo, setLazo] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
@@ -123,7 +123,7 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
   const [volver, setVolver] = useState<Tarjeta[]>([]);
   const seleccion = movibles.filter((t) => elegidos.has(t.id));
   const marcar = (ids: string[], si: boolean) => setElegidos((v) => { const n = new Set(v); ids.forEach((id) => (si ? n.add(id) : n.delete(id))); return n; });
-  const todasCompactas = lista.length > 0 && lista.every((t) => compactas.has(t.id));
+  const todasCompactas = lista.every((t) => !abiertas.has(t.id));
 
   /** Con el mouse, arrastrar sobre el fondo dibuja un recuadro que elige las tarjetas que toca. */
   const empezarLazo = (e: React.PointerEvent) => {
@@ -173,7 +173,7 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
     <>
       <PageHeader title="Pipeline" subtitle="Arrastrá cada pedido a medida que avanza"
         action={<div className="flex items-center gap-2">
-          <button type="button" onClick={() => setCompactas(todasCompactas ? new Set() : new Set(lista.map((t) => t.id)))} className={btnGhost}>{todasCompactas ? "Expandir todas" : "Compactar todas"}</button>
+          <button type="button" onClick={() => setAbiertas(todasCompactas ? new Set(lista.map((t) => t.id)) : new Set())} className={btnGhost}>{todasCompactas ? "Expandir todas" : "Compactar todas"}</button>
           {puedeEscribir && <Link href="/pedidos/nuevo" className={btnPrimary}><Plus className="size-4" /> Nuevo pedido</Link>}
         </div>} />
       <AnimatePresence>
@@ -194,7 +194,7 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
                 {suyas.map((t) => (
                   <Pieza key={t.id} t={t} empresa={empresa} puedeEscribir={puedeEscribir}
                     elegida={elegidos.has(t.id)} onElegir={(si) => marcar([t.id], si)}
-                    compacta={compactas.has(t.id)} onCompactar={() => setCompactas((v) => { const n = new Set(v); if (!n.delete(t.id)) n.add(t.id); return n; })}
+                    compacta={!abiertas.has(t.id)} onCompactar={() => setAbiertas((v) => { const n = new Set(v); if (!n.delete(t.id)) n.add(t.id); return n; })}
                     sigue={arrastrando !== null && arrastrando !== t.id && elegidos.has(arrastrando) && elegidos.has(t.id)} mx={mx} my={my}
                     enGrupo={arrastrando === t.id && elegidos.has(t.id) ? seleccion.length : 0}
                     onStockeado={() => setLista((l) => l.map((x) => (x.id === t.id ? { ...x, porStockear: 0 } : x)))}
@@ -273,12 +273,10 @@ function Pieza({ t, empresa, puedeEscribir, elegida, onElegir, compacta, onCompa
     const tarjeta = boton.closest("article")?.firstElementChild as HTMLElement | null;
     if (saldo > 0 && !(await confirmar({ titulo: "Vas a sumar mercadería sin pagar", mensaje: `Faltan ${formatPesos(saldo)}. Entra igual y en Stock queda marcada como pendiente de pago.`, confirmar: "Enviar igual" }))) return;
     setEnviando(true);
+    const origen = tarjeta ? foto(tarjeta, t.items.join(" · ")) : null;
     const r = await enviarAControl(t.id);
     if (!r.ok) { setErrorStock(r.error); setEnviando(false); return; }
-    if (tarjeta) { tarjeta.dataset.itemPedido = t.items.join(" · "); await lanzar("/control", [tarjeta]);
-      // El lanzamiento deja el original atenuado; acá la tarjeta puede quedarse (si hay deuda).
-      tarjeta.getAnimations().forEach((a) => a.cancel());
-    }
+    if (origen) await lanzar("/control", [origen]);
     onStockeado(); router.refresh();
   };
   // Ya pasó a control pero falta pagar: se queda en la columna, marcada en amarillo.
@@ -319,12 +317,15 @@ function Pieza({ t, empresa, puedeEscribir, elegida, onElegir, compacta, onCompa
         </div>
         <p className="truncate text-xs text-ink-60">{t.items.join(" · ")}</p>
         {t.correcciones > 0 && <p className="mt-1.5 flex w-fit items-center gap-1 rounded-full bg-snow-red px-2 py-0.5 text-[11px] font-semibold text-[#c0392b]" title="El historial del pedido dice qué se cambió y por qué"><TriangleAlert className="size-3" /> Movimiento corregido</p>}
-        {columna === "camino" && t.despacho && <p className="mt-1 text-xs font-medium text-[#854d0e]">Salió el {fechaCorta(t.despacho)} · hace {enDias(diasEntre(t.despacho, hoyAR()))}</p>}
-        {columna === "recibido" && t.llegada && <p className="mt-2 flex items-center gap-1.5 rounded-lg border border-[#c0392b]/40 bg-snow-red px-2 py-1.5 text-xs font-semibold text-[#c0392b]">
+        {!compacta && columna === "camino" && t.despacho && <p className="mt-1 text-xs font-medium text-[#854d0e]">Salió el {fechaCorta(t.despacho)}{diasEntre(t.despacho, hoyAR()) > 0 && ` · hace ${enDias(diasEntre(t.despacho, hoyAR()))}`}</p>}
+        {columna === "recibido" && t.llegada && (!compacta || t.llegada < t.fecha) && <p className="mt-2 flex items-center gap-1.5 rounded-lg border border-[#c0392b]/40 bg-snow-red px-2 py-1.5 text-xs font-semibold text-[#c0392b]">
           <TriangleAlert className="size-4 flex-none" />
-          {t.llegada < t.fecha ? "Llegada anterior al pedido: revisá las fechas" : `Llegó el ${fechaCorta(t.llegada)} · tardó ${enDias(diasEntre(t.fecha, t.llegada))}`}
+          {t.llegada < t.fecha ? "Llegada anterior al pedido: revisá las fechas" : `Llegó el ${fechaCorta(t.llegada)} · ${t.llegada === t.fecha ? "el mismo día" : `tardó ${enDias(diasEntre(t.fecha, t.llegada))}`}`}
         </p>}
-        {compacta && <p className="mt-1 text-right text-sm font-semibold tabular-nums">{saldo <= 0 ? "Pagado" : formatPesos(saldo)}</p>}
+        {compacta && <p className="mt-1 flex items-baseline gap-2 tabular-nums">
+          <span className="text-base font-semibold">{formatPesos(t.total)}</span>
+          {yaPagado > 0 && <span className={cn("ml-auto text-xs font-medium", saldo > 0 ? "text-[#9a3412]" : "text-[#15803d]")}>{saldo > 0 ? `Falta ${formatPesos(saldo)}` : "Pagado"}</span>}
+        </p>}
         <Plegable abierta={!compacta}>
         {/* Qué compone el importe, y abajo en grande lo que falta pagar: baja con cada movimiento. */}
         <dl className="mt-2 space-y-0.5 text-xs tabular-nums">
@@ -385,8 +386,8 @@ function Pieza({ t, empresa, puedeEscribir, elegida, onElegir, compacta, onCompa
         </div>
       )}
       {debe && <div role="status" className="border-t border-[#eab308] bg-[#fef9c3] px-3 py-2 text-xs text-[#713f12]">
-        <p className="flex items-center gap-1.5 font-semibold"><Check className="size-3.5" /> Ya está en control de calidad</p>
-        <p className="mt-0.5">Sigue acá porque falta pagar <b className="tabular-nums">{formatPesos(saldo)}</b>. Al pagarlo sale del tablero.</p>
+        <p className="flex items-center gap-1.5 font-semibold"><Check className="size-3.5" /> {compacta ? "En control · falta pagar" : "Ya está en control de calidad"}</p>
+        {!compacta && <p className="mt-0.5">Sigue acá porque falta pagar <b className="tabular-nums">{formatPesos(saldo)}</b>. Al pagarlo sale del tablero.</p>}
       </div>}
 
       <AnimatePresence initial={false}>
