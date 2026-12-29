@@ -1,6 +1,6 @@
 "use client";
-import { AnimatePresence, LayoutGroup, motion, useDragControls, type PanInfo } from "motion/react";
-import { Banknote, Check, ClipboardCheck, Eye, GripVertical, MessageCircle, PackageCheck, Plus, Truck, X } from "lucide-react";
+import { AnimatePresence, LayoutGroup, motion, useDragControls, useMotionValue, useSpring, useTransform, type MotionValue, type PanInfo } from "motion/react";
+import { Banknote, Check, ChevronDown, ClipboardCheck, Eye, GripVertical, MessageCircle, PackageCheck, Plus, Truck, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState, useTransition } from "react";
@@ -10,11 +10,12 @@ import { Despacho } from "@/components/pedidos/despacho";
 import { Recepcion } from "@/components/pedidos/recepcion";
 import { CampoCotizacion, useCotizacion } from "@/components/ui/campo-cotizacion";
 import { formatUsd } from "@/lib/use-dolar";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Drawer } from "@/components/ui/drawer";
 import { inputCls } from "@/components/ui/fields";
 import { InputPesos, numeroAPesos, pesosANumero } from "@/components/ui/input-pesos";
 import { lanzar } from "@/components/shell/proyectil";
-import { PageHeader, btnPrimary } from "@/components/ui/page";
+import { PageHeader, btnGhost, btnPrimary } from "@/components/ui/page";
 import { Panel, usePopover } from "@/components/ui/popover";
 import { confirmar } from "@/lib/confirmar";
 import { fechaCorta, formatARS } from "@/lib/format";
@@ -81,17 +82,57 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
     if (!r.ok) { setErrorBorrar(r.error); return; }
     setLista((l) => l.filter((x) => x.id !== t.id)); setBorrar(null); router.refresh();
   });
-  const [despacho, setDespacho] = useState<Tarjeta | null>(null);
-  const despachar = (t: Tarjeta, envio: number) => {
-    setDespacho(null);
-    setLista((l) => l.map((x) => (x.id === t.id ? { ...x, estado: "en_camino", envio, total: x.total - x.envio + envio } : x)));
+  // De a uno se pregunta el envío o las cantidades; en lote, los que necesitan respuesta hacen fila.
+  const [colaDespacho, setColaDespacho] = useState<Tarjeta[]>([]);
+  const despacho = colaDespacho[0] ?? null;
+  const despachar = (pedidos: { t: Tarjeta; envio: number }[]) => {
+    if (!pedidos.length) return;
+    const nuevos = new Map(pedidos.map((p) => [p.t.id, p.envio]));
+    setLista((l) => l.map((x) => (nuevos.has(x.id) ? { ...x, estado: "en_camino", envio: nuevos.get(x.id)!, total: x.total - x.envio + nuevos.get(x.id)! } : x)));
     start(async () => {
-      const r = await despacharPedido(t.id, envio);
-      if (!r.ok) { setLista((l) => l.map((x) => (x.id === t.id ? t : x))); setAviso(r.error); }
+      const fallos: string[] = [];
+      for (const { t, envio } of pedidos) {
+        const r = await despacharPedido(t.id, envio);
+        if (!r.ok) { setLista((l) => l.map((x) => (x.id === t.id ? t : x))); fallos.push(`#${t.numero}: ${r.error}`); }
+      }
+      if (fallos.length) setAviso(fallos.join(" · "));
       router.refresh();
     });
   };
-  const [recepcion, setRecepcion] = useState<{ t: Tarjeta; items: ItemsRecepcion } | null>(null);
+  const [recepcion, setRecepcion] = useState<{ t: Tarjeta; items: ItemsRecepcion; resto: Tarjeta[] } | null>(null);
+  const recibirSiguiente = async ([t, ...resto]: Tarjeta[]) => {
+    if (!t) { setRecepcion(null); return; }
+    const items = await itemsPedido(t.id);
+    if (!items.length) { setRecepcion(null); setAviso("No pudimos leer los productos del pedido."); return; }
+    setRecepcion({ t, items, resto });
+  };
+
+  // --- selección, tarjetas compactas y arrastre en grupo ---
+  const [elegidos, setElegidos] = useState<Set<string>>(new Set());
+  const [compactas, setCompactas] = useState<Set<string>>(new Set());
+  const [arrastrando, setArrastrando] = useState<string | null>(null);
+  const mx = useMotionValue(0), my = useMotionValue(0);
+  const [lazo, setLazo] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const movibles = puedeEscribir ? lista.filter((t) => columnaDe(t.estado) !== "recibido") : [];
+  const seleccion = movibles.filter((t) => elegidos.has(t.id));
+  const marcar = (ids: string[], si: boolean) => setElegidos((v) => { const n = new Set(v); ids.forEach((id) => (si ? n.add(id) : n.delete(id))); return n; });
+  const todasCompactas = lista.length > 0 && lista.every((t) => compactas.has(t.id));
+
+  /** Con el mouse, arrastrar sobre el fondo dibuja un recuadro que elige las tarjetas que toca. */
+  const empezarLazo = (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse" || e.button !== 0 || !puedeEscribir || (e.target as HTMLElement).closest("article, button, a, input, label")) return;
+    const x0 = e.clientX, y0 = e.clientY, base = e.shiftKey || e.metaKey || e.ctrlKey ? elegidos : new Set<string>();
+    e.preventDefault();
+    setElegidos(new Set(base));
+    const mover = (ev: PointerEvent) => {
+      const x = Math.min(x0, ev.clientX), y = Math.min(y0, ev.clientY), w = Math.abs(ev.clientX - x0), h = Math.abs(ev.clientY - y0);
+      setLazo({ x, y, w, h });
+      const tocadas = [...document.querySelectorAll<HTMLElement>("[data-movible]")].filter((el) => { const r = el.getBoundingClientRect(); return r.left < x + w && r.right > x && r.top < y + h && r.bottom > y; });
+      setElegidos(new Set([...base, ...tocadas.map((el) => el.dataset.movible!)]));
+    };
+    const soltar = () => { setLazo(null); removeEventListener("pointermove", mover); removeEventListener("pointerup", soltar); removeEventListener("pointercancel", soltar); };
+    addEventListener("pointermove", mover); addEventListener("pointerup", soltar); addEventListener("pointercancel", soltar);
+  };
   const columnas = useRef<Partial<Record<Columna, HTMLElement>>>({});
 
   const columnaEn = ({ point }: PanInfo): Columna | null => {
@@ -99,31 +140,38 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
     return COLUMNAS.find((c) => { const r = columnas.current[c.id]?.getBoundingClientRect(); return r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; })?.id ?? null;
   };
 
-  const mover = async (t: Tarjeta, destino: Columna) => {
-    const actual = columnaDe(t.estado);
-    if (destino === actual) return;
+  const mover = (pedidos: Tarjeta[], destino: Columna) => {
+    const otros = pedidos.filter((t) => columnaDe(t.estado) !== destino);
+    if (!otros.length) return;
     setAviso(null);
-    if (actual === "proceso" && destino === "camino") {
-      // Con el envío ya cargado no hay nada que preguntar.
-      if (t.envio > 0) despachar(t, t.envio); else setDespacho(t);
-    } else if (actual === "camino" && destino === "recibido") {
-      const items = await itemsPedido(t.id);
-      if (!items.length) { setAviso("No pudimos leer los productos del pedido."); return; }
-      setRecepcion({ t, items });
-    } else {
-      setAviso(actual === "proceso" ? "Primero tiene que pasar por «En camino»." : "Un pedido despachado o recibido no vuelve atrás. Si hubo un error, anulalo desde el pedido.");
+    const desde: Columna | null = destino === "camino" ? "proceso" : destino === "recibido" ? "camino" : null;
+    const van = otros.filter((t) => columnaDe(t.estado) === desde);
+    const quedan = otros.length - van.length;
+    if (quedan) {
+      const motivo = destino === "recibido" ? "Primero tiene que pasar por «En camino»." : "Un pedido despachado o recibido no vuelve atrás. Si hubo un error, anulalo desde el pedido.";
+      setAviso(pedidos.length > 1 ? `${quedan} no se ${quedan === 1 ? "movió" : "movieron"}. ${motivo}` : motivo);
     }
+    if (!van.length) return;
+    setElegidos(new Set());
+    if (destino === "camino") {
+      // Con el envío ya cargado no hay nada que preguntar.
+      despachar(van.filter((t) => t.envio > 0).map((t) => ({ t, envio: t.envio })));
+      setColaDespacho(van.filter((t) => !(t.envio > 0)));
+    } else void recibirSiguiente(van);
   };
 
   return (
     <>
       <PageHeader title="Pipeline" subtitle="Arrastrá cada pedido a medida que avanza"
-        action={puedeEscribir && <Link href="/pedidos/nuevo" className={btnPrimary}><Plus className="size-4" /> Nuevo pedido</Link>} />
+        action={<div className="flex items-center gap-2">
+          <button type="button" onClick={() => setCompactas(todasCompactas ? new Set() : new Set(lista.map((t) => t.id)))} className={btnGhost}>{todasCompactas ? "Expandir todas" : "Compactar todas"}</button>
+          {puedeEscribir && <Link href="/pedidos/nuevo" className={btnPrimary}><Plus className="size-4" /> Nuevo pedido</Link>}
+        </div>} />
       <AnimatePresence>
         {aviso && <motion.p key={aviso} role="alert" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="rounded-xl bg-snow-yellow px-4 py-2 text-sm">{aviso}</motion.p>}
       </AnimatePresence>
       <LayoutGroup>
-        <div className="grid flex-1 grid-cols-[repeat(3,minmax(260px,1fr))] items-stretch gap-4">
+        <div onPointerDown={empezarLazo} className="grid flex-1 grid-cols-[repeat(3,minmax(260px,1fr))] items-stretch gap-4">
           {COLUMNAS.map((c) => {
             // Lo que ya entró al stock y está pagado terminó su recorrido: sale del tablero.
             const suyas = lista.filter((t) => columnaDe(t.estado) === c.id && !(t.estado === "recibido" && t.porStockear === 0 && saldoDe(t) <= 0));
@@ -131,15 +179,19 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
               <section key={c.id} ref={(el) => { columnas.current[c.id] = el ?? undefined; }} aria-label={c.titulo}
                 className={cn("flex min-h-[420px] flex-col gap-3 rounded-card bg-wash p-3 transition-shadow duration-200", sobre === c.id && "shadow-[inset_0_0_0_2px_#c2410c]")}>
                 <header className="px-1">
-                  <h2 className="flex items-center gap-2 font-semibold"><i className={cn("size-2 rounded-full", c.color)} />{c.titulo}<span className="rounded-full bg-white px-2 text-xs font-medium tabular-nums">{suyas.length}</span></h2>
+                  <h2 className="flex items-center gap-2 font-semibold">{puedeEscribir && c.id !== "recibido" && suyas.length > 0 && <Checkbox aria-label={`Seleccionar todos los de ${c.titulo}`} checked={suyas.every((t) => elegidos.has(t.id))} onChange={(si) => marcar(suyas.map((t) => t.id), si)} />}<i className={cn("size-2 rounded-full", c.color)} />{c.titulo}<span className="rounded-full bg-white px-2 text-xs font-medium tabular-nums">{suyas.length}</span></h2>
                   <p className="text-xs text-ink-40">{c.ayuda}</p>
                 </header>
                 {suyas.map((t) => (
                   <Pieza key={t.id} t={t} empresa={empresa} puedeEscribir={puedeEscribir}
+                    elegida={elegidos.has(t.id)} onElegir={(si) => marcar([t.id], si)}
+                    compacta={compactas.has(t.id)} onCompactar={() => setCompactas((v) => { const n = new Set(v); if (!n.delete(t.id)) n.add(t.id); return n; })}
+                    sigue={arrastrando !== null && arrastrando !== t.id && elegidos.has(arrastrando) && elegidos.has(t.id)} mx={mx} my={my}
+                    enGrupo={arrastrando === t.id && elegidos.has(t.id) ? seleccion.length : 0}
                     onStockeado={() => setLista((l) => l.map((x) => (x.id === t.id ? { ...x, porStockear: 0 } : x)))}
-                    onSobre={(i) => setSobre(columnaEn(i))}
-                    onSoltar={(i) => { setSobre(null); const d = columnaEn(i); if (d) void mover(t, d); }}
-                    onAvanzar={(d) => void mover(t, d)} onEliminar={() => { setErrorBorrar(null); setBorrar(t); }} />
+                    onSobre={(i) => { setArrastrando(t.id); setSobre(columnaEn(i)); if (elegidos.has(t.id)) { mx.set(i.offset.x); my.set(i.offset.y); } }}
+                    onSoltar={(i) => { setSobre(null); setArrastrando(null); mx.set(0); my.set(0); const d = columnaEn(i); if (d) mover(elegidos.has(t.id) ? seleccion : [t], d); }}
+                    onAvanzar={(d) => mover([t], d)} onEliminar={() => { setErrorBorrar(null); setBorrar(t); }} />
                 ))}
                 {suyas.length === 0 && <p className="grid flex-1 place-items-center rounded-xl border-2 border-dashed border-line p-6 text-center text-sm text-ink-40">{c.id === "proceso" ? "Sin pedidos en negociación." : "Arrastrá un pedido acá."}</p>}
               </section>
@@ -153,21 +205,42 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
           detalle={[borrar.estado === "recibido" ? "Lo que entró al stock se descuenta." : "", borrar.estado !== "borrador" && saldoDe(borrar) > 0 ? "La deuda pendiente se anula." : "", pagado(borrar) > 0 ? `Los ${formatPesos(pagado(borrar))} ya pagados quedan registrados.` : "", "El pedido queda como anulado, con su historial."].filter(Boolean).join(" ")}
           onCancel={cerrarBorrado} onConfirm={() => eliminar(borrar)} />}
       </AnimatePresence>
-      <Drawer open={!!despacho} onClose={() => setDespacho(null)} title="¿El proveedor ya despachó?" subtitle={despacho ? `#${String(despacho.numero).padStart(5, "0")}` : undefined} width={440}>
-        {despacho && <Despacho envio={despacho.envio} onCancel={() => setDespacho(null)} onConfirm={(v) => despachar(despacho, v)} />}
+      <Drawer open={!!despacho} onClose={() => setColaDespacho([])} title="¿El proveedor ya despachó?" subtitle={despacho ? `#${String(despacho.numero).padStart(5, "0")} · ${despacho.proveedor}${colaDespacho.length > 1 ? ` · quedan ${colaDespacho.length}` : ""}` : undefined} width={440}>
+        {despacho && <Despacho key={despacho.id} envio={despacho.envio} onCancel={() => setColaDespacho([])} onConfirm={(v) => { despachar([{ t: despacho, envio: v }]); setColaDespacho((c) => c.slice(1)); }} />}
       </Drawer>
-      <Drawer open={!!recepcion} onClose={() => setRecepcion(null)} title="Recibir mercadería" subtitle={recepcion ? `#${String(recepcion.t.numero).padStart(5, "0")}` : ""}>
-        {recepcion && <Recepcion pedidoId={recepcion.t.id} items={recepcion.items} onCancel={() => setRecepcion(null)} onDone={() => { setRecepcion(null); router.refresh(); }} />}
+      <Drawer open={!!recepcion} onClose={() => setRecepcion(null)} title="Recibir mercadería" subtitle={recepcion ? `#${String(recepcion.t.numero).padStart(5, "0")} · ${recepcion.t.proveedor}${recepcion.resto.length ? ` · después quedan ${recepcion.resto.length}` : ""}` : ""}>
+        {recepcion && <Recepcion key={recepcion.t.id} pedidoId={recepcion.t.id} items={recepcion.items} onCancel={() => setRecepcion(null)} onDone={() => { router.refresh(); void recibirSiguiente(recepcion.resto); }} />}
       </Drawer>
+
+      <AnimatePresence>
+        {seleccion.length > 0 && !arrastrando && (
+          <motion.div initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }} transition={REBOTE} role="toolbar" aria-label="Pedidos seleccionados"
+            className="fixed inset-x-0 bottom-6 z-40 mx-auto flex w-fit items-center gap-2 rounded-2xl bg-[#1c1917] p-2 pl-4 text-sm text-white shadow-2xl">
+            <span className="mr-2" role="status"><b className="tabular-nums">{seleccion.length}</b> {seleccion.length === 1 ? "seleccionado" : "seleccionados"}</span>
+            {(["camino", "recibido"] as const).map((d) => {
+              const n = seleccion.filter((t) => columnaDe(t.estado) === (d === "camino" ? "proceso" : "camino")).length;
+              return n > 0 && <button key={d} type="button" onClick={() => mover(seleccion.filter((t) => columnaDe(t.estado) === (d === "camino" ? "proceso" : "camino")), d)} className="flex h-9 items-center gap-1.5 rounded-lg bg-white px-3 font-semibold text-[#1c1917]">
+                {d === "camino" ? <><Truck className="size-4" /> Marcar en camino ({n})</> : <><PackageCheck className="size-4" /> Recibir ({n})</>}</button>;
+            })}
+            <button type="button" onClick={() => setElegidos(new Set())} className="h-9 rounded-lg px-3 text-white/70 hover:bg-white/10">Desmarcar</button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {lazo && <div aria-hidden className="pointer-events-none fixed z-50 rounded-md border border-[#c2410c] bg-[#c2410c]/10" style={{ left: lazo.x, top: lazo.y, width: lazo.w, height: lazo.h }} />}
     </>
   );
 }
 
-function Pieza({ t, empresa, puedeEscribir, onSobre, onSoltar, onAvanzar, onStockeado, onEliminar }: {
+function Pieza({ t, empresa, puedeEscribir, elegida, onElegir, compacta, onCompactar, sigue, mx, my, enGrupo, onSobre, onSoltar, onAvanzar, onStockeado, onEliminar }: {
   t: Tarjeta; empresa: string; puedeEscribir: boolean;
+  elegida: boolean; onElegir: (si: boolean) => void; compacta: boolean; onCompactar: () => void;
+  sigue: boolean; mx: MotionValue<number>; my: MotionValue<number>; enGrupo: number;
   onSobre: (i: PanInfo) => void; onSoltar: (i: PanInfo) => void; onAvanzar: (d: Columna) => void; onStockeado: () => void; onEliminar: () => void;
 }) {
   const controles = useDragControls();
+  // Las demás elegidas van detrás de la que se arrastra, con resorte: llegan un instante después y rebotan al soltar.
+  const resorte = { stiffness: 420, damping: 28, mass: 0.7 };
+  const sx = useSpring(useTransform(mx, (v) => (sigue ? v : 0)), resorte), sy = useSpring(useTransform(my, (v) => (sigue ? v : 0)), resorte);
   const columna = columnaDe(t.estado);
   const movible = puedeEscribir && columna !== "recibido";
   const [panel, setPanel] = useState<"costos" | "pago" | null>(null);
@@ -201,18 +274,22 @@ function Pieza({ t, empresa, puedeEscribir, onSobre, onSoltar, onAvanzar, onStoc
   const estado = estadoDePago(t);
 
   return (
-    <motion.article layoutId={t.id} layout drag={movible} dragControls={controles} dragListener={false} dragSnapToOrigin dragElastic={0.9}
+    <motion.div style={{ x: sx, y: sy }} className={cn(sigue && "relative z-40")}>
+    <motion.article data-movible={movible ? t.id : undefined} layoutId={t.id} layout="position" drag={movible} dragControls={controles} dragListener={false} dragSnapToOrigin dragElastic={0.9}
       transition={debe ? { ...REBOTE, boxShadow: { duration: 2.2, repeat: Infinity, ease: "easeInOut" } } : listo ? { ...REBOTE, scale: { duration: 2.2, repeat: Infinity, ease: "easeInOut" }, boxShadow: { duration: 2.2, repeat: Infinity, ease: "easeInOut" } } : REBOTE} dragTransition={{ bounceStiffness: 500, bounceDamping: 20 }}
       initial={{ opacity: 0, scale: 0.9 }}
       animate={debe ? { opacity: 1, scale: 1, boxShadow: ["0 0 0 0px rgba(234,179,8,.15), 0 0 0px 0px rgba(234,179,8,0)", "0 0 0 4px rgba(234,179,8,.35), 0 0 22px 6px rgba(234,179,8,.45)", "0 0 0 0px rgba(234,179,8,.15), 0 0 0px 0px rgba(234,179,8,0)"] } : listo ? { opacity: 1, scale: [1, 1.015, 1], boxShadow: ["0 0 0 0px rgba(22,163,74,.0)", "0 0 0 6px rgba(22,163,74,.28)", "0 0 0 0px rgba(22,163,74,.0)"] } : { opacity: 1, scale: 1, boxShadow: "0 1px 2px rgba(0,0,0,.05)" }}
       whileDrag={{ scale: 1.05, rotate: 2.5, zIndex: 50, boxShadow: "0 24px 48px -12px rgba(28,25,23,.35)" }}
       onDrag={(_, i) => onSobre(i)} onDragEnd={(_, i) => onSoltar(i)}
-      className={cn("relative rounded-xl border bg-white shadow-sm", debe ? "border-2 border-[#eab308]" : listo ? "border-[#16a34a]" : "border-black/[.06]")}>
-      <div onPointerDown={(e) => movible && controles.start(e)} className={cn("select-none p-3", movible && "cursor-grab touch-none active:cursor-grabbing")}>
+      className={cn("relative rounded-xl border bg-white shadow-sm", elegida && "outline-2 outline-offset-2 outline-[#c2410c]", debe ? "border-2 border-[#eab308]" : listo ? "border-[#16a34a]" : "border-black/[.06]")}>
+      {enGrupo > 1 && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={REBOTE} className="absolute -right-3 -top-3 z-10 grid size-8 place-items-center rounded-full bg-[#c2410c] text-sm font-bold text-white shadow-lg">{enGrupo}</motion.span>}
+      <div onPointerDown={(e) => { if (!movible) return; if (e.metaKey || e.ctrlKey || e.shiftKey) { onElegir(!elegida); return; } controles.start(e); }} className={cn("select-none p-3", movible && "cursor-grab touch-none active:cursor-grabbing")}>
         <div className="flex items-center gap-2 text-xs text-ink-40">
-          {movible && <GripVertical className="-ml-1 size-4" />}
+          {movible && <><GripVertical className="-ml-1 size-4" /><span onPointerDown={(e) => e.stopPropagation()} className="grid"><Checkbox aria-label={`Seleccionar pedido ${t.numero}`} checked={elegida} onChange={onElegir} /></span></>}
           <span className="font-medium tabular-nums">#{String(t.numero).padStart(5, "0")}</span>
           <span className="ml-auto">{fechaCorta(t.fecha)}</span>
+          <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={onCompactar} aria-expanded={!compacta} aria-label={`${compacta ? "Expandir" : "Compactar"} pedido ${t.numero}`} title={compacta ? "Expandir" : "Compactar"}
+            className="-my-1 grid size-6 flex-none place-items-center rounded-md text-ink-40 hover:bg-black/5"><ChevronDown className={cn("size-4 transition-transform duration-300", !compacta && "rotate-180")} /></button>
           {puedeEscribir && <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={onEliminar} aria-label={`Eliminar pedido ${t.numero}`} title="Eliminar pedido"
             className="-my-1 -mr-1 grid size-6 flex-none place-items-center rounded-md text-ink-40 hover:bg-snow-red hover:text-[#c0392b]"><X className="size-3.5" /></button>}
         </div>
@@ -221,6 +298,8 @@ function Pieza({ t, empresa, puedeEscribir, onSobre, onSoltar, onAvanzar, onStoc
           <span className={cn("flex-none rounded-full px-2 py-0.5 text-[11px] font-semibold", estado.cls)}>{estado.titulo}</span>
         </div>
         <p className="truncate text-xs text-ink-60">{t.items.join(" · ")}</p>
+        {compacta && <p className="mt-1 text-right text-sm font-semibold tabular-nums">{saldo <= 0 ? "Pagado" : formatPesos(saldo)}</p>}
+        <Plegable abierta={!compacta}>
         {/* Qué compone el importe, y abajo en grande lo que falta pagar: baja con cada movimiento. */}
         <dl className="mt-2 space-y-0.5 text-xs tabular-nums">
           <div className="flex"><dt className="text-ink-60">Valor pedido</dt><dd className="ml-auto font-medium">{formatPesos(Math.round((t.total - t.envio - t.otros) * 100) / 100)}</dd></div>
@@ -248,7 +327,10 @@ function Pieza({ t, empresa, puedeEscribir, onSobre, onSoltar, onAvanzar, onStoc
         </div>}
         {t.usd && t.usd.saldo > 0 && <p className="mt-1.5 text-right text-xs text-ink-60">Faltan {formatUsd(t.usd.saldo)} · pesos estimados</p>}
         {columna === "recibido" && saldo > 0 && !debe && <p className="mt-2 rounded-md bg-snow-red px-2 py-1 text-xs font-medium text-[#c0392b]">⚠ Recibido con saldo pendiente</p>}
+        </Plegable>
       </div>
+
+      <Plegable abierta={!compacta}>
 
       <div className="space-y-1.5 border-t border-line p-2">
         <div className="grid auto-cols-fr grid-flow-col gap-1.5">
@@ -261,6 +343,8 @@ function Pieza({ t, empresa, puedeEscribir, onSobre, onSoltar, onAvanzar, onStoc
           {columna === "proceso" ? <><Truck className="size-4" /> Marcar en camino</> : <><PackageCheck className="size-4" /> Recibir mercadería</>}
         </button>}
       </div>
+
+      </Plegable>
 
       {listo && (
         <div className="border-t border-line p-2">
@@ -277,8 +361,8 @@ function Pieza({ t, empresa, puedeEscribir, onSobre, onSoltar, onAvanzar, onStoc
       </div>}
 
       <AnimatePresence initial={false}>
-        {panel === "costos" && columna === "proceso" && <Costos key="costos" t={t} onListo={() => setPanel(null)} />}
-        {panel === "pago" && <Pagos key="pago" t={t} puedeEscribir={puedeEscribir} />}
+        {!compacta && panel === "costos" && columna === "proceso" && <Costos key="costos" t={t} onListo={() => setPanel(null)} />}
+        {!compacta && panel === "pago" && <Pagos key="pago" t={t} puedeEscribir={puedeEscribir} />}
       </AnimatePresence>
 
       <AnimatePresence>
@@ -292,6 +376,15 @@ function Pieza({ t, empresa, puedeEscribir, onSobre, onSoltar, onAvanzar, onStoc
         )}
       </AnimatePresence>
     </motion.article>
+    </motion.div>
+  );
+}
+
+function Plegable({ abierta, children }: { abierta: boolean; children: React.ReactNode }) {
+  return (
+    <AnimatePresence initial={false}>
+      {abierta && <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ height: { duration: 0.4, ease: [0.32, 0.72, 0, 1] }, opacity: { duration: 0.25 } }} className="overflow-hidden">{children}</motion.div>}
+    </AnimatePresence>
   );
 }
 
