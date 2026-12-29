@@ -178,11 +178,13 @@ function Pieza({ t, empresa, puedeEscribir, onSobre, onSoltar, onAvanzar, onStoc
   const router = useRouter();
   const [enviando, setEnviando] = useState(false);
   const [errorStock, setErrorStock] = useState<string | null>(null);
-  // Llegó y está pagado: solo falta cargarlo al stock.
-  const listo = columna === "recibido" && saldo <= 0 && t.porStockear > 0 && puedeEscribir;
+  // Llegó: se puede cargar al stock aunque falte pagar. El pago avisa, no bloquea.
+  const listo = columna === "recibido" && t.porStockear > 0 && puedeEscribir;
   const mandarAStock = async (boton: HTMLElement) => {
-    setErrorStock(null); setEnviando(true);
+    setErrorStock(null);
     const tarjeta = boton.closest("article")?.firstElementChild as HTMLElement | null;
+    if (saldo > 0 && !(await confirmar({ titulo: "Vas a sumar mercadería sin pagar", mensaje: `Faltan ${formatPesos(saldo)}. Entra igual y en Stock queda marcada como pendiente de pago.`, confirmar: "Enviar igual" }))) return;
+    setEnviando(true);
     const r = await enviarAControl(t.id);
     if (!r.ok) { setErrorStock(r.error); setEnviando(false); return; }
     if (tarjeta) { tarjeta.dataset.itemPedido = t.items.join(" · "); await lanzar("/control", [tarjeta]); }

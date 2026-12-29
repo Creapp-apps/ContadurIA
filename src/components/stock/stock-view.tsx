@@ -13,7 +13,7 @@ import { parseNum } from "@/lib/num";
 import type { Database } from "@/types/database";
 import { cn } from "@/lib/utils";
 
-export type FilaStock = Omit<Database["public"]["Tables"]["productos"]["Row"], "costo_actual" | "precio_venta" | "stock_minimo"> & { costo_actual: number; precio_venta: number | null; stock_minimo: number; stock: number; compra: Compra | null };
+export type FilaStock = Omit<Database["public"]["Tables"]["productos"]["Row"], "costo_actual" | "precio_venta" | "stock_minimo"> & { costo_actual: number; precio_venta: number | null; stock_minimo: number; stock: number; compra: Compra | null; sinPagar: { unidades: number; valor: number } | null };
 export type Compra = { numero: number; base: number; envio: number; otros: number; impuestos: number; real: number };
 const TIPOS = [["materia_prima", "Materia prima"], ["insumo", "Insumo"], ["producto_terminado", "Producto terminado"]] as const;
 const tipoLabel = Object.fromEntries(TIPOS);
@@ -32,23 +32,26 @@ export function StockView({ filas, puedeEscribir }: { filas: FilaStock[]; puedeE
     startBorrado(async () => { const r = await eliminarProducto(f.id); if (!r.ok) setError(r.error); });
   };
   const restaurar = (f: FilaStock) => startBorrado(async () => { setError(null); const r = await restaurarProducto(f.id); if (!r.ok) setError(r.error); });
-  const visibles = useMemo(() => filas.filter((f) => filtro === "todos" ? f.activo : filtro === "reponer" ? f.activo && f.stock < f.stock_minimo : filtro === "inactivos" ? !f.activo : f.activo && f.tipo === filtro), [filas, filtro]);
+  const visibles = useMemo(() => filas.filter((f) => filtro === "todos" ? f.activo : filtro === "reponer" ? f.activo && f.stock < f.stock_minimo : filtro === "porpagar" ? f.activo && !!f.sinPagar : filtro === "inactivos" ? !f.activo : f.activo && f.tipo === filtro), [filas, filtro]);
   const activos = filas.filter((f) => f.activo);
   const bajos = activos.filter((f) => f.stock < f.stock_minimo);
   const valor = activos.reduce((s, f) => s + Math.max(f.stock, 0) * f.costo_actual, 0);
+  const porPagar = activos.filter((f) => f.sinPagar);
+  const deuda = porPagar.reduce((s, f) => s + f.sinPagar!.valor, 0);
 
   return (
     <>
       <PageHeader title="Stock y reposición" subtitle={`${activos.length} productos activos`}
         action={puedeEscribir && <button onClick={() => setEdit({ abierto: true, p: null })} className={btnPrimary}><Plus className="size-4" /> Nuevo producto</button>} />
-      <div className="grid grid-cols-4 gap-4">
+      <div className={cn("grid gap-4", porPagar.length ? "grid-cols-5" : "grid-cols-4")}>
         <Stat i={0} tone="blue" label="Valor del inventario" value={formatARS(valor)} hint="A costo real vigente" />
         <Stat i={1} label="Productos activos" value={activos.length} />
         <Stat i={2} tone={bajos.length ? "red" : "green"} label="Para reponer" value={bajos.length} hint={bajos.length ? "Bajo el stock mínimo" : "Todo en orden"} />
         <Stat i={3} tone="violet" label="Terminados" value={activos.filter((f) => f.tipo === "producto_terminado").length} />
+        {porPagar.length > 0 && <button type="button" onClick={() => setFiltro("porpagar")} className="grid cursor-pointer text-left"><Stat i={4} tone="red" label="Stock sin pagar" value={formatARS(deuda)} hint="Tocá para ver los productos" /></button>}
       </div>
       <Segmented id="filtro-stock" value={filtro} onChange={setFiltro}
-        options={[["todos", "Todos"], ["reponer", `Reponer (${bajos.length})`], ["materia_prima", "Materia prima"], ["insumo", "Insumos"], ["producto_terminado", "Terminados"], ["inactivos", "Eliminados"]]} />
+        options={[["todos", "Todos"], ["reponer", `Reponer (${bajos.length})`], ["porpagar", `Por pagar (${porPagar.length})`], ["materia_prima", "Materia prima"], ["insumo", "Insumos"], ["producto_terminado", "Terminados"], ["inactivos", "Eliminados"]]} />
       {error && <p role="alert" className="rounded-xl bg-snow-red px-4 py-2 text-sm text-[#c0392b]">{error}</p>}
       {filas.length === 0 ? (
         <Empty icon={Boxes} title="Todavía no cargaste productos" text="Cargá tus materias primas, insumos y productos terminados.">
@@ -71,6 +74,7 @@ export function StockView({ filas, puedeEscribir }: { filas: FilaStock[]; puedeE
                       <td className={td}>{tipoLabel[f.tipo]}</td>
                       <td className={td + " text-right"}>
                         <span className="tabular-nums">{formatNum(f.stock, f.stock % 1 ? 2 : 0)} <span className="text-xs text-ink-40">{f.unidad}</span></span>
+                        {f.sinPagar && <span className="mt-1 ml-auto block w-fit rounded-full bg-[#fef08a] px-2 py-0.5 text-[11px] font-semibold text-[#713f12]" title={`Falta pagar ${formatARS(f.sinPagar.valor)} del costo`}>{formatNum(f.sinPagar.unidades, f.sinPagar.unidades % 1 ? 2 : 0)} sin pagar · {formatARS(f.sinPagar.valor)}</span>}
                         <span className="mt-1 ml-auto block h-1 w-20 overflow-hidden rounded bg-black/10"><motion.span initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} transition={{ duration: 0.9, delay: 0.2 }} className={cn("block h-full", bajo ? "bg-[#e57373]" : "bg-ink")} /></span>
                       </td>
                       <td className={td + " text-right tabular-nums text-ink-60"}>{formatNum(f.stock_minimo, 0)}</td>
