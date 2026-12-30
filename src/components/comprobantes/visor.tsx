@@ -22,7 +22,7 @@ export const TIPOS_CHIP = {
   factura: { titulo: "Factura", icono: FileText },
   pago: { titulo: "Orden de pago", icono: Banknote },
   recibo: { titulo: "Comprobante de pago", icono: Receipt },
-  devolucion: { titulo: "Comprobante de devolución", icono: Receipt },
+  devolucion: { titulo: "Nota de crédito", icono: Receipt },
 } as const;
 
 /** Los íconos de cada importe: qué lo respalda y qué falta. Tocar uno lo abre. */
@@ -35,7 +35,7 @@ export function Chips({ chips, onAbrir }: { chips: Chip[]; onAbrir: (t: TipoChip
         return (
           <button key={c.tipo} type="button" onClick={() => onAbrir(c.tipo)} title={falta ? `Falta ${titulo.toLowerCase()}` : `Ver ${titulo.toLowerCase()}`}
             className={cn("inline-flex h-7 items-center gap-1 rounded-full border px-2 text-[11px] font-semibold transition-colors", falta ? "border-[#d97706] bg-[#fef3c7] text-[#92400e] hover:bg-[#fde68a]" : "border-line bg-white text-ink-60 hover:border-ink-40 hover:text-ink")}>
-            <Icono className="size-3.5" />{falta ? `Falta ${c.tipo === "devolucion" ? "comprobante" : "recibo"}${c.faltan! > 1 ? ` · ${c.faltan}` : ""}` : `${titulo}${c.cuantos > 1 ? ` · ${c.cuantos}` : ""}`}
+            <Icono className="size-3.5" />{falta ? `Falta ${c.tipo === "devolucion" ? "nota de crédito" : "recibo"}${c.faltan! > 1 ? ` · ${c.faltan}` : ""}` : `${titulo}${c.cuantos > 1 ? ` · ${c.cuantos}` : ""}`}
           </button>
         );
       })}
@@ -156,7 +156,7 @@ function Devolucion({ id }: { id: string }) {
     <>
       <div className="flex items-start gap-2 border-b border-line p-3">
         <div className="min-w-0 flex-1">
-          <p className="font-semibold">Comprobante de devolución{dato ? ` · ${formatPesos(dato.monto)}` : ""}</p>
+          <p className="font-semibold">Nota de crédito{dato ? ` · ${formatPesos(dato.monto)}` : ""}</p>
           {dato && <p className="truncate text-xs text-ink-40">{dato.detalle}</p>}
         </div>
         <button type="button" onClick={cerrarComprobantes} aria-label="Cerrar" className="grid size-9 flex-none place-items-center rounded-lg text-ink-60 hover:bg-wash"><X className="size-5" /></button>
@@ -165,8 +165,8 @@ function Devolucion({ id }: { id: string }) {
         {dato === undefined ? <Trabajando mensajes={["Buscando el comprobante…"]} />
           : !dato ? <p className="m-auto text-ink-60">No pudimos abrir la devolución.</p>
           : <>
-            <Archivos archivos={dato.archivos} vacio="Todavía no se adjuntó la transferencia que mandó el proveedor." />
-            {dato.puedeEscribir && <SubirRecibo proveedorId={dato.proveedorId} carpeta={carpetaDevolucion(id)} nombre="Comprobante de devolución" esperado={dato} que="la devolución" onListo={cargar} />}
+            <Archivos archivos={dato.archivos} vacio="Todavía no se adjuntó la nota de crédito del proveedor." />
+            {dato.puedeEscribir && <SubirRecibo proveedorId={dato.proveedorId} carpeta={carpetaDevolucion(id)} nombre="Nota de crédito" tipoDoc="nota_credito" boton="Subir nota de crédito" esperado={dato} que="la devolución" onListo={cargar} />}
           </>}
       </div>
     </>
@@ -174,7 +174,7 @@ function Devolucion({ id }: { id: string }) {
 }
 
 /** Sube el recibo, la IA lee importe y fecha y avisa si no coinciden con el pago. */
-function SubirRecibo({ proveedorId, carpeta, nombre, esperado, que, onListo }: { proveedorId: string; carpeta: string; nombre: string; esperado: { monto: number; fecha: string | null }; que: string; onListo: () => Promise<void> }) {
+function SubirRecibo({ proveedorId, carpeta, nombre, esperado, que, onListo, boton = "Subir recibo o comprobante", tipoDoc = "comprobante_pago" }: { tipoDoc?: string; boton?: string; proveedorId: string; carpeta: string; nombre: string; esperado: { monto: number; fecha: string | null }; que: string; onListo: () => Promise<void> }) {
   const router = useRouter();
   const [ocupado, setOcupado] = useState(false);
   const [avisos, setAvisos] = useState<string[]>([]);
@@ -197,7 +197,7 @@ function SubirRecibo({ proveedorId, carpeta, nombre, esperado, que, onListo }: {
       const sb = createClient();
       const { error: e } = await sb.storage.from("proveedores-docs").upload(prep.path, file, { contentType: file.type || undefined });
       if (e) throw new Error("No se pudo subir el archivo.");
-      const reg = await registrarDocumento({ proveedorId, path: prep.path, nombre: `${nombre} · ${file.name}`, tipo: "comprobante_pago", mime: file.type, tamano: file.size, fecha: leido?.fecha ?? esperado.fecha ?? "" });
+      const reg = await registrarDocumento({ proveedorId, path: prep.path, nombre: `${nombre} · ${file.name}`, tipo: tipoDoc, mime: file.type, tamano: file.size, fecha: leido?.fecha ?? esperado.fecha ?? "" });
       if (!reg.ok) { await sb.storage.from("proveedores-docs").remove([prep.path]); throw new Error(reg.message); }
       setAvisos(leido ? cotejarRecibo(leido, { monto: esperado.monto, fecha: esperado.fecha }, que) : ["Se guardó, pero la IA no pudo leerlo: controlalo a ojo."]);
       await onListo();
@@ -212,7 +212,7 @@ function SubirRecibo({ proveedorId, carpeta, nombre, esperado, que, onListo }: {
       {avisos.map((a) => <p key={a} role="alert" className="flex gap-2 rounded-lg border border-[#d97706] bg-[#fef3c7] px-3 py-2 text-sm text-[#92400e]"><TriangleAlert className="mt-0.5 size-4 flex-none" />{a}</p>)}
       {error && <p role="alert" className="text-sm text-[#c0392b]">{error}</p>}
       {ocupado ? <Trabajando mensajes={["Leyendo el comprobante…", "Cotejando importe y fecha…", "Guardándolo con el pago…"]} />
-        : <button type="button" onClick={() => input.current?.click()} className="inline-flex h-10 items-center gap-2 rounded-lg bg-ink px-4 text-sm font-semibold text-white"><Camera className="size-4" /> Subir recibo o comprobante</button>}
+        : <button type="button" onClick={() => input.current?.click()} className="inline-flex h-10 items-center gap-2 rounded-lg bg-ink px-4 text-sm font-semibold text-white"><Camera className="size-4" /> {boton}</button>}
       <input ref={input} type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void subir(f); }} />
     </div>
   );

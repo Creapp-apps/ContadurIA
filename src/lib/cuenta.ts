@@ -53,10 +53,10 @@ export function armarCuenta(pedidos: Pedido[], pagos: Pago[], facturas: Factura[
       if (d.medio !== DESCUENTO) filas.push({ id: `d-${d.id}`, proveedorId: p.proveedor_id, fecha: d.fecha, orden: p.numero, pedidoId: p.id, tipo: "devolucion", detalle: `Te devolvieron ${formato(d.monto)} por ${que} (orden anulada)`, debe: d.monto, haber: 0, factura: null });
       continue;
     }
-    // Lo que devuelven resta de la deuda, sea como descuento o en plata (decisión del equipo).
+    // Si vuelve como descuento queda a favor; si devolvieron la plata, entra y sale: no cambia el saldo.
     const aFavor = d.medio === DESCUENTO;
     filas.push({ id: `d-${d.id}`, proveedorId: p.proveedor_id, fecha: d.fecha, orden: p.numero, pedidoId: p.id, tipo: aFavor ? "credito" : "devolucion",
-      detalle: aFavor ? `Descuento a favor por ${que}` : `Te devolvieron ${formato(d.monto)} por ${que}${d.medio ? ` (${d.medio.toLowerCase()})` : ""}`, debe: 0, haber: d.monto, factura: null });
+      detalle: aFavor ? `Descuento a favor por ${que}` : `Te devolvieron ${formato(d.monto)} por ${que}${d.medio ? ` (${d.medio.toLowerCase()})` : ""}`, debe: 0, haber: aFavor ? d.monto : 0, factura: null });
   }
 
   for (const n of notas) filas.push({ id: `n-${n.id}`, proveedorId: n.proveedor_id, fecha: n.fecha, orden: null, pedidoId: null, tipo: "credito", detalle: n.nombre, debe: 0, haber: n.total, factura: null });
