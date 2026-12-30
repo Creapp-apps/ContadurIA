@@ -49,7 +49,7 @@ export async function ajustarStock(productoId: string, cantidad: number, nota: s
   const { error } = await ctx.supabase.from("movimientos_stock").insert({
     org_id: ctx.orgId, producto_id: productoId, tipo: "ajuste", cantidad, costo_unitario: pr ? Number(pr.costo_actual) : null, nota: nota.trim() || "Ajuste manual",
   });
-  if (error) return { ok: false, error: "No pudimos registrar el ajuste." };
+  if (error) return { ok: false, error: error.message.startsWith("Hay ") ? error.message : "No pudimos registrar el ajuste." };
   revalidatePath("/stock");
   return { ok: true };
 }

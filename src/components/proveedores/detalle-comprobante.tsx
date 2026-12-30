@@ -9,7 +9,7 @@ import { formatPesos } from "@/lib/pesos";
 export function DetalleComprobante({ c, puedeEscribir, onBorrado }: { c: Comprobante; puedeEscribir: boolean; onBorrado: () => void }) {
   async function borrar() {
     const nombre = nombreComprobante(c.tipo, c.punto_venta, c.numero);
-    const extra = c.pago_id ? " La deuda que generó en Pagos no se borra: anulala ahí si corresponde." : "";
+    const extra = c.tipo === "nota_credito" ? " Lo que había descontado vuelve a figurar como deuda." : c.pago_id ? " La deuda que generó en Pagos se anula si todavía no la pagaste." : "";
     if (!(await confirmar({ titulo: "¿Eliminar los datos de este comprobante?", mensaje: `Se eliminan los datos y renglones de ${nombre}. El archivo, si está cargado, queda en el legajo.${extra}`, confirmar: "Eliminar", peligro: true }))) return;
     const r = await eliminarComprobante(c.id);
     if (!r.ok) await avisar("No se pudo eliminar", r.message); else onBorrado();

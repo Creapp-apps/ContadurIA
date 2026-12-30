@@ -21,7 +21,7 @@ export async function todo<T>(pagina: (desde: number) => PromiseLike<{ data: T[]
  */
 export async function cargarCapas(supabase: Supabase): Promise<ProductoStock[]> {
   const movimientos = await todo((d) => supabase.from("movimientos_stock")
-    .select("producto_id, fecha, cantidad, costo_unitario, nota, productos(nombre), pedido_items(pedidos_compra(id, numero, fecha, estado)), venta_items(ventas(id, anulada_at))")
+    .select("producto_id, fecha, cantidad, costo_unitario, nota, orden_produccion_id, productos(nombre), pedido_items(pedidos_compra(id, numero, fecha, estado)), venta_items(ventas(id, anulada_at))")
     .order("id").range(d, d + 999));
   const productos = new Map<string, { nombre: string; capas: Map<string, Movimiento> }>();
   const iniciales = new Set<string>();
@@ -33,7 +33,7 @@ export async function cargarCapas(supabase: Supabase): Promise<ProductoStock[]> 
     const clave = pedido ? `${pedido.id}|${m.costo_unitario}` : `mov-${k}`;
     const previo = p.capas.get(clave);
     if (m.nota === "Stock inicial") iniciales.add(clave);
-    p.capas.set(clave, { fecha: pedido?.fecha ?? m.fecha.slice(0, 10), orden: pedido?.numero ?? null, ref: venta?.id, cantidad: (previo?.cantidad ?? 0) + Number(m.cantidad), costo: Number(m.costo_unitario ?? 0) });
+    p.capas.set(clave, { fecha: pedido?.fecha ?? m.fecha.slice(0, 10), orden: pedido?.numero ?? null, ref: venta?.id ?? (m.orden_produccion_id && Number(m.cantidad) < 0 ? "produccion" : undefined), ...(m.orden_produccion_id ? { produccion: true } : {}), cantidad: (previo?.cantidad ?? 0) + Number(m.cantidad), costo: Number(m.costo_unitario ?? 0) });
   });
   // La existencia inicial es lo más viejo, aunque se haya cargado después: en PEPS sale primero.
   for (const { capas } of productos.values()) {

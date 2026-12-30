@@ -10,7 +10,7 @@ const der = td + " text-right tabular-nums", cab = th + " text-right";
 /** Un renglón por producto con movimiento, más el total. Lo usan la pantalla, el PDF y el Excel. */
 export function calcularCMV(productos: ProductoStock[], metodo: Metodo, desde: string, hasta: string) {
   const filas = productos.map((p) => ({ id: p.id, nombre: p.nombre, ...periodo(p.movimientos, metodo, desde, hasta) }))
-    .filter((f) => f.ei.cantidad || f.compras.cantidad || f.ef.cantidad);
+    .filter((f) => f.ei.cantidad || f.compras.cantidad || f.produccion.cantidad || f.ef.cantidad);
   const total = Object.fromEntries(CONCEPTOS.map(([k]) => [k, { cantidad: filas.reduce((s, f) => s + f[k].cantidad, 0), valor: filas.reduce((s, f) => s + f[k].valor, 0) }])) as Record<(typeof CONCEPTOS)[number][0], { cantidad: number; valor: number }>;
   return { filas, total };
 }
@@ -23,7 +23,7 @@ export function CostoVendido({ productos, metodo, desde, hasta }: { productos: P
       <div aria-label="Fórmula del costo de mercadería vendida" className="flex flex-wrap items-stretch gap-2">
         {CONCEPTOS.map(([k, l], i) => (
           <div key={k} className="flex flex-1 items-center gap-2">
-            {i > 0 && <span aria-hidden className="text-2xl font-light text-ink-40">{["+", "−", "="][i - 1]}</span>}
+            {i > 0 && <span aria-hidden className="text-2xl font-light text-ink-40">{["+", "+", "−", "="][i - 1]}</span>}
             <div className={cn("min-w-[150px] flex-1 rounded-card px-4 py-3", k === "cmv" ? "bg-[#1c1917] text-white" : "bg-wash")}>
               <p className={cn("text-xs font-medium", k === "cmv" ? "text-white/70" : "text-ink-60")}>{l}</p>
               <p className="text-xl font-semibold tabular-nums">{formatARS(total[k].valor)}</p>
@@ -45,7 +45,7 @@ export function CostoVendido({ productos, metodo, desde, hasta }: { productos: P
           </table>
         </div>
       )}
-      <p className="text-xs text-ink-40">Costo sin IVA, con envío. “Compras” incluye solo lo que pasó el control de calidad, por fecha del pedido, y los ajustes que sumaron stock. El costo vendido incluye también bajas y ajustes que restaron.</p>
+      <p className="text-xs text-ink-40">Costo sin IVA, con envío. “Compras” incluye solo lo que pasó el control de calidad, por fecha del pedido, y los ajustes que sumaron stock. “Producción” es lo fabricado menos los insumos que consumió. El costo vendido incluye también bajas y ajustes que restaron.</p>
     </>
   );
 }

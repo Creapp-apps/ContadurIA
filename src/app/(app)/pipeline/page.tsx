@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { PipelineView } from "@/components/pipeline/pipeline-view";
 import { Cargando } from "@/components/shell/cargando";
 import { getContext } from "@/lib/auth";
+import { recibidosVisibles } from "@/lib/tablero";
 import { reglaDolar } from "@/lib/regla-dolar";
 
 async function Datos() {
@@ -10,11 +11,14 @@ async function Datos() {
   // Todo lo abierto, y solo lo último recibido para que la columna no crezca sin fin.
   const [abiertos, recibidos, controles] = await Promise.all([
     supabase.from("pedidos_compra").select(columnas).in("estado", ["borrador", "confirmado", "en_camino"]).order("numero", { ascending: false }),
-    supabase.from("pedidos_compra").select(columnas).eq("estado", "recibido").order("numero", { ascending: false }).limit(15),
+    supabase.from("pedidos_compra").select(columnas).eq("estado", "recibido").order("numero", { ascending: false }).limit(1000),
     supabase.from("controles_calidad").select("pedido_item_id"),
   ]);
   const enControl = new Set((controles.data ?? []).map((c) => c.pedido_item_id));
-  const pedidos = [...(abiertos.data ?? []), ...(recibidos.data ?? [])];
+  // Un recibido viejo sigue a la vista mientras deba plata o le falte pasar por control.
+  const pendiente = (p: NonNullable<typeof recibidos.data>[number]) => p.pagos.some((g) => g.estado === "pendiente")
+    || p.pedido_items.some((i) => Number(i.cantidad_recibida ?? i.cantidad) > 0 && i.movimientos_stock.length === 0 && !enControl.has(i.id));
+  const pedidos = [...(abiertos.data ?? []), ...recibidosVisibles(recibidos.data ?? [], pendiente, 15)];
   const cuentasUsd = new Map(await Promise.all(pedidos.filter((p) => p.moneda === "USD").map(async (p) => {
     const { data } = await supabase.rpc("estado_usd", { p_pedido: p.id });
     return [p.id, data ? { saldo: Number(data.saldo_usd), restoArs: Number(data.resto_ars) } : null] as const;

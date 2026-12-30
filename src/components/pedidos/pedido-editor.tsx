@@ -50,7 +50,7 @@ const TIPOS_IMP = [["percepcion_iibb", "Percepción IIBB"], ["percepcion_iva", "
 const IVAS = ["0", "10.5", "21", "27"];
 let seq = 0;
 const nuevaKey = () => `k${++seq}`;
-const itemVacio = (): Item => ({ key: nuevaKey(), lista_id: "", producto_id: "", codigo_proveedor: "", descripcion: "", color: "", precio: "", cantidad: "1", iva: "21" });
+const itemVacio = (iva = "21"): Item => ({ key: nuevaKey(), lista_id: "", producto_id: "", codigo_proveedor: "", descripcion: "", color: "", precio: "", cantidad: "1", iva });
 
 export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, esAdmin, pagado = false, vende, historial }: { esAdmin: boolean; pagado?: boolean; vende: Vende[]; pedido: Pedido | null; proveedores: Prov[]; productos: Prod[]; puedeEscribir: boolean; historial?: Suceso[] }) {
   const router = useRouter();
@@ -159,19 +159,24 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
     const precio = sinCredito ? precioFinal(l, regla) : incluido ? sinIva(Number(l.precio), alicuota) : Number(l.precio);
     setItem(key, { lista_id: id, producto_id: stock?.id ?? "", descripcion: l.producto, color: "", codigo_proveedor: l.codigo ?? "", precio: String(precio).replace(".", ","), iva: String(alicuota), bruto: precioFinal(l, regla) });
   };
+  const ivaDe = (id: string) => String(proveedores.find((p) => p.id === id)?.regla.alicuota ?? 21);
   const elegirProveedor = async (id: string) => {
     if (id === proveedorId) return;
     // Lo elegido de la lista es del proveedor anterior (nombre y precio): no puede pasar al nuevo.
     if (items.some((i) => i.lista_id)) {
       if (!(await confirmar({ titulo: "¿Cambiar de proveedor?", mensaje: "Se quitan los ítems elegidos de la lista de precios anterior. Los escritos a mano quedan.", confirmar: "Cambiar proveedor" }))) return;
-      setItems((xs) => { const aMano = xs.filter((x) => !x.lista_id); return aMano.length ? aMano : [itemVacio()]; });
+      setItems((xs) => { const aMano = xs.filter((x) => !x.lista_id); return aMano.length ? aMano : [itemVacio(ivaDe(id))]; });
     }
     setProveedorId(id);
     const p = proveedores.find((x) => x.id === id);
     if (!!p?.cotiza_usd !== enDolares) setItems((xs) => xs.map((x) => ({ ...x, precio: "", bruto: undefined })));
     if (sinFacturaLegal(p?.emite ?? null)) setCondicion("sin_factura");
     else if (p?.condicion_iva) setCondicion(p.condicion_iva);
-    else if (condicion === "sin_factura") setCondicion("");
+    // Sin condición cargada no se arrastra la del proveedor anterior.
+    else setCondicion("");
+    // Los renglones escritos a mano toman la alícuota de este proveedor, salvo que la hayan cambiado.
+    const antes = ivaDe(proveedorId), ahora = ivaDe(id);
+    setItems((xs) => xs.map((x) => (!x.lista_id && x.iva === antes ? { ...x, iva: ahora } : x)));
   };
 
   // Recién creado: primero se ofrece mandarlo al proveedor; al cerrar, sigue el recorrido de siempre.
@@ -316,7 +321,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
             </tbody>
           </table>
           {avisosIva.length > 0 && <ul className="mt-2 space-y-0.5 text-xs text-ink-60">{avisosIva.map((a, i) => <li key={i}>{a}</li>)}</ul>}
-          {editable && <button type="button" onClick={() => setItems((xs) => [...xs, itemVacio()])} className={btnGhost + " mt-1 h-9"}><Plus className="size-4" /> Agregar ítem</button>}
+          {editable && <button type="button" onClick={() => setItems((xs) => [...xs, itemVacio(ivaDe(proveedorId))])} className={btnGhost + " mt-1 h-9"}><Plus className="size-4" /> Agregar ítem</button>}
         </section>
 
         <div className="grid grid-cols-[1fr_380px] items-start gap-4">
@@ -325,7 +330,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
               <div className="mb-3 flex items-center">
                 <h2 className="font-semibold">Impuestos adicionales</h2>
                 <span className="ml-3 text-xs text-ink-40">Percepciones que no están dentro del precio</span>
-                {editable && <button type="button" onClick={() => setImps((x) => [...x, { key: nuevaKey(), tipo: "percepcion_iibb", descripcion: "", monto: "", recuperable: false }])} className={btnGhost + " ml-auto h-8 px-2"}><Plus className="size-4" /> Agregar</button>}
+                {editable && <button type="button" onClick={() => setImps((x) => [...x, { key: nuevaKey(), tipo: "percepcion_iibb", descripcion: "", monto: "", recuperable: true }])} className={btnGhost + " ml-auto h-8 px-2"}><Plus className="size-4" /> Agregar</button>}
               </div>
               {imps.length === 0 && <p className="text-ink-40">Sin impuestos adicionales.</p>}
               <AnimatePresence initial={false}>

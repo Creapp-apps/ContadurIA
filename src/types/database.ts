@@ -921,6 +921,8 @@ export type Database = {
           destino: string | null
           en_fallado: number
           repuestas: number
+          reposicion_fecha: string | null
+          reposicion_por_revisar: number
           envio_devolucion: number
           reintegro_fecha: string | null
           reintegro_medio: string | null
@@ -946,6 +948,8 @@ export type Database = {
           destino?: string | null
           en_fallado?: number
           repuestas?: number
+          reposicion_fecha?: string | null
+          reposicion_por_revisar?: number
           envio_devolucion?: number
           reintegro_fecha?: string | null
           reintegro_medio?: string | null
@@ -971,6 +975,8 @@ export type Database = {
           destino?: string | null
           en_fallado?: number
           repuestas?: number
+          reposicion_fecha?: string | null
+          reposicion_por_revisar?: number
           envio_devolucion?: number
           reintegro_fecha?: string | null
           reintegro_medio?: string | null
@@ -1015,6 +1021,7 @@ export type Database = {
           id: string
           medio: string | null
           monto: number
+          nota_credito_id: string | null
           observaciones: string | null
           org_id: string
           pedido_id: string | null
@@ -1032,6 +1039,7 @@ export type Database = {
           id?: string
           medio?: string | null
           monto: number
+          nota_credito_id?: string | null
           observaciones?: string | null
           org_id: string
           pedido_id?: string | null
@@ -1048,6 +1056,7 @@ export type Database = {
           id?: string
           medio?: string | null
           monto?: number
+          nota_credito_id?: string | null
           observaciones?: string | null
           org_id?: string
           pedido_id?: string | null
@@ -2028,6 +2037,14 @@ export type Database = {
       }
       enviar_a_control: {
         Args: { p_pedido: string }
+        Returns: number
+      }
+      controlar_reposicion: {
+        Args: { p_control: string; p_aprobadas: number; p_motivo?: string; p_fecha?: string; p_nota_fecha?: string }
+        Returns: undefined
+      }
+      aplicar_nota_credito: {
+        Args: { p_nota: string }
         Returns: number
       }
       controlar_item: {

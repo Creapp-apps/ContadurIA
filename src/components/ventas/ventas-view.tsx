@@ -31,11 +31,11 @@ export function VentasView({ ventas, stock, puedeEscribir, hoy }: { ventas: Vent
   const [filas, setFilas] = useState<Fila[]>([VACIA]);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
 
-  // Costo PEPS de cada venta ya registrada y unidades disponibles por producto.
+  // Costo (al último precio de compra) de cada venta ya registrada y unidades disponibles por producto.
   const { costos, disponibles } = useMemo(() => {
     const costos = new Map<string, number>(), disponibles = new Map<string, number>();
     for (const p of stock) {
-      const v = valuar(p.movimientos, "peps");
+      const v = valuar(p.movimientos, "ultimo");
       disponibles.set(p.id, v.cantidad);
       for (const u of v.usadas) if (u.ref) costos.set(u.ref, (costos.get(u.ref) ?? 0) + u.cantidad * u.costo);
     }
@@ -45,7 +45,7 @@ export function VentasView({ ventas, stock, puedeEscribir, hoy }: { ventas: Vent
   const calculadas = filas.map((f) => {
     const p = stock.find((x) => x.id === f.producto);
     const cantidad = parseNum(f.cantidad) || 0, precio = pesosANumero(f.precio) || 0;
-    const costo = p && cantidad > 0 ? valuar(p.movimientos, "peps", cantidad).simuladas.reduce((s, u) => s + u.cantidad * u.costo, 0) : 0;
+    const costo = p && cantidad > 0 ? valuar(p.movimientos, "ultimo", cantidad).simuladas.reduce((s, u) => s + u.cantidad * u.costo, 0) : 0;
     return { ...f, cantidad, precio, costo, hay: disponibles.get(f.producto) ?? 0, total: cantidad * precio };
   });
   const total = calculadas.reduce((s, f) => s + f.total, 0), costo = calculadas.reduce((s, f) => s + f.costo, 0);
@@ -79,10 +79,10 @@ export function VentasView({ ventas, stock, puedeEscribir, hoy }: { ventas: Vent
   const vendido = validas.reduce((s, v) => s + v.total, 0), costoVendido = validas.reduce((s, v) => s + (costos.get(v.id) ?? 0), 0);
   return (
     <>
-      <PageHeader title="Ventas" subtitle="Cada venta descuenta stock. El costo se calcula por PEPS: sale primero lo que compraste primero." />
+      <PageHeader title="Ventas" subtitle="Cada venta descuenta stock. El costo se calcula con el último precio de compra." />
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat i={0} tone="blue" label="Vendido sin IVA" value={formatARS(vendido)} hint={`${validas.length} ${validas.length === 1 ? "venta" : "ventas"}`} />
-        <Stat i={1} label="Costo de lo vendido" value={formatARS(costoVendido)} hint="Método PEPS" />
+        <Stat i={1} label="Costo de lo vendido" value={formatARS(costoVendido)} hint="Al último precio de compra" />
         <Stat i={2} tone={vendido - costoVendido < 0 ? "red" : "green"} label="Ganancia bruta" value={formatARS(vendido - costoVendido)} />
       </div>
 
@@ -110,7 +110,7 @@ export function VentasView({ ventas, stock, puedeEscribir, hoy }: { ventas: Vent
           ))}
           <button type="button" onClick={() => setFilas([...filas, VACIA])} className={btnGhost + " h-8 bg-white text-xs"}><Plus className="size-3.5" /> Agregar producto</button>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line pt-3 text-sm tabular-nums">
-            <span>Total <b>{formatARS(total)}</b></span><span className="text-ink-60">Costo PEPS {formatARS(costo)}</span>
+            <span>Total <b>{formatARS(total)}</b></span><span className="text-ink-60">Costo {formatARS(costo)}</span>
             <span className={cn("font-medium", total - costo < 0 ? "text-[#c0392b]" : "text-[#15803d]")}>Ganancia {formatARS(total - costo)}</span>
             <button type="submit" disabled={!valida || pending} className={btnPrimary + " ml-auto disabled:opacity-50"}>{pending ? "Registrando…" : "Registrar venta"}</button>
           </div>
@@ -122,7 +122,7 @@ export function VentasView({ ventas, stock, puedeEscribir, hoy }: { ventas: Vent
       ) : (
         <section aria-label="Ventas registradas" className="overflow-x-auto rounded-card bg-wash p-2">
           <table className="w-full min-w-[820px]">
-            <thead><tr><th className={th}>N°</th><th className={th}>Fecha</th><th className={th}>Cliente</th><th className={th}>Productos</th><th className={cab}>Total</th><th className={cab}>Costo PEPS</th><th className={cab}>Ganancia</th><th /></tr></thead>
+            <thead><tr><th className={th}>N°</th><th className={th}>Fecha</th><th className={th}>Cliente</th><th className={th}>Productos</th><th className={cab}>Total</th><th className={cab}>Costo</th><th className={cab}>Ganancia</th><th /></tr></thead>
             <tbody>{ventas.map((v) => (
               <tr key={v.id} className={cn("border-t border-line", v.anulada && "text-ink-40 line-through")}>
                 <td className={td}>#{String(v.numero).padStart(5, "0")}</td><td className={td}>{fechaCorta(v.fecha)}</td><td className={td}>{v.cliente ?? "—"}</td>

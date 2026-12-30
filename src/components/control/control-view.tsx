@@ -24,6 +24,10 @@ export type Control = {
   desde?: string;
   /** Falladas que el proveedor ya repuso (reposición parcial). */
   repuestas?: number;
+  /** Repuestas que llegaron y todavía no pasaron el control. */
+  porRevisar?: number; fletePorUnidad?: number;
+  /** Esta tarjeta es el control de una reposición, no de la compra original. */
+  reposicion?: boolean;
 };
 export type Empresa = { nombre: string; cuit: string | null; domicilio: string | null; telefono: string | null };
 const cant = (n: number) => formatNum(n, n % 1 ? 2 : 0);
@@ -87,7 +91,7 @@ function Lote({ lote, onListo }: { lote: Control[]; onListo: () => void }) {
     setError(null);
     const fotos = lote.flatMap((c) => { const el = document.querySelector(`[data-control="${c.id}"]`); return el ? [foto(el, `${cant(c.cantidad)} × ${c.producto}`)] : []; });
     for (const c of lote) {
-      const r = await controlarItem(c.id, conFalla ? 0 : c.cantidad, conFalla ? motivo : "", fecha, fecha < (c.desde ?? "") ? nota : "");
+      const r = await controlarItem(c.id, conFalla ? 0 : c.cantidad, conFalla ? motivo : "", fecha, fecha < (c.desde ?? "") ? nota : "", c.reposicion);
       if (!r.ok) { setError(`${c.producto}: ${r.error}`); router.refresh(); return; }
     }
     await lanzar(conFalla ? "/reclamos" : "/stock", fotos);
@@ -135,7 +139,7 @@ function PorControlar({ c, puedeEscribir, marcado, onMarcar }: { c: Control; pue
     const mal = Math.round((c.cantidad - aprobadas) * 1000) / 1000;
     const alStock = tarjeta && aprobadas > 0 ? foto(tarjeta, `${cant(aprobadas)} × ${c.producto}`) : null;
     const aReclamo = tarjeta && mal > 0 ? foto(tarjeta, `${cant(mal)} × ${c.producto}`) : null;
-    const r = await controlarItem(c.id, aprobadas, texto, fecha, fecha < desde ? nota : "");
+    const r = await controlarItem(c.id, aprobadas, texto, fecha, fecha < desde ? nota : "", c.reposicion);
     if (!r.ok) { setError(r.error); return; }
     await Promise.all([alStock && lanzar("/stock", [alStock]), aReclamo && lanzar("/reclamos", [aReclamo])]);
     router.refresh();
@@ -148,7 +152,7 @@ function PorControlar({ c, puedeEscribir, marcado, onMarcar }: { c: Control; pue
         <span className="grid size-11 flex-none place-items-center rounded-xl bg-wash text-lg font-semibold tabular-nums">{cant(c.cantidad)}</span>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{c.producto}{c.color && <span className="font-normal text-ink-60"> · {c.color}</span>}</p>
-          <p className="text-xs text-ink-40">Pedido {nro(c.numero)} · {c.proveedor}</p>
+          <p className="text-xs text-ink-40">Pedido {nro(c.numero)} · {c.proveedor}{c.reposicion && <span className="font-semibold text-[#b45309]"> · Reposición de un reclamo</span>}</p>
         </div>
         {puedeEscribir && <div className="flex gap-2">
           <motion.button type="button" whileTap={{ scale: 0.94 }} disabled={pending} aria-expanded={aStock} onClick={() => { setAStock((v) => !v); setFallas(false); }}

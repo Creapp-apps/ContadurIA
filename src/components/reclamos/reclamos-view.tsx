@@ -31,7 +31,7 @@ const fechaCorta = (f: string) => f.split("-").reverse().join("/");
 const dias = (desde: string, hasta: string) => Math.round((Date.parse(hasta) - Date.parse(desde)) / 86_400_000);
 const hace = (n: number) => (n === 0 ? "de hoy" : n === 1 ? "hace 1 día" : `hace ${n} días`);
 const RESORTE = { type: "spring", stiffness: 380, damping: 28 } as const;
-const CERRADO: Record<string, string> = { repuesto: "Repuesto y cargado al stock", reintegrado: "Devolvieron la plata", perdida: "Pérdida" };
+const CERRADO: Record<string, string> = { repuesto: "Repuesto y controlado", reintegrado: "Devolvieron la plata", perdida: "Pérdida" };
 
 export function ReclamosView({ reclamos, hoy, puedeEscribir, empresa }: { reclamos: ReclamoVista[]; hoy: string; puedeEscribir: boolean; empresa: Empresa }) {
   const [vista, setVista] = useState<"abiertos" | "cerrados">("abiertos");
@@ -182,15 +182,16 @@ function Reclamo({ c, hoy, puedeEscribir, marcado, bloqueado, onMarcar, onInform
           <p className="truncate font-semibold">{c.producto} <Badge tone={c.reclamo === "repuesto" || c.reclamo === "reintegrado" ? "green" : "red"}>{abierto ? "No vendible" : CERRADO[c.reclamo!]}</Badge></p>
           {(c.motivo ?? "").split(SEPARADOR).map((m, i) => <p key={i} className="text-sm">{m}</p>)}
           <p className="text-xs text-ink-40"><Link href={`/pedidos/${c.pedidoId}`} className="underline">Orden {nro(c.numero)}</Link> · {c.proveedor} · {formatPesos(c.precio * c.rechazadas)}{abierto && !!c.repuestas && <span className="font-semibold text-[#15803d]"> · ya repusieron {cant(c.repuestas)}</span>}</p>
+          {abierto && !!c.porRevisar && <p className="text-xs font-semibold text-[#b45309]">{cant(c.porRevisar)} repuestas esperan <Link href="/control" className="underline">control de calidad</Link>. Controlalas antes de cerrar de otra forma.</p>}
           <p className="text-xs text-ink-60">Reclamado el {fechaCorta(c.fecha)} · {abierto ? hace(dias(c.fecha, hoy)) : c.resuelto ? `cerrado el ${fechaCorta(c.resuelto)}` : "cerrado"}{c.nota && ` · ${c.nota}`}</p>
         </div>
         {abierto && <div className="flex flex-wrap gap-2">
           <button type="button" onClick={onInforme} className={btnGhost + " bg-white"}><FileWarning className="size-4" /> Informe</button>
           {puedeEscribir && <>
-            {!c.repuestas && <button type="button" aria-expanded={!!filas} onClick={() => { setCierre(null); setFilas((f) => (f ? null : leerFallas(c.motivo ?? "", c.rechazadas))); }} className={btnGhost + " bg-white"}><Pencil className="size-4" /> Editar</button>}
-            <button type="button" disabled={pending} aria-expanded={cierre === "repuesto"} onClick={() => elegir("repuesto")} className={btnGhost + " bg-white"}><RefreshCcw className="size-4" /> Me lo repusieron</button>
-            <button type="button" disabled={pending} aria-expanded={cierre === "reintegrado"} onClick={() => elegir("reintegrado")} className={btnGhost + " bg-white"}><Undo2 className="size-4" /> Me devolvieron la plata</button>
-            <button type="button" disabled={pending} aria-expanded={cierre === "perdida"} onClick={() => elegir("perdida")} className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#c0392b] px-3 text-sm font-semibold text-white hover:bg-[#a93226] disabled:opacity-60"><Ban className="size-4" /> Pérdida</button>
+            {!c.repuestas && !c.porRevisar && <button type="button" aria-expanded={!!filas} onClick={() => { setCierre(null); setFilas((f) => (f ? null : leerFallas(c.motivo ?? "", c.rechazadas))); }} className={btnGhost + " bg-white"}><Pencil className="size-4" /> Editar</button>}
+            {c.rechazadas > (c.porRevisar ?? 0) && <button type="button" disabled={pending} aria-expanded={cierre === "repuesto"} onClick={() => elegir("repuesto")} className={btnGhost + " bg-white"}><RefreshCcw className="size-4" /> Me lo repusieron</button>}
+            {!c.porRevisar && <button type="button" disabled={pending} aria-expanded={cierre === "reintegrado"} onClick={() => elegir("reintegrado")} className={btnGhost + " bg-white"}><Undo2 className="size-4" /> Me devolvieron la plata</button>}
+            {!c.porRevisar && <button type="button" disabled={pending} aria-expanded={cierre === "perdida"} onClick={() => elegir("perdida")} className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#c0392b] px-3 text-sm font-semibold text-white hover:bg-[#a93226] disabled:opacity-60"><Ban className="size-4" /> Pérdida</button>}
           </>}
         </div>}
       </div>
@@ -215,7 +216,7 @@ function Reclamo({ c, hoy, puedeEscribir, marcado, bloqueado, onMarcar, onInform
         )}
       </AnimatePresence>
       <AnimatePresence initial={false}>
-        {abierto && cierre && <Cierre key={cierre} id={c.id} resultado={cierre} unidades={c.rechazadas} producto={c.producto} importe={c.precio * c.rechazadas} onCancel={() => setCierre(null)} onDone={() => { setCierre(null); router.refresh(); }} />}
+        {abierto && cierre && <Cierre key={cierre} id={c.id} resultado={cierre} unidades={c.rechazadas - (c.porRevisar ?? 0)} producto={c.producto} importe={c.precio * c.rechazadas} flete={(c.fletePorUnidad ?? 0) * c.rechazadas} onCancel={() => setCierre(null)} onDone={() => { setCierre(null); router.refresh(); }} />}
       </AnimatePresence>
       {error && <p role="alert" className="mt-2 text-xs text-[#c0392b]">{error}</p>}
       <Seguimiento r={c} puedeEscribir={puedeEscribir} />

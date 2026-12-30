@@ -5,7 +5,7 @@ export type LineaCompra = { producto: string; cantidad: number; bruto: number; n
 export const ivaContenido = (bruto: number, alicuota: number, recuperable: boolean) =>
   recuperable || !(alicuota > 0) ? 0 : Math.round((bruto - (bruto * 100) / (100 + alicuota)) * 100) / 100;
 import { perdidaDe } from "./reclamos";
-export type Reclamo = { pedidoId: string; producto: string; unidades: number; importe: number; estado: "abierto" | "repuesto" | "reintegrado" | "perdida"; motivo: string; devuelto: number | null; envio: number };
+export type Reclamo = { pedidoId: string; producto: string; unidades: number; importe: number; estado: "abierto" | "repuesto" | "reintegrado" | "perdida"; motivo: string; devuelto: number | null; flete?: number; envio: number };
 export type PedidoInforme = {
   id: string; numero: number; fecha: string; estado: "confirmado" | "en_camino" | "recibido"; proveedorId: string; proveedor: string;
   total: number; envio: number; otros: number; pagado: number; items: LineaCompra[]; reclamos: Reclamo[]; controladas: number;

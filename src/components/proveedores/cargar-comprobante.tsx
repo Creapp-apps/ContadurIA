@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 import { Camera, Check, FileUp, Plus, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { prepararSubida, registrarDocumento } from "@/app/(app)/proveedores/archivos-actions";
-import { guardarComprobante } from "@/app/(app)/proveedores/comprobantes-actions";
+import { deudaDePedidos, guardarComprobante } from "@/app/(app)/proveedores/comprobantes-actions";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/ui/date-picker";
 import { btnGhost, btnPrimary } from "@/components/ui/page";
@@ -111,11 +111,20 @@ export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: 
   const [destino, setDestino] = useState<Destino | null>(null);
   const [aceptado, setAceptado] = useState(false);
   const [aceptadoEn, setAceptadoEn] = useState<string | null>(null); // proveedor para el que se confirmó la diferencia
+  const [impagos, setImpagos] = useState<{ prov: string; lista: { pedido: string; monto: number }[] }>({ prov: "", lista: [] });
+  const [otraCompraDe, setOtraCompraDe] = useState<string | null>(null); // proveedor para el que se confirmó
   const [fin, setFin] = useState<{ nuevo: boolean; aviso: string | null } | null>(null);
   const foto = useRef<HTMLInputElement>(null);
   const elegir = useRef<HTMLInputElement>(null);
 
   useEffect(() => () => { if (vista) URL.revokeObjectURL(vista); }, [vista]);
+  const provForm = form?.proveedorId ?? "";
+  useEffect(() => {
+    if (!provForm) return;
+    let vivo = true;
+    void deudaDePedidos(provForm).then((lista) => { if (vivo) setImpagos({ prov: provForm, lista }); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [provForm]);
   useEffect(() => { onSucio(!!archivo && !fin); }, [archivo, fin, onSucio]);
 
   async function leer(original: File) {
@@ -149,6 +158,9 @@ export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: 
   const cruzado = !!elegido && otroEmisor(destino?.emisor.cuit ?? null, elegido.cuit);
   const bloqueado = (destino?.control === "no_coincide" && !aceptado) || (cruzado && aceptadoEn !== elegido?.id);
 
+  const yaDeben = impagos.prov === provForm ? impagos.lista : [];
+  const otraCompra = !!provForm && otraCompraDe === provForm;
+
   async function guardar() {
     if (!form || !archivo || bloqueado) return;
     setError(null);
@@ -171,6 +183,7 @@ export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: 
         cantidad: aNumero(i.cantidad), precio_unitario: aNumero(i.precio_unitario), alicuota_iva: aNumero(i.alicuota_iva), importe: aNumero(i.importe),
       })),
       generar_deuda: puedeDeber && form.deuda,
+      otra_compra: otraCompra,
     }).catch(() => ({ ok: false as const, error: "Falló la conexión. Antes de reintentar, fijate si el comprobante quedó cargado." }));
     if (!r.ok) { setError(r.error); setGuardando(false); return; }
     await onGuardado?.({ comprobanteId: r.comprobanteId, proveedorId: r.proveedorId, tipo: form.tipo });
@@ -310,8 +323,17 @@ export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: 
                 </ul>
               )}
 
+              {form.tipo === "nota_credito" && <p role="status" className="rounded-xl bg-wash p-3 text-sm">Al guardar, baja la deuda pendiente con este proveedor. Lo que sobre queda en <b>Cuentas corrientes → Saldos</b>.</p>}
               {form.tipo !== "nota_credito" && form.tipo !== "presupuesto" && (
                 <Checkbox checked={form.deuda} onChange={(v) => set({ deuda: v })} label="Falta pagarlo: agregar la deuda en Pagos" />
+              )}
+              {form.deuda && form.tipo !== "nota_credito" && form.tipo !== "presupuesto" && yaDeben.length > 0 && (
+                <motion.div role="alert" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="space-y-2 rounded-xl border border-[#d97706] bg-[#fef3c7] p-3 text-sm text-[#92400e]">
+                  <p className="flex gap-2 font-semibold"><TriangleAlert className="mt-0.5 size-4 flex-none" /> Esa deuda puede estar ya cargada</p>
+                  <ul className="list-disc pl-8">{yaDeben.map((d) => <li key={d.pedido}>{d.pedido}: {formatPesos(d.monto)} pendientes en Pagos</li>)}</ul>
+                  <p>Si esta factura es de uno de esos pedidos, destildá «Falta pagarlo».</p>
+                  <Checkbox className="items-center gap-2" checked={otraCompra} onChange={(v) => setOtraCompraDe(v ? provForm : null)} label="Es otra compra: sumar la deuda igual" />
+                </motion.div>
               )}
             </>
           )}

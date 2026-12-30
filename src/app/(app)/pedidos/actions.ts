@@ -1,4 +1,5 @@
 "use server";
+import { reglaDolar, type ReglaDolar } from "@/lib/regla-dolar";
 import { DESPACHO_ANTES, despachoInvalido, hoyAR } from "@/lib/fechas";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -264,7 +265,8 @@ export async function recibirPedido(id: string, recibido: Record<string, number>
   const { error } = await ctx.supabase.rpc("recibir_pedido", { p_pedido: id, p_recibido: p.data });
   if (error) return { ok: false, error: error.message.length < 160 ? error.message : "No pudimos recibir el pedido." };
   // La base anota hoy; si llegó otro día, manda lo que se cargó.
-  await ctx.supabase.from("pedidos_compra").update({ fecha_recepcion: f.data, ...(rara ? { correccion: nota, correcciones: previo.correcciones + 1 } : {}) }).eq("id", id);
+  const { error: errorFecha } = await ctx.supabase.from("pedidos_compra").update({ fecha_recepcion: f.data, ...(rara ? { correccion: nota, correcciones: previo.correcciones + 1 } : {}) }).eq("id", id);
+  if (errorFecha) return { ok: false, error: "El pedido quedó recibido, pero con la fecha de hoy: corregila desde «Ver»." };
   revalidatePath("/pedidos"); revalidatePath("/pipeline"); revalidatePath(`/pedidos/${id}`); revalidatePath("/stock"); revalidatePath("/pagos"); revalidatePath("/costos");
   return { ok: true };
 }
@@ -275,7 +277,7 @@ export type OrdenImprimible = {
   proveedor: { nombre: string; cuit: string | null; direccion: string | null; telefono: string | null; email: string | null };
   items: { codigo: string; descripcion: string; color: string; cantidad: number; precio: number; subtotal: number }[];
   /** En "USD", precios, subtotal e IVA van en dólares; envío, otros e impuestos en pesos. `total` es solo mercadería + IVA. */
-  moneda: "ARS" | "USD";
+  moneda: "ARS" | "USD"; dolar: ReglaDolar;
   subtotal: number; iva: number; envio: number; otros: number; impuestos: number; total: number;
 };
 
@@ -283,7 +285,7 @@ export type OrdenImprimible = {
 export async function datosOrden(id: string): Promise<OrdenImprimible | null> {
   const ctx = await getContext();
   const [{ data: p }, { data: items }, { data: org }] = await Promise.all([
-    ctx.supabase.from("pedidos_compra").select("*, proveedores(nombre, cuit, direccion, telefono, email)").eq("id", id).maybeSingle(),
+    ctx.supabase.from("pedidos_compra").select("*, proveedores(nombre, cuit, direccion, telefono, email, dolar_tipo, dolar_acordado)").eq("id", id).maybeSingle(),
     ctx.supabase.from("pedido_items").select("*").eq("pedido_id", id).order("id"),
     ctx.supabase.from("organizations").select("nombre, razon_social, cuit, domicilio, telefono").eq("id", ctx.orgId).maybeSingle(),
   ]);
@@ -303,7 +305,7 @@ export async function datosOrden(id: string): Promise<OrdenImprimible | null> {
   return {
     numero: p.numero, fecha: p.fecha, observaciones: p.observaciones,
     empresa: { nombre: org?.razon_social || org?.nombre || ctx.orgNombre, cuit: org?.cuit ?? null, domicilio: org?.domicilio ?? null, telefono: org?.telefono ?? null },
-    proveedor: p.proveedores,
+    proveedor: p.proveedores, dolar: reglaDolar(p.proveedores),
     items: lineas,
     subtotal: neto, iva: Math.round((subtotal - neto) * 100) / 100, envio, otros, impuestos, moneda: usd ? "USD" : "ARS", total: Math.round((usd ? subtotal : subtotal + envio + otros + impuestos) * 100) / 100,
   };

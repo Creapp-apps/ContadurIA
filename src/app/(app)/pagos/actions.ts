@@ -43,6 +43,8 @@ export async function crearPago(payload: unknown): Promise<Res> {
 export async function anularPago(id: string): Promise<Res> {
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
+  const { data: g } = await ctx.supabase.from("pagos").select("pedido_id").eq("id", id).maybeSingle();
+  if (g?.pedido_id) return { ok: false, error: "Es el saldo de un pedido: la deuda sale de la compra. Para sacarla, anulá o corregí el pedido." };
   const { error } = await ctx.supabase.from("pagos").update({ estado: "anulado" }).eq("id", id).eq("estado", "pendiente");
   if (error) return { ok: false, error: "No pudimos anular el pago." };
   revalidatePath("/pagos");

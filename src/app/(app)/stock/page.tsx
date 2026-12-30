@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { Cargando } from "@/components/shell/cargando";
 import { getContext } from "@/lib/auth";
 import { cargarCapas, todo } from "@/lib/capas";
-import { perdidaDe } from "@/lib/reclamos";
+import { fletePorUnidad, perdidaDe } from "@/lib/reclamos";
 import { valuar } from "@/lib/valuacion";
 import type { Fallado } from "@/components/stock/no-vendible";
 import { StockView, type Compra, type FilaStock } from "@/components/stock/stock-view";
@@ -18,7 +18,7 @@ async function Datos() {
     todo((d) => supabase.from("pedidos_compra").select("numero, total, pagos(monto, estado)").neq("estado", "anulado").order("id").range(d, d + 999)),
     todo((d) => supabase.from("movimientos_stock").select("producto_id, cantidad").eq("tipo", "venta").order("id").range(d, d + 999)),
     todo((d) => supabase.from("controles_calidad")
-      .select("id, descripcion, rechazadas, repuestas, en_fallado, motivo, reclamo, reintegro_monto, envio_devolucion, pedido_id, pedidos_compra(numero, estado, proveedores(nombre)), pedido_items(precio_unitario, color), reclamo_salidas(id, tipo, cantidad, monto, fecha, nota)")
+      .select("id, descripcion, rechazadas, repuestas, en_fallado, motivo, reclamo, reintegro_monto, envio_devolucion, pedido_id, pedidos_compra(numero, estado, envio_proveedor, proveedores(nombre), pedido_items(cantidad, cantidad_recibida)), pedido_items(precio_unitario, color), reclamo_salidas(id, tipo, cantidad, monto, fecha, nota)")
       .not("reclamo", "is", null).order("id").range(d, d + 999)),
     todo((d) => supabase.from("venta_items").select("cantidad, precio_unitario, ventas!inner(anulada_at), productos!inner(liquidacion)")
       .eq("productos.liquidacion", true).is("ventas.anulada_at", null).order("id").range(d, d + 999)),
@@ -28,7 +28,7 @@ async function Datos() {
   const fallados: Fallado[] = controles.filter((c) => c.pedidos_compra && c.pedidos_compra.estado !== "anulado").flatMap((c) => {
     const salidas = c.reclamo_salidas.map((s) => ({ id: s.id, tipo: s.tipo, cantidad: Number(s.cantidad), monto: Number(s.monto), fecha: s.fecha, nota: s.nota })).sort((a, b) => b.fecha.localeCompare(a.fecha));
     const pendientes = Number(c.rechazadas) - Number(c.repuestas), enCasa = Number(c.en_fallado);
-    const perdido = perdidaDe({ estado: c.reclamo, importe: pendientes * Number(c.pedido_items?.precio_unitario ?? 0), devuelto: c.reintegro_monto == null ? null : Number(c.reintegro_monto), envio: Number(c.envio_devolucion) });
+    const perdido = perdidaDe({ estado: c.reclamo, importe: pendientes * Number(c.pedido_items?.precio_unitario ?? 0), devuelto: c.reintegro_monto == null ? null : Number(c.reintegro_monto), envio: Number(c.envio_devolucion), flete: pendientes * fletePorUnidad(Number(c.pedidos_compra!.envio_proveedor), c.pedidos_compra!.pedido_items) });
     const base = { id: c.id, producto: c.descripcion, color: c.pedido_items?.color ?? null, numero: c.pedidos_compra!.numero, pedidoId: c.pedido_id, proveedor: c.pedidos_compra!.proveedores?.nombre ?? "Proveedor", motivo: c.motivo };
     return [
       ...(c.reclamo === "abierto" ? [{ ...base, clave: `${c.id}-r`, unidades: pendientes, quedan: 0, enReclamo: true, salidas: [], perdido }] : []),
@@ -44,10 +44,10 @@ async function Datos() {
     const saldo = Number(p.total) - p.pagos.filter((g) => g.estado === "pagado").reduce((s, g) => s + Number(g.monto), 0);
     if (saldo > 0.01) debe.set(p.numero, Math.min(1, saldo / Number(p.total)));
   }
-  // De lo que sigue en stock (PEPS: primero sale lo más viejo), cuánto viene de compras sin terminar de pagar.
+  // De lo que sigue en stock (valuado al último precio de compra), cuánto viene de compras sin terminar de pagar.
   const sinPagar = new Map<string, { unidades: number; valor: number }>();
   for (const p of capas) {
-    for (const c of valuar(p.movimientos, "peps").capas) {
+    for (const c of valuar(p.movimientos, "ultimo").capas) {
       const parte = c.orden == null ? 0 : debe.get(c.orden) ?? 0;
       if (!parte) continue;
       const previo = sinPagar.get(p.id) ?? { unidades: 0, valor: 0 };

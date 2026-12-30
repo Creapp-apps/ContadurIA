@@ -12,6 +12,7 @@ async function Datos() {
   ]);
   const reglas = new Map((provs ?? []).map((p) => [p.id, reglaDolar(p)]));
   const filas = (pagos ?? []).map((p) => ({
+    deOrden: !!p.pedido_id,
     dolar: reglas.get(p.proveedor_id!) ?? reglaDolar(),
     id: p.id!, proveedor: p.proveedor_nombre ?? "—", comprobante: p.comprobante, monto: Number(p.monto), vencimiento: p.fecha_vencimiento!,
     estado: p.estado!, medio: p.medio, fecha_pago: p.fecha_pago, dias: Number(p.dias ?? 0),

@@ -1,4 +1,5 @@
 import type { OrdenImprimible } from "@/app/(app)/pedidos/actions";
+import { leyendaDolar } from "@/lib/orden-texto";
 import { fechaLarga } from "@/lib/format";
 import { formatPesos } from "@/lib/pesos";
 import { formatUsd } from "@/lib/use-dolar";
@@ -53,6 +54,6 @@ export async function descargarOrden(o: OrdenImprimible) {
   const enPesos = o.envio + o.otros + o.impuestos;
   doc.text("TOTAL", ancho - 220, y); doc.text(usd ? formatUsd(o.total) + (enPesos > 0 ? ` + ${formatPesos(enPesos)}` : "") : formatPesos(o.total), ancho - m, y, { align: "right" });
   doc.setFontSize(9); doc.setTextColor(90);
-  bloque(m, y + 30, [o.iva > 0 ? "Precios sin IVA." : "Precios finales.", usd ? "Precios en dólares, a pagar en pesos al dólar blue vendedor del día de pago." : null, o.observaciones && `Observaciones: ${o.observaciones}`, "Por favor, confirmar precios y disponibilidad. Documento no válido como factura."]);
+  bloque(m, y + 30, [o.iva > 0 ? "Precios sin IVA." : "Precios finales.", usd ? leyendaDolar(o.dolar) : null, o.observaciones && `Observaciones: ${o.observaciones}`, "Por favor, confirmar precios y disponibilidad. Documento no válido como factura."]);
   doc.save(`orden-de-pedido-${numero}.pdf`);
 }

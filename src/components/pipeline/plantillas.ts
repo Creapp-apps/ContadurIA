@@ -1,12 +1,12 @@
 import { formatPesos } from "@/lib/pesos";
 
-export type DatosMensaje = { numero: number; contacto: string; empresa: string; total: number; items: string[] };
+export type DatosMensaje = { numero: number; contacto: string; empresa: string; total: number; items: string[]; totalTexto?: string };
 
 const hola = (d: DatosMensaje) => `¡Hola${d.contacto ? ` ${d.contacto}` : ""}! 👋 Te escribo de *${d.empresa}*.`;
 const pedido = (d: DatosMensaje) => `pedido *#${String(d.numero).padStart(5, "0")}*`;
 
 export const PLANTILLAS: readonly { id: string; titulo: string; texto: (d: DatosMensaje) => string }[] = [
-  { id: "pedido", titulo: "📋 Enviar el pedido", texto: (d) => `${hola(d)}\nTe paso el ${pedido(d)}:\n\n${d.items.map((i) => `📦 ${i}`).join("\n")}\n\n💰 Total: ${formatPesos(d.total)}\n\n¿Me confirmás stock y precios? 🙏` },
+  { id: "pedido", titulo: "📋 Enviar el pedido", texto: (d) => `${hola(d)}\nTe paso el ${pedido(d)}:\n\n${d.items.map((i) => `📦 ${i}`).join("\n")}\n\n💰 Total: ${d.totalTexto ?? formatPesos(d.total)}\n\n¿Me confirmás stock y precios? 🙏` },
   { id: "envio", titulo: "🚚 Consultar envío", texto: (d) => `${hola(d)}\nPor el ${pedido(d)}: 🚚\n\n• ¿Cuánto sale el envío?\n• ¿Por qué transporte sale?\n• ¿Qué día lo podés despachar? 📅` },
   { id: "costos", titulo: "💰 Revisar costos", texto: (d) => `${hola(d)}\nEstoy revisando el ${pedido(d)} (${formatPesos(d.total)}) 🧾\n\n¿Los precios siguen vigentes? ¿Hay algún otro cargo que tenga que sumar? 🤔` },
   { id: "ok", titulo: "✅ Confirmar y pedir despacho", texto: (d) => `${hola(d)}\n✅ Confirmamos el ${pedido(d)} por ${formatPesos(d.total)}.\n\nCuando lo despaches avisame, así lo marco en camino 🚚 ¡Gracias! 🙌` },

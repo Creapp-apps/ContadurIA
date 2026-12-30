@@ -10,14 +10,15 @@ export type Movimiento = {
   saldo: number;
 };
 type Pedido = { id: string; numero: number; fecha: string; total: number; estado: string; proveedor_id: string };
-type Pago = { id: string; proveedor_id: string; pedido_id: string | null; comprobante: string | null; monto: number; estado: string; fecha_pago: string | null; fecha_vencimiento: string | null; observaciones: string | null };
+type Pago = { id: string; proveedor_id: string; pedido_id: string | null; comprobante: string | null; monto: number; estado: string; fecha_pago: string | null; fecha_vencimiento: string | null; observaciones: string | null; nota_credito_id?: string | null };
+export type Nota = { id: string; proveedor_id: string; nombre: string; total: number; fecha: string };
 type Factura = { id: string; nombre: string; total: number };
 type Devolucion = { id: string; pedido_id: string; descripcion: string; monto: number; fecha: string; medio: string | null };
 
 export const DESCUENTO = "Descuento en otra compra";
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-export function armarCuenta(pedidos: Pedido[], pagos: Pago[], facturas: Factura[], vinculos: { pedido_id: string; comprobante_id: string }[], devoluciones: Devolucion[], cierres: Cierre[], formato: (n: number) => string): Movimiento[] {
+export function armarCuenta(pedidos: Pedido[], pagos: Pago[], facturas: Factura[], vinculos: { pedido_id: string; comprobante_id: string }[], devoluciones: Devolucion[], cierres: Cierre[], formato: (n: number) => string, notas: Nota[] = []): Movimiento[] {
   const porId = new Map(pedidos.map((p) => [p.id, p]));
   const vigentes = pedidos.filter((p) => p.estado !== "anulado");
   const mapa = grupos(vigentes, facturas, vinculos);
@@ -39,19 +40,45 @@ export function armarCuenta(pedidos: Pedido[], pagos: Pago[], facturas: Factura[
     const base = { proveedorId: g.proveedor_id, orden: p?.numero ?? null, pedidoId: p?.id ?? null };
     // Un gasto cargado a mano (sin orden) es deuda desde que se carga; lo pendiente de una orden ya está en la compra.
     if (!g.pedido_id && g.estado !== "anulado") filas.push({ ...base, id: `g-${g.id}`, fecha: g.fecha_vencimiento ?? g.fecha_pago ?? "", tipo: "gasto", detalle: g.comprobante || "Gasto sin orden", debe: Number(g.monto), haber: 0, factura: null });
-    if (g.estado === "pagado") filas.push({ ...base, id: `p-${g.id}`, fecha: g.fecha_pago ?? "", tipo: "pago", detalle: `Pago${g.observaciones ? ` · ${g.observaciones}` : ""}${p?.estado === "anulado" ? " (orden anulada)" : ""}`, debe: 0, haber: Number(g.monto), factura: p ? factura(p.id) : null });
+    // Lo descontado con una nota de crédito ya cuenta en la fila de la nota.
+    if (g.estado === "pagado" && !g.nota_credito_id) filas.push({ ...base, id: `p-${g.id}`, fecha: g.fecha_pago ?? "", tipo: "pago", detalle: `Pago${g.observaciones ? ` · ${g.observaciones}` : ""}${p?.estado === "anulado" ? " (orden anulada)" : ""}`, debe: 0, haber: Number(g.monto), factura: p ? factura(p.id) : null });
   }
   for (const d of devoluciones) {
     const p = porId.get(d.pedido_id);
-    if (!p || p.estado === "anulado") continue;
+    if (!p) continue;
+    if (p.estado === "anulado") {
+      // La compra ya no está y el pago queda a favor: lo que devolvieron en plata hay que descontarlo de ese favor.
+      if (d.medio !== DESCUENTO) filas.push({ id: `d-${d.id}`, proveedorId: p.proveedor_id, fecha: d.fecha, orden: p.numero, pedidoId: p.id, tipo: "devolucion", detalle: `Te devolvieron ${formato(d.monto)} por ${d.descripcion} (orden anulada)`, debe: d.monto, haber: 0, factura: null });
+      continue;
+    }
     // Si vuelve como descuento queda a favor; si devolvieron la plata, entra y sale: no cambia el saldo.
     const aFavor = d.medio === DESCUENTO;
     filas.push({ id: `d-${d.id}`, proveedorId: p.proveedor_id, fecha: d.fecha, orden: p.numero, pedidoId: p.id, tipo: aFavor ? "credito" : "devolucion",
       detalle: aFavor ? `Descuento a favor por ${d.descripcion}` : `Te devolvieron ${formato(d.monto)} por ${d.descripcion}${d.medio ? ` (${d.medio.toLowerCase()})` : ""}`, debe: 0, haber: aFavor ? d.monto : 0, factura: null });
   }
 
+  for (const n of notas) filas.push({ id: `n-${n.id}`, proveedorId: n.proveedor_id, fecha: n.fecha, orden: null, pedidoId: null, tipo: "credito", detalle: n.nombre, debe: 0, haber: n.total, factura: null });
+
   const orden = { compra: 0, gasto: 1, pago: 2, credito: 3, devolucion: 4 };
   const saldos = new Map<string, number>();
   return filas.sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.orden ?? 0) - (b.orden ?? 0) || orden[a.tipo] - orden[b.tipo])
     .map((f) => { const saldo = r2((saldos.get(f.proveedorId) ?? 0) + f.debe - f.haber); saldos.set(f.proveedorId, saldo); return { ...f, saldo }; });
+}
+
+export type MovimientoSaldo = { id: string; proveedorId: string; fecha: string; detalle: string; monto: number; notaId: string; disponible: number };
+
+/** Cada nota de crédito suma saldo y cada descuento lo usa. `disponible` es lo que queda del proveedor después de cada movimiento. */
+export function armarSaldos(notas: Nota[], pagos: Pago[], pedidos: Pedido[]): MovimientoSaldo[] {
+  const porId = new Map(pedidos.map((p) => [p.id, p]));
+  const filas = [
+    ...notas.map((n) => ({ id: `n-${n.id}`, proveedorId: n.proveedor_id, fecha: n.fecha, detalle: n.nombre, monto: n.total, notaId: n.id })),
+    ...pagos.filter((g) => g.nota_credito_id && g.estado === "pagado" && porId.get(g.pedido_id ?? "")?.estado !== "anulado").map((g) => {
+      const p = porId.get(g.pedido_id ?? "");
+      return { id: `a-${g.id}`, proveedorId: g.proveedor_id, fecha: g.fecha_pago ?? "", detalle: p ? `Descontado en la orden #${String(p.numero).padStart(5, "0")}` : `Descontado en ${g.comprobante || "un gasto"}`, monto: -g.monto, notaId: g.nota_credito_id! };
+    }),
+  ];
+  const queda = new Map<string, number>();
+  // Mismo día: primero entra el saldo y después se usa.
+  return filas.sort((a, b) => a.fecha.localeCompare(b.fecha) || Math.sign(b.monto) - Math.sign(a.monto))
+    .map((f) => { const disponible = r2((queda.get(f.proveedorId) ?? 0) + f.monto); queda.set(f.proveedorId, disponible); return { ...f, disponible }; });
 }

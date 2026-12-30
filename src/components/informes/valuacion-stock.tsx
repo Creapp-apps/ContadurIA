@@ -13,6 +13,7 @@ import type { ProductoStock } from "@/lib/capas";
 const cant = (n: number) => formatNum(n, n % 1 ? 2 : 0);
 const der = td + " text-right tabular-nums", cab = th + " text-right";
 const AYUDA: Record<Metodo, string> = {
+  ultimo: "El criterio oficial: todo lo que hay en stock vale lo último que se pagó por ese producto.",
   peps: "Primero entrado, primero salido: sale lo más viejo y en stock queda lo último que compraste.",
   ueps: "Último entrado, primero salido: sale lo más nuevo y en stock queda lo primero que compraste. Las NIIF (NIC 2) no lo admiten: consultalo con tu contador antes de usarlo en un balance.",
   ppp: "Promedio ponderado: cada compra recalcula un costo promedio, y con ese costo sale y queda todo.",

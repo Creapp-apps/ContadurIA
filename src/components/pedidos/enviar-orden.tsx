@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { datosOrden, type OrdenImprimible } from "@/app/(app)/pedidos/actions";
 import { enlaceWhatsApp, numeroWhatsApp, PLANTILLAS } from "@/components/pipeline/plantillas";
 import { btnGhost, btnPrimary } from "@/components/ui/page";
+import { totalOrden } from "@/lib/orden-texto";
 import { descargarOrden } from "./orden-pdf";
 
 /** Mandarle la orden al proveedor sin salir de donde estás. WhatsApp no deja adjuntar por enlace:
@@ -26,7 +27,7 @@ export function EnviarOrden({ id, titulo, onClose }: { id: string; titulo: strin
 
   const pdf = () => { if (orden) void descargarOrden(orden).catch(() => setError("No pudimos generar el PDF.")); };
   const numero = orden ? numeroWhatsApp(orden.proveedor.telefono) : null;
-  const texto = orden && PLANTILLAS[0].texto({ numero: orden.numero, contacto: "", empresa: orden.empresa.nombre, total: orden.total, items: orden.items.map((i) => `${i.cantidad.toLocaleString("es-AR")} × ${i.descripcion}`) });
+  const texto = orden && PLANTILLAS[0].texto({ numero: orden.numero, contacto: "", empresa: orden.empresa.nombre, total: orden.total, totalTexto: totalOrden(orden), items: orden.items.map((i) => `${i.cantidad.toLocaleString("es-AR")} × ${i.descripcion}`) });
 
   return createPortal(
     <div className="fixed inset-0 z-[270] grid place-items-center p-4">

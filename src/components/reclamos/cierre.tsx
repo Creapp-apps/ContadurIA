@@ -29,7 +29,7 @@ function Opciones<T extends string>({ titulo, valor, onChange, opciones, falta }
 }
 
 /** Cómo se cierra un reclamo: la plata, el producto y el envío de la devolución. */
-export function Cierre({ id, resultado, unidades, producto, importe, onCancel, onDone }: { id: string; resultado: Resultado; unidades: number; producto: string; importe: number; onCancel: () => void; onDone: () => void }) {
+export function Cierre({ id, resultado, unidades, producto, importe, flete = 0, onCancel, onDone }: { id: string; resultado: Resultado; unidades: number; producto: string; importe: number; flete?: number; onCancel: () => void; onDone: () => void }) {
   const [destino, setDestino] = useState<"fallado" | "devuelto" | null>(null);
   const [paga, setPaga] = useState<"proveedor" | "yo" | null>(null);
   const [monto, setMonto] = useState(numeroAPesos(importe));
@@ -48,7 +48,7 @@ export function Cierre({ id, resultado, unidades, producto, importe, onCancel, o
   const listo = faltan.length === 0;
   // Recién tras intentar cerrar se marcan en rojo los campos; el aviso de abajo está siempre.
   const marca = (c: CampoCierre) => intentos > 0 && faltan.some((f) => f.campo === c);
-  const perdido = (resultado === "perdida" ? importe : plata && n >= 0 ? Math.max(0, importe - n) : 0) + (devuelvo && costoEnvio > 0 ? costoEnvio : 0);
+  const perdido = (resultado === "perdida" ? importe + flete : plata && n >= 0 ? Math.max(0, importe - n) : 0) + (devuelvo && costoEnvio > 0 ? costoEnvio : 0);
   const num = (v: number) => formatNum(v, v % 1 ? 2 : 0);
   const cant = num(q > 0 && q <= unidades ? q : unidades);
   const guardar = (e: React.FormEvent) => {
@@ -73,7 +73,7 @@ export function Cierre({ id, resultado, unidades, producto, importe, onCancel, o
         </>}
         {repuesto && <div className="space-y-1">
           <label className={cn("block w-44 rounded-lg text-sm font-medium", marca("cantidad") && MARCA)}>¿Cuántas llegaron bien?<input inputMode="decimal" value={llegaron} onChange={(e) => setLlegaron(e.target.value)} className={inputCls + " mt-1 h-9"} /></label>
-          <p className="text-xs text-ink-60">{q > unidades ? `En reclamo hay ${num(unidades)}.` : q > 0 && q < unidades ? `Entran ${num(q)} al stock y ${num(unidades - q)} siguen en reclamo.` : "Entran al stock."}</p>
+          <p className="text-xs text-ink-60">{q > unidades ? `En reclamo hay ${num(unidades)}.` : q > 0 && q < unidades ? `Van ${num(q)} a control de calidad y ${num(unidades - q)} siguen en reclamo.` : "Van a control de calidad antes de entrar al stock."}</p>
         </div>}
         <Opciones falta={marca("destino")} titulo={`¿Qué pasó con ${cant} × ${producto}?`} valor={destino} onChange={setDestino}
           opciones={[["fallado", "Me lo quedo (stock fallado)"], ["devuelto", resultado === "perdida" ? "No lo tengo" : "Se lo devuelvo"]]} />
@@ -82,7 +82,7 @@ export function Cierre({ id, resultado, unidades, producto, importe, onCancel, o
           {paga === "yo" && <label className={cn("block w-44 rounded-lg text-sm font-medium", marca("envio") && MARCA)}>Costo del envío<InputPesos aria-label="Costo del envío de devolución" value={envio} onChange={setEnvio} className="mt-1 h-9" /></label>}
         </>}
         <p role="status" className={cn("text-sm font-semibold", perdido > 0 ? "text-[#c0392b]" : "text-[#15803d]")}>
-          {perdido > 0 ? `Queda como pérdida: ${formatPesos(perdido)}` : "Sin pérdida."}
+          {perdido > 0 ? `Queda como pérdida: ${formatPesos(perdido)}${resultado === "perdida" && flete > 0 ? ` (incluye ${formatPesos(flete)} de flete)` : ""}` : "Sin pérdida."}
         </p>
         {error && <p role="alert" className="text-xs text-[#c0392b]">{error}</p>}
         {!listo && (
@@ -94,9 +94,9 @@ export function Cierre({ id, resultado, unidades, producto, importe, onCancel, o
         )}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onCancel} className={btnGhost}>Cancelar</button>
-          <button type="submit" disabled={pending} aria-disabled={!listo} className={btnPrimary + (resultado === "perdida" ? " bg-[#c0392b]" : "") + " disabled:opacity-50 aria-disabled:opacity-50"}><Check className="size-4" /> {pending ? "Guardando…" : repuesto && q > 0 && q < unidades ? "Cargar lo repuesto" : "Cerrar reclamo"}</button>
+          <button type="submit" disabled={pending} aria-disabled={!listo} className={btnPrimary + (resultado === "perdida" ? " bg-[#c0392b]" : "") + " disabled:opacity-50 aria-disabled:opacity-50"}><Check className="size-4" /> {pending ? "Guardando…" : repuesto && q > 0 && q < unidades ? "Enviar a control" : repuesto ? "Enviar a control" : "Cerrar reclamo"}</button>
         </div>
-        <p className="text-xs text-ink-40">No se puede deshacer.</p>
+        <p className="text-xs text-ink-40">{repuesto ? "El reclamo se cierra cuando lo repuesto pase el control." : "No se puede deshacer."}</p>
       </div>
     </motion.form>
   );

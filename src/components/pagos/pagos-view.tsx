@@ -13,9 +13,9 @@ import { avisar, confirmar } from "@/lib/confirmar";
 import { fechaCorta, formatARS } from "@/lib/format";
 import { parseNum } from "@/lib/num";
 
-export type FilaPago = { id: string; proveedor: string; comprobante: string | null; monto: number; vencimiento: string; estado: string; medio: string | null; fecha_pago: string | null; dias: number; usd: { saldo: number; restoArs: number } | null; dolar: ReglaDolar };
+export type FilaPago = { id: string; proveedor: string; comprobante: string | null; monto: number; vencimiento: string; estado: string; medio: string | null; fecha_pago: string | null; dias: number; usd: { saldo: number; restoArs: number } | null; dolar: ReglaDolar; deOrden: boolean };
 const MEDIOS = [["transferencia", "Transferencia"], ["cheque", "Cheque"], ["echeq", "eCheq"], ["efectivo", "Efectivo"], ["tarjeta", "Tarjeta"], ["otro", "Otro"]] as const;
-const medioLabel = Object.fromEntries(MEDIOS);
+const medioLabel: Record<string, string> = { ...Object.fromEntries(MEDIOS), nota_credito: "Nota de crédito" }; // no se elige a mano: la pone la nota al cargarse
 
 function estadoDe(f: FilaPago): [string, Tono] {
   if (f.estado === "pagado") return ["Pagado", "green"];
@@ -79,7 +79,7 @@ export function PagosView({ filas, proveedores, puedeEscribir }: { filas: FilaPa
                         {puedeEscribir && f.estado === "pendiente" && (
                           <span className="inline-flex gap-1">
                             <button aria-label="Registrar pago" title="Registrar pago" onClick={() => { setErr(null); cot.setTexto(null); setPagar(f); }} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><Check className="size-4" /></button>
-                            <button aria-label="Anular pago" title="Anular" disabled={pending} onClick={async () => { if (await confirmar({ titulo: "¿Anular este pago?", mensaje: "Queda registrado como anulado y deja de contar en la deuda.", confirmar: "Anular pago", peligro: true })) start(async () => { const r = await anularPago(f.id); if (!r.ok) await avisar("No se pudo anular el pago", r.error); }); }} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><X className="size-4" /></button>
+                            <button aria-label="Anular pago" title="Anular" disabled={pending} onClick={async () => { if (f.deOrden) { await avisar("Este saldo no se anula desde acá", "Es el saldo de un pedido: la deuda sale de la compra. Para sacarla, anulá o corregí el pedido."); return; } if (await confirmar({ titulo: "¿Anular este pago?", mensaje: "Queda registrado como anulado y deja de contar en la deuda.", confirmar: "Anular pago", peligro: true })) start(async () => { const r = await anularPago(f.id); if (!r.ok) await avisar("No se pudo anular el pago", r.error); }); }} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><X className="size-4" /></button>
                           </span>
                         )}
                       </td>

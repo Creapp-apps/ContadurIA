@@ -29,7 +29,7 @@ export function InformesView({ pedidos, stock, hoy, empresa }: { stock: Producto
   const [hasta, setHasta] = useState("");
   const [numero, setNumero] = useState("");
   const [antiguas, setAntiguas] = useState(false);
-  const [metodo, setMetodo] = useState<Metodo>("peps");
+  const [metodo, setMetodo] = useState<Metodo>("ultimo");
   const [ventas, setVentas] = useState<Record<string, string>>({});
   const [cmv, setCmv] = useState<Periodo>({ modo: "periodo", desde: `${hoy.slice(0, 7)}-01`, hasta: hoy });
   const [periodo, setPeriodo] = useState("12m");

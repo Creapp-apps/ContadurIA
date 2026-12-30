@@ -1,3 +1,4 @@
+import { fletePorUnidad } from "@/lib/reclamos";
 import { Suspense } from "react";
 import { InformesView } from "@/components/informes/informes-view";
 import { Cargando } from "@/components/shell/cargando";
@@ -18,10 +19,11 @@ async function Datos() {
 
 
   const reclamos = new Map<string, Reclamo[]>(), controladas = new Map<string, number>();
+  const flete = new Map(pedidos.map((p) => [p.id, fletePorUnidad(Number(p.envio_proveedor), p.pedido_items)]));
   for (const c of controles) {
     if (c.aprobadas != null) controladas.set(c.pedido_id, (controladas.get(c.pedido_id) ?? 0) + Number(c.cantidad));
     if (!c.reclamo) continue;
-    reclamos.set(c.pedido_id, [...(reclamos.get(c.pedido_id) ?? []), { pedidoId: c.pedido_id, producto: c.descripcion, unidades: Number(c.rechazadas), devuelto: c.reintegro_monto == null ? null : Number(c.reintegro_monto), envio: Number(c.envio_devolucion), importe: Math.round((Number(c.rechazadas) - (c.reclamo === "repuesto" ? 0 : Number(c.repuestas))) * Number(c.pedido_items?.precio_unitario ?? 0) * 100) / 100, estado: c.reclamo as Reclamo["estado"], motivo: c.motivo ?? "" }]);
+    reclamos.set(c.pedido_id, [...(reclamos.get(c.pedido_id) ?? []), { pedidoId: c.pedido_id, producto: c.descripcion, unidades: Number(c.rechazadas), devuelto: c.reintegro_monto == null ? null : Number(c.reintegro_monto), envio: Number(c.envio_devolucion), flete: Math.round((Number(c.rechazadas) - Number(c.repuestas)) * (flete.get(c.pedido_id) ?? 0) * 100) / 100, importe: Math.round((Number(c.rechazadas) - (c.reclamo === "repuesto" ? 0 : Number(c.repuestas))) * Number(c.pedido_items?.precio_unitario ?? 0) * 100) / 100, estado: c.reclamo as Reclamo["estado"], motivo: c.motivo ?? "" }]);
   }
   const datos: PedidoInforme[] = pedidos.map((p) => ({
     id: p.id, numero: p.numero, fecha: p.fecha, estado: p.estado as PedidoInforme["estado"], proveedorId: p.proveedor_id, proveedor: p.proveedores?.nombre ?? "—",

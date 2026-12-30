@@ -20,9 +20,10 @@ export const tablaValuacion = (filas: FilaValuada[], metodo: string): Tabla => (
     ["Total", filas.reduce((s, f) => s + f.vendidas, 0), $(filas.reduce((s, f) => s + f.costoSalidas, 0)), filas.reduce((s, f) => s + f.cantidad, 0), "", $(filas.reduce((s, f) => s + f.valor, 0))]] });
 
 type Importe = { cantidad: number; valor: number };
-export function tablaCMV(filas: { nombre: string; ei: Importe; compras: Importe; ef: Importe; cmv: Importe }[], total: Record<"ei" | "compras" | "ef" | "cmv", Importe>): Tabla {
-  const fila = (nombre: string, f: Record<"ei" | "compras" | "ef" | "cmv", Importe>): Celda[] => [nombre, f.ei.cantidad, $(f.ei.valor), f.compras.cantidad, $(f.compras.valor), f.ef.cantidad, $(f.ef.valor), f.cmv.cantidad, $(f.cmv.valor)];
-  return { titulo: "Costo mercadería vendida", cabeza: ["Producto", "Exist. inicial u.", "Exist. inicial $", "Compras u.", "Compras $", "Exist. final u.", "Exist. final $", "Vendido u.", "CMV $"], filas: [...filas.map((f) => fila(f.nombre, f)), fila("Total", total)] };
+type Concepto = "ei" | "compras" | "produccion" | "ef" | "cmv";
+export function tablaCMV(filas: ({ nombre: string } & Record<Concepto, Importe>)[], total: Record<Concepto, Importe>): Tabla {
+  const fila = (nombre: string, f: Record<Concepto, Importe>): Celda[] => [nombre, ...(["ei", "compras", "produccion", "ef", "cmv"] as const).flatMap((k) => [f[k].cantidad, $(f[k].valor)])];
+  return { titulo: "Costo mercadería vendida", cabeza: ["Producto", "Exist. inicial u.", "Exist. inicial $", "Compras u.", "Compras $", "Producción u.", "Producción $", "Exist. final u.", "Exist. final $", "Vendido u.", "CMV $"], filas: [...filas.map((f) => fila(f.nombre, f)), fila("Total", total)] };
 }
 
 /** Las mismas tablas alimentan el PDF y el Excel. Cada celda numérica dice si es plata. */

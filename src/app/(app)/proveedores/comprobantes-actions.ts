@@ -35,6 +35,7 @@ const esquema = z.object({
     importe,
   })).max(500),
   generar_deuda: z.boolean(),
+  otra_compra: z.boolean().optional(),
 });
 
 export type ComprobantePayload = z.input<typeof esquema>;
@@ -56,6 +57,7 @@ export async function guardarComprobante(payload: ComprobantePayload): Promise<G
     p: { ...d, etiqueta: nombreComprobante(c.tipo, c.punto_venta, c.numero) },
   });
   if (error) {
+    if (error.message.includes("pedidos impagos")) return { ok: false, error: `${error.message} Si es otra compra, tildalo abajo; si no, destildá «Falta pagarlo».` };
     if (error.code === "23505") return { ok: false, error: d.proveedor_id ? "Este comprobante ya está cargado para este proveedor." : "Ya existe un proveedor o comprobante con esos datos." };
     return { ok: false, error: "No pudimos guardar el comprobante. Probá de nuevo." };
   }
@@ -83,4 +85,12 @@ export async function eliminarComprobante(id: string): Promise<{ ok: boolean; me
   if (!ctx.puedeEscribir) return { ok: false, message: "Tu rol solo permite ver los datos." };
   const { error } = await ctx.supabase.from("comprobantes").delete().eq("id", id);
   return error ? { ok: false, message: "No pudimos eliminar el comprobante." } : { ok: true };
+}
+
+/** Pedidos del proveedor cuya deuda ya está en Pagos: para no cargarla dos veces con la factura. */
+export async function deudaDePedidos(proveedorId: string): Promise<{ pedido: string; monto: number }[]> {
+  const ctx = await getContext();
+  if (!z.uuid().safeParse(proveedorId).success) return [];
+  const { data } = await ctx.supabase.from("pagos").select("comprobante, monto").eq("proveedor_id", proveedorId).eq("estado", "pendiente").not("pedido_id", "is", null).order("comprobante");
+  return (data ?? []).map((g) => ({ pedido: g.comprobante ?? "Pedido", monto: Number(g.monto) }));
 }

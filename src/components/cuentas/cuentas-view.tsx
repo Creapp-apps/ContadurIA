@@ -4,8 +4,9 @@ import { BookOpen } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { RevisarCompra } from "@/components/facturas/revision";
-import { Empty, PageHeader, td, th } from "@/components/ui/page";
-import type { Movimiento } from "@/lib/cuenta";
+import { Empty, PageHeader, Segmented, td, th } from "@/components/ui/page";
+import type { Movimiento, MovimientoSaldo } from "@/lib/cuenta";
+import { Saldos } from "./saldos";
 import { formatPesos } from "@/lib/pesos";
 import { cn } from "@/lib/utils";
 
@@ -13,7 +14,8 @@ const fecha = (f: string) => f.split("-").reverse().join("/");
 const saldoTexto = (s: number) => (s > 0.01 ? `Debés ${formatPesos(s)}` : s < -0.01 ? `A favor ${formatPesos(-s)}` : "Al día");
 const tono = (s: number) => (s > 0.01 ? "text-[#c0392b]" : s < -0.01 ? "text-[#2563eb]" : "text-[#15803d]");
 
-export function CuentasView({ proveedores, movimientos, puedeEscribir }: { proveedores: { id: string; nombre: string }[]; movimientos: Movimiento[]; puedeEscribir: boolean }) {
+export function CuentasView({ proveedores, movimientos, saldos: deNotas, puedeEscribir }: { proveedores: { id: string; nombre: string }[]; movimientos: Movimiento[]; saldos: MovimientoSaldo[]; puedeEscribir: boolean }) {
+  const [vista, setVista] = useState<"cuenta" | "saldos">("cuenta");
   // El último saldo de cada proveedor es el de hoy (vienen ordenados por fecha).
   const saldos = new Map(movimientos.map((m) => [m.proveedorId, m.saldo]));
   const faltan = new Map<string, Set<string>>();
@@ -37,7 +39,8 @@ export function CuentasView({ proveedores, movimientos, puedeEscribir }: { prove
             </motion.button>
           ))}
         </div>
-        <motion.div key={elegido} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={{ type: "spring", stiffness: 380, damping: 30 }} className="overflow-x-auto rounded-card bg-wash p-2">
+        <div className="self-start"><Segmented id="vista-cuenta" value={vista} onChange={setVista} options={[["cuenta", "Cuenta corriente"], ["saldos", "Saldos"]]} /></div>
+        {vista === "saldos" ? <Saldos key={elegido} filas={deNotas.filter((s) => s.proveedorId === elegido)} saldoCuenta={saldos.get(elegido) ?? 0} puedeEscribir={puedeEscribir} /> : <motion.div key={elegido} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={{ type: "spring", stiffness: 380, damping: 30 }} className="overflow-x-auto rounded-card bg-wash p-2">
           <table className="w-full min-w-[820px]">
             <thead><tr><th className={th}>Fecha</th><th className={th}>Detalle</th><th className={th}>Factura</th><th className={th + " text-right"}>Debe</th><th className={th + " text-right"}>Haber</th><th className={th + " text-right"}>Saldo</th></tr></thead>
             <tbody>
@@ -59,7 +62,7 @@ export function CuentasView({ proveedores, movimientos, puedeEscribir }: { prove
               ))}
             </tbody>
           </table>
-        </motion.div>
+        </motion.div>}
       </>}
     </>
   );
