@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { Check, TriangleAlert } from "lucide-react";
 import { useState, useTransition } from "react";
 import { resolverReclamo } from "@/app/(app)/control/actions";
+import { lanzar } from "@/components/shell/proyectil";
 import { DatePicker } from "@/components/ui/date-picker";
 import { inputCls } from "@/components/ui/fields";
 import { InputPesos, numeroAPesos, pesosANumero } from "@/components/ui/input-pesos";
@@ -55,10 +56,18 @@ export function Cierre({ id, resultado, unidades, producto, importe, flete = 0, 
     e.preventDefault();
     if (pending) return;
     if (!listo || !destino) { setIntentos((i) => i + 1); return; }
+    const tarjeta = (e.currentTarget as HTMLElement).closest("article");
     start(async () => {
       setError(null);
       const r = await resolverReclamo(id, resultado, "", { destino, monto: plata ? n : null, fecha: plata ? fecha : null, medio: medio ?? "", envio: devuelvo ? costoEnvio : 0, cantidad: repuesto ? q : undefined });
-      if (!r.ok) setError(r.error); else onDone();
+      if (!r.ok) { setError(r.error); return; }
+      // Lo repuesto vuelve al circuito: se comprime y sale disparado a Control de calidad.
+      if (repuesto && tarjeta) {
+        tarjeta.dataset.itemPedido = `${cant} × ${producto} a control de calidad`;
+        await lanzar("/control", [tarjeta]);
+        tarjeta.getAnimations().forEach((a) => a.cancel());
+      }
+      onDone();
     });
   };
   return (

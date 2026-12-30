@@ -15,8 +15,11 @@ async function Shell({ children }: { children: React.ReactNode }) {
   // Reclamos abiertos: el número queda en el menú hasta que se resuelvan.
   const { count } = await ctx.supabase.from("controles_calidad").select("id, pedidos_compra!inner(estado)", { count: "exact", head: true })
     .eq("reclamo", "abierto").neq("pedidos_compra.estado", "anulado");
+  // Por controlar: lo recibido sin revisar y lo que el proveedor repuso.
+  const { count: porControlar } = await ctx.supabase.from("controles_calidad").select("id, pedidos_compra!inner(estado)", { count: "exact", head: true })
+    .or("aprobadas.is.null,reposicion_por_revisar.gt.0").neq("pedidos_compra.estado", "anulado");
   return (
-    <NavShell pendientes={{ "/reclamos": count ?? 0, "/facturas": sinFactura }} empresa={ctx.orgNombre} email={ctx.user.email ?? ""}>{children}</NavShell>
+    <NavShell pendientes={{ "/control": porControlar ?? 0, "/reclamos": count ?? 0, "/facturas": sinFactura }} empresa={ctx.orgNombre} email={ctx.user.email ?? ""}>{children}</NavShell>
   );
 }
 
