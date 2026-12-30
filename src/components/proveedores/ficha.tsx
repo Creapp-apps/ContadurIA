@@ -1,5 +1,7 @@
 "use client";
 import { Pencil } from "lucide-react";
+import { formatPesos } from "@/lib/pesos";
+import { nombreDolar, reglaDolar } from "@/lib/regla-dolar";
 import { FIJOS_PROVEEDOR, GRUPO_DEFECTO, SECCIONES_FIJAS, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
 import { EMITE } from "@/lib/facturas";
 import { formatARS, fechaCorta } from "@/lib/format";
@@ -79,7 +81,7 @@ export function FichaProveedor({ proveedor: p, campos, fijos, puedeEscribir, onE
       ...campos.filter((c) => seccionDeGrupo(c.grupo) === titulo).map((c) => <Dato key={c.clave} etiqueta={c.etiqueta} valor={valorPropio(c, p)} />),
       // Mismo orden que el formulario: la condición cambiaria y, al final, las observaciones.
       ...(titulo === "Condiciones comerciales" ? [
-        <Dato key="cotiza_usd" etiqueta="Cotiza en dólares" valor={p.cotiza_usd ? "Sí" : "No"} />,
+        <Dato key="cotiza_usd" etiqueta="Cotiza en dólares" valor={!p.cotiza_usd ? "No" : p.dolar_tipo === "acordado" ? `Sí · acordado ${formatPesos(Number(p.dolar_acordado))}` : `Sí · ${nombreDolar(reglaDolar(p))}`} />,
         ...(cfg.get("observaciones")?.oculto !== true ? [<Dato key="observaciones" etiqueta={cfg.get("observaciones")?.etiqueta || "Observaciones"} valor={valorFijo("observaciones", p)} ancho />] : []),
       ] : []),
     ],

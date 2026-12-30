@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { Cargando } from "@/components/shell/cargando";
-import { dolarBlue } from "@/lib/dolar";
+import { dolarDe } from "@/lib/dolar";
+import { CASA, cotizacionDe, reglaDolar, type TipoDolar } from "@/lib/regla-dolar";
 import { getContext } from "@/lib/auth";
 import { CostosView } from "@/components/costos/costos-view";
 import type { Compra } from "@/components/costos/historial-compras";
@@ -40,7 +41,9 @@ async function Datos() {
     if (data.length < 1000) break;
   }
   const lista_precios: DeLista[] = [];
-  const dolar = await dolarBlue();
+  const [blue, oficial, mep] = await Promise.all([dolarDe(CASA.blue), dolarDe(CASA.oficial), dolarDe(CASA.mep)]);
+  const venta: Record<TipoDolar, number | null> = { blue: blue?.venta ?? null, oficial: oficial?.venta ?? null, mep: mep?.venta ?? null, acordado: null };
+  const dolarDelProveedor = (p: Parameters<typeof reglaDolar>[0]) => { const r = reglaDolar(p); return cotizacionDe(r, venta[r.tipo]); };
   const cambios = new Map<string, string>(); // precio_id → último cambio
   for (let desde = 0; ; desde += 1000) {
     const { data, error } = await supabase.from("proveedor_precios_historial").select("precio_id, created_at").order("created_at").order("id").range(desde, desde + 999);
@@ -49,9 +52,9 @@ async function Datos() {
     if (data.length < 1000) break;
   }
   for (let desde = 0; ; desde += 1000) {
-    const { data, error } = await supabase.from("proveedor_precios").select("id, proveedor_id, codigo, producto, precio, incluye_iva, iva_alicuota, created_at, proveedores(condicion_iva, campos_extra, emite, cotiza_usd)").order("id").range(desde, desde + 999);
+    const { data, error } = await supabase.from("proveedor_precios").select("id, proveedor_id, codigo, producto, precio, incluye_iva, iva_alicuota, created_at, proveedores(condicion_iva, campos_extra, emite, cotiza_usd, dolar_tipo, dolar_acordado)").order("id").range(desde, desde + 999);
     if (error) throw new Error("No pudimos leer las listas de precios.");
-    lista_precios.push(...data.filter((l) => !l.proveedores?.cotiza_usd || dolar).map((l) => ({ proveedorId: l.proveedor_id, codigo: l.codigo, producto: l.producto, precio: precioFinal(l, l.proveedores ? reglaIva(l.proveedores) : REGLA_SIN_DATOS) * (l.proveedores?.cotiza_usd ? dolar!.venta : 1), vigenteDesde: cambios.get(l.id) ?? l.created_at })));
+    lista_precios.push(...data.filter((l) => !l.proveedores?.cotiza_usd || dolarDelProveedor(l.proveedores)).map((l) => ({ proveedorId: l.proveedor_id, codigo: l.codigo, producto: l.producto, precio: precioFinal(l, l.proveedores ? reglaIva(l.proveedores) : REGLA_SIN_DATOS) * (l.proveedores?.cotiza_usd ? dolarDelProveedor(l.proveedores)! : 1), vigenteDesde: cambios.get(l.id) ?? l.created_at })));
     if (data.length < 1000) break;
   }
   const costoDe = new Map((costos ?? []).map((c) => [c.receta_id, c]));

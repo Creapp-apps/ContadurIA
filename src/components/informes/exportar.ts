@@ -29,7 +29,7 @@ export function tablaCMV(filas: { nombre: string; ei: Importe; compras: Importe;
 export function tablasResumen(r: Resumen): Tabla[] {
   return [
     { titulo: "Resumen", cabeza: ["Concepto", "Valor"], filas: [
-      ["Total comprado", $(r.total)], ["Mercadería sin IVA", $(r.neto)], ["IVA", $(r.iva)], ["Envíos", $(r.envio)], ["Otros cargos e impuestos", $(r.otros)],
+      ["Total comprado", $(r.total)], ["Mercadería sin IVA", $(r.neto)], ["IVA recuperable", $(r.iva)], ["IVA no recuperable (incluido en la mercadería)", $(r.ivaNoRec)], ["Envíos", $(r.envio)], ["Otros cargos e impuestos", $(r.otros)],
       ["Envío sobre mercadería", porciento(r.envioSobreMercaderia)], ["Pagado", $(r.pagado)], ["Pendiente de pago", $(r.pendiente)],
       ["Pedidos", r.pedidos.length], ["Unidades", r.unidades], ["Compra promedio", $(r.ticket)],
     ] as Celda[][] },

@@ -24,6 +24,7 @@ import { fechaCorta, formatARS } from "@/lib/format";
 import { formatPesos } from "@/lib/pesos";
 import { diasEntre, enDias, hoyAR } from "@/lib/fechas";
 import { cn } from "@/lib/utils";
+import type { ReglaDolar } from "@/lib/regla-dolar";
 import { LineaPago } from "./linea-pago";
 import { PLANTILLAS, enlaceWhatsApp, numeroWhatsApp } from "./plantillas";
 
@@ -34,6 +35,7 @@ export type Tarjeta = {
   porStockear: number;
   despacho: string | null; llegada: string | null; correcciones: number;
   usd: { saldo: number; restoArs: number } | null;
+  dolar: ReglaDolar;
 };
 const pagado = (t: Tarjeta) => t.movimientos.reduce((s, m) => s + Math.round(m.monto * 100), 0) / 100;
 const saldoDe = (t: Tarjeta) => Math.round((t.total - pagado(t)) * 100) / 100;
@@ -459,7 +461,7 @@ function Pagos({ t, puedeEscribir }: { t: Tarjeta; puedeEscribir: boolean }) {
   const [nota, setNota] = useState<string | null>(null);
   const [monto, setMonto] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const cot = useCotizacion();
+  const cot = useCotizacion(t.dolar);
   const chip = "h-7 rounded-full border border-line px-2.5 text-xs font-medium text-ink-60 transition-colors hover:border-ink-40 aria-pressed:border-[#1c1917] aria-pressed:bg-[#1c1917] aria-pressed:text-white";
   // En dólares el saldo en pesos depende de la cotización de este pago.
   const saldo = t.usd && cot.valor ? Math.round((t.usd.restoArs + t.usd.saldo * cot.valor) * 100) / 100 : saldoDe(t);

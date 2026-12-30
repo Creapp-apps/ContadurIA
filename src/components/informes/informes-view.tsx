@@ -100,10 +100,10 @@ export function InformesView({ pedidos, stock, hoy, empresa }: { stock: Producto
       ) : (
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Stat i={0} tone="blue" label="Total comprado" value={formatARS(r.total)} hint={`${r.pedidos.length} pedidos · ${cant(r.unidades)} unidades`} />
-            <Stat i={1} label="Envíos" value={formatARS(r.envio)} hint={`${porciento(r.envioSobreMercaderia)} sobre la mercadería`} />
+            <Stat i={0} tone="blue" label="Total comprado" value={formatARS(r.total)} hint={`${r.pedidos.length} pedidos · ${cant(r.unidades)} unidades · promedio ${formatARS(r.ticket)}`} />
+            <Stat i={1} label="Envíos + otros cargos" value={formatARS(r.envio + r.otros)} hint={`Envíos ${formatARS(r.envio)} · otros ${formatARS(r.otros)} · ${porciento(r.neto > 0 ? (r.envio + r.otros) / r.neto : 0)} sobre la mercadería`} />
             <Stat i={2} tone={r.pendiente > 0 ? "red" : "green"} label="Pendiente de pago" value={formatARS(r.pendiente)} hint={`Pagado ${formatARS(r.pagado)}`} />
-            <Stat i={3} tone="violet" label="IVA de las compras" value={formatARS(r.iva)} hint={`Compra promedio ${formatARS(r.ticket)}`} />
+            <TarjetaIva recuperable={r.iva} noRecuperable={r.ivaNoRec} />
           </div>
 
           <Meses r={r} />
@@ -167,18 +167,43 @@ function Tabla({ titulo, ayuda, children }: { titulo: string; ayuda?: string; ch
 }
 
 /** Barras apiladas por mes: de qué está hecho lo que se gastó. */
+/** IVA de las compras, separado entre el que se toma como crédito y el que queda en el costo. */
+function TarjetaIva({ recuperable, noRecuperable }: { recuperable: number; noRecuperable: number }) {
+  const total = recuperable + noRecuperable;
+  const partes = [["IVA recuperable", "Crédito fiscal computable", recuperable, "#2a78d6"], ["IVA no recuperable", "Contenido en compras sin crédito: integra el costo", noRecuperable, "#d97706"]] as const;
+  return (
+    <motion.div initial={{ opacity: 0.5, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.18, duration: 0.5 }} className="rounded-card bg-[#e5ecf6] px-5 py-[18px]">
+      <div className="font-semibold">IVA de compras</div>
+      <div className="text-2xl font-semibold leading-9 tabular-nums">{formatARS(total)}</div>
+      <dl className="mt-2 space-y-2 border-t border-black/10 pt-2">
+        {partes.map(([nombre, ayuda, monto, color]) => (
+          <div key={nombre} className="flex items-center justify-between gap-2">
+            <dt className="text-xs font-semibold"><i className="mr-1.5 inline-block size-2 rounded-sm" style={{ background: color }} />{nombre}<span className="block font-normal text-ink-60">{ayuda}</span></dt>
+            <dd className="text-sm font-semibold tabular-nums">{formatARS(monto)}</dd>
+          </div>
+        ))}
+      </dl>
+      {total > 0 && (
+        <div aria-hidden className="mt-2 flex h-2 gap-1">
+          {partes.map(([nombre, , monto, color]) => monto > 0 && <motion.span key={nombre} initial={{ flexGrow: 0 }} animate={{ flexGrow: monto / total }} transition={{ duration: 0.8 }} className="basis-0 rounded-full" style={{ background: color }} />)}
+        </div>
+      )}
+    </motion.div>
+  );
+}
+
 function Meses({ r }: { r: Resumen }) {
   const [sobre, setSobre] = useState<string | null>(null);
   const tope = Math.max(...r.meses.map((m) => m.total), 1);
   const series = SERIES.filter(([k]) => r.meses.some((m) => m[k] > 0));
   return (
     <Caja titulo="Gasto por mes" extra={<span className="flex flex-wrap gap-3 text-xs text-ink-60">{series.map(([k, l, c]) => <span key={k} className="flex items-center gap-1.5"><i className="size-2 rounded-sm" style={{ background: c }} />{l}</span>)}</span>}>
-      <div className="flex h-80 items-end gap-3 overflow-x-auto pt-24">
-        {r.meses.map((m) => (
+      <div className="flex h-80 items-end gap-3 overflow-x-auto pt-28">
+        {r.meses.map((m, i) => (
           <div key={m.mes} tabIndex={0} onMouseEnter={() => setSobre(m.mes)} onMouseLeave={() => setSobre(null)} onFocus={() => setSobre(m.mes)} onBlur={() => setSobre(null)}
             aria-label={`${nombreMes(m.mes)}: ${formatARS(m.total)}`} className="relative flex h-full min-w-14 max-w-24 flex-1 flex-col items-center justify-end outline-none">
             {sobre === m.mes && (
-              <div role="tooltip" className="absolute bottom-full z-10 mb-1 w-44 rounded-lg border border-line bg-white p-2 text-xs shadow-lg">
+              <div role="tooltip" className={cn("absolute bottom-full z-10 mb-1 w-44 rounded-lg border border-line bg-white p-2 text-xs shadow-lg", i === 0 ? "left-0" : i === r.meses.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2")}>
                 <b>{nombreMes(m.mes)} · {m.pedidos} {m.pedidos === 1 ? "pedido" : "pedidos"}</b>
                 {series.map(([k, l, c]) => <span key={k} className="flex items-center gap-1.5"><i className="size-2 rounded-sm" style={{ background: c }} />{l}<span className="ml-auto tabular-nums">{formatARS(m[k])}</span></span>)}
               </div>

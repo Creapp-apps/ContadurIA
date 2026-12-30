@@ -3,11 +3,10 @@ import { revalidatePath } from "next/cache";
 import { getContext } from "@/lib/auth";
 import { AJUSTES_POR_CONDICION, BLOQUEADOS_SIN_FACTURA, opcionesDe } from "@/lib/campos";
 import { sinFacturaLegal } from "@/lib/facturas";
-import { proveedorSchema } from "@/lib/proveedor-schema";
+import { CAMPOS_PROVEEDOR as CAMPOS, proveedorSchema } from "@/lib/proveedor-schema";
 
 export type FormState = { ok?: boolean; id?: string; errors?: Record<string, string>; message?: string };
 
-const CAMPOS = Object.keys(proveedorSchema.shape);
 
 export async function guardarProveedor(_: FormState, fd: FormData): Promise<FormState> {
   const ctx = await getContext();

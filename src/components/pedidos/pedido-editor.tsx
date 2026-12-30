@@ -22,7 +22,8 @@ import { fechaCorta, formatARS } from "@/lib/format";
 import { conIva, estadoIva, precioFinal, REGLA_SIN_DATOS, sinIva, type ReglaIva } from "@/lib/iva";
 import { formatPesos } from "@/lib/pesos";
 import { parseNum } from "@/lib/num";
-import { formatUsd, useDolar } from "@/lib/use-dolar";
+import { formatUsd, useCotizacionDe } from "@/lib/use-dolar";
+import { nombreDolar, reglaDolar } from "@/lib/regla-dolar";
 import type { Database } from "@/types/database";
 import { cn } from "@/lib/utils";
 import { ESTADOS } from "./pedidos-view";
@@ -39,7 +40,7 @@ type Pedido = Database["public"]["Tables"]["pedidos_compra"]["Row"] & {
   items: Database["public"]["Tables"]["pedido_items"]["Row"][];
   impuestos: Database["public"]["Tables"]["impuestos_pedido"]["Row"][];
 };
-type Prov = { id: string; nombre: string; cotiza_usd: boolean; condicion_iva: string | null; emite: string | null; descuentos: string | null; plazo_pago_dias: number | null; regla: ReglaIva };
+type Prov = { id: string; nombre: string; cotiza_usd: boolean; dolar_tipo: string; dolar_acordado: number | null; condicion_iva: string | null; emite: string | null; descuentos: string | null; plazo_pago_dias: number | null; regla: ReglaIva };
 type Prod = { id: string; sku: string; nombre: string; color: string | null; costo_actual: number };
 type Item = { key: string; lista_id: string; producto_id: string; codigo_proveedor: string; descripcion: string; color: string; precio: string; cantidad: string; iva: string; bruto?: number };
 type Imp = { key: string; tipo: string; descripcion: string; monto: string; recuperable: boolean };
@@ -78,8 +79,9 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
   const estado = pedido?.estado ?? "borrador";
   // En dólares, los precios de cada ítem se cargan en US$ y los pesos son una estimación al blue del día.
   const enDolares = pedido && pedido.proveedor_id === proveedorId ? pedido.moneda === "USD" : !!proveedores.find((p) => p.id === proveedorId)?.cotiza_usd;
-  const dolar = useDolar();
-  const cotizacion = !enDolares ? null : (estado === "recibido" || estado === "anulado" ? null : dolar?.venta) ?? (Number(pedido?.cotizacion) || null);
+  const regDolar = reglaDolar(proveedores.find((p) => p.id === proveedorId));
+  const hoyDolar = useCotizacionDe()(regDolar);
+  const cotizacion = !enDolares ? null : (estado === "recibido" || estado === "anulado" ? null : hoyDolar) ?? (Number(pedido?.cotizacion) || null);
   const factor = enDolares ? cotizacion ?? 0 : 1;
   const enPesos = (usd: number) => Math.round(usd * factor * 100) / 100;
   const editable = puedeEscribir && (!pedido || ["borrador", "confirmado", "en_camino"].includes(estado));
@@ -351,7 +353,7 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
               {enDolares && (
                 <div className="rounded-lg bg-white p-3 text-sm">
                   <div className="flex justify-between font-semibold"><dt>Mercadería en dólares</dt><dd className="tabular-nums">{formatUsd(calc.filas.reduce((s, f, i) => s + Math.round(aGuardar(parseNum(items[i].precio) || 0, f.iva, items[i].bruto) * (parseNum(items[i].cantidad) || 0) * 100), 0) / 100)}</dd></div>
-                  <p className="mt-1 text-xs text-ink-60">{cotizacion ? `Pesos estimados al blue vendedor ${formatPesos(cotizacion)}. El valor final es el del día de cada pago.` : "Cargando la cotización del dólar…"}</p>
+                  <p className="mt-1 text-xs text-ink-60">{cotizacion ? `Pesos estimados al ${nombreDolar(regDolar)} ${formatPesos(cotizacion)}. ${regDolar.tipo === "acordado" ? "Es el valor cargado en su ficha." : "El valor final es el del día de cada pago."}` : "Cargando la cotización del dólar…"}</p>
                 </div>
               )}
               <div className="flex justify-between"><dt>{sinCredito ? "Total mercadería" : "Mercadería sin IVA"}</dt><dd className="tabular-nums">{formatARS(calc.subtotal)}</dd></div>

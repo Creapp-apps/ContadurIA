@@ -23,7 +23,7 @@ export const CONDICIONES_IVA = [
   ["exento", "Exento"], ["consumidor_final", "Consumidor final"],
 ] as const;
 
-export const proveedorSchema = z.object({
+const campos = z.object({
   nombre: z.string().trim().min(1, "El nombre del proveedor es obligatorio."),
   nombre_contacto: txt,
   cuit: txt.refine((v) => v === null || cuitValido(v), "El CUIT no es válido.").transform((v) => (v ? formatoCuit(v) : null)),
@@ -42,5 +42,15 @@ export const proveedorSchema = z.object({
   plazo_pago_dias: entero,
   medio_pago: txt, condiciones_envio: txt, observaciones: txt,
   cotiza_usd: z.string().optional().transform((v) => v === "on"),
+  dolar_tipo: z.enum(["blue", "oficial", "mep", "acordado", ""]).optional().transform((v) => v || "blue"),
+  dolar_acordado: importe.optional().transform((v) => v ?? null),
+});
+export const CAMPOS_PROVEEDOR = Object.keys(campos.shape);
+export const proveedorSchema = campos.superRefine((d, ctx) => {
+  if (d.cotiza_usd && d.dolar_tipo === "acordado" && !d.dolar_acordado) ctx.addIssue({ code: "custom", path: ["dolar_acordado"], message: "Ingresá el valor del dólar acordado." });
+}).transform((d) => {
+  // Sin dólares no hay regla; el valor fijo solo vale con «acordado».
+  const dolar_tipo = d.cotiza_usd ? d.dolar_tipo : "blue" as const;
+  return { ...d, dolar_tipo, dolar_acordado: dolar_tipo === "acordado" ? d.dolar_acordado : null };
 });
 export type ProveedorInput = z.output<typeof proveedorSchema>;

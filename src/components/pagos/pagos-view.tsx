@@ -4,7 +4,8 @@ import { Check, Plus, Wallet, X } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { anularPago, crearPago, registrarPago } from "@/app/(app)/pagos/actions";
 import { CampoCotizacion, useCotizacion } from "@/components/ui/campo-cotizacion";
-import { formatUsd, useDolar } from "@/lib/use-dolar";
+import { formatUsd, useCotizacionDe } from "@/lib/use-dolar";
+import type { ReglaDolar } from "@/lib/regla-dolar";
 import { Drawer } from "@/components/ui/drawer";
 import { Field, SelectField } from "@/components/ui/fields";
 import { Badge, Empty, PageHeader, Segmented, Stat, btnGhost, btnPrimary, td, th, type Tono } from "@/components/ui/page";
@@ -12,7 +13,7 @@ import { avisar, confirmar } from "@/lib/confirmar";
 import { fechaCorta, formatARS } from "@/lib/format";
 import { parseNum } from "@/lib/num";
 
-export type FilaPago = { id: string; proveedor: string; comprobante: string | null; monto: number; vencimiento: string; estado: string; medio: string | null; fecha_pago: string | null; dias: number; usd: { saldo: number; restoArs: number } | null };
+export type FilaPago = { id: string; proveedor: string; comprobante: string | null; monto: number; vencimiento: string; estado: string; medio: string | null; fecha_pago: string | null; dias: number; usd: { saldo: number; restoArs: number } | null; dolar: ReglaDolar };
 const MEDIOS = [["transferencia", "Transferencia"], ["cheque", "Cheque"], ["echeq", "eCheq"], ["efectivo", "Efectivo"], ["tarjeta", "Tarjeta"], ["otro", "Otro"]] as const;
 const medioLabel = Object.fromEntries(MEDIOS);
 
@@ -26,12 +27,12 @@ function estadoDe(f: FilaPago): [string, Tono] {
 }
 
 export function PagosView({ filas, proveedores, puedeEscribir }: { filas: FilaPago[]; proveedores: { id: string; nombre: string }[]; puedeEscribir: boolean }) {
-  // Lo que está en dólares se muestra al blue de hoy; sin cotización, el estimado guardado.
-  const hoy = useDolar()?.venta;
-  const cot = useCotizacion();
+  // Lo que está en dólares se muestra al dólar de hoy de cada proveedor; sin cotización, el estimado guardado.
+  const hoy = useCotizacionDe();
   const enPesos = (f: FilaPago, dolar: number | null | undefined) => (f.usd && dolar ? Math.round((f.usd.restoArs + f.usd.saldo * dolar) * 100) / 100 : f.monto);
   const [filtro, setFiltro] = useState("pendientes");
   const [pagar, setPagar] = useState<FilaPago | null>(null);
+  const cot = useCotizacion(pagar?.dolar);
   const [nuevo, setNuevo] = useState(false);
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
@@ -39,7 +40,7 @@ export function PagosView({ filas, proveedores, puedeEscribir }: { filas: FilaPa
   const pend = filas.filter((f) => f.estado === "pendiente");
   const vencidos = pend.filter((f) => f.dias < 0);
   const semana = pend.filter((f) => f.dias >= 0 && f.dias <= 7);
-  const suma = (xs: FilaPago[]) => xs.reduce((s, f) => s + enPesos(f, hoy), 0);
+  const suma = (xs: FilaPago[]) => xs.reduce((s, f) => s + enPesos(f, hoy(f.dolar)), 0);
   const visibles = useMemo(() => filas.filter((f) =>
     filtro === "pendientes" ? f.estado === "pendiente" : filtro === "vencidos" ? f.estado === "pendiente" && f.dias < 0 :
     filtro === "cheques" ? ["cheque", "echeq"].includes(f.medio ?? "") : filtro === "pagados" ? f.estado === "pagado" : true), [filas, filtro]);
@@ -73,7 +74,7 @@ export function PagosView({ filas, proveedores, puedeEscribir }: { filas: FilaPa
                       <td className={td + " text-ink-60"}>{f.comprobante ?? "—"}</td>
                       <td className={td}>{f.medio ? medioLabel[f.medio] : "—"}</td>
                       <td className={td}><Badge tone={tone}>{label}</Badge>{f.fecha_pago && <span className="ml-2 text-xs text-ink-40">{fechaCorta(f.fecha_pago)}</span>}</td>
-                      <td className={td + " text-right tabular-nums"}>{formatARS(enPesos(f, hoy))}{f.usd && <span className="block text-xs text-ink-40">{formatUsd(f.usd.saldo)}{f.usd.restoArs > 0 && ` + ${formatARS(f.usd.restoArs)}`}</span>}</td>
+                      <td className={td + " text-right tabular-nums"}>{formatARS(enPesos(f, hoy(f.dolar)))}{f.usd && <span className="block text-xs text-ink-40">{formatUsd(f.usd.saldo)}{f.usd.restoArs > 0 && ` + ${formatARS(f.usd.restoArs)}`}</span>}</td>
                       <td className={td + " text-right"}>
                         {puedeEscribir && f.estado === "pendiente" && (
                           <span className="inline-flex gap-1">

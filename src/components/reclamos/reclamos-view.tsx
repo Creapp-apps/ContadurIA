@@ -1,4 +1,5 @@
 "use client";
+import { faltaCorreccion } from "@/lib/faltantes";
 import { AnimatePresence, motion } from "motion/react";
 import { Ban, Check, FileWarning, MessageSquarePlus, Pencil, RefreshCcw, ShieldCheck, Undo2 } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -147,7 +148,8 @@ function Reclamo({ c, hoy, puedeEscribir, marcado, bloqueado, onMarcar, onInform
   const n = filas ? totalFallas(filas) : 0, detalle = filas ? detalleFallas(filas) : "";
   const vuelven = Math.round((c.rechazadas - n) * 1000) / 1000;
   const ninguna = !!filas && filas.length === 1 && n === 0;
-  const valido = !!filas && (ninguna || (fallasCompletas(filas) && detalle.length <= 300)) && n <= c.cantidad && (vuelven !== 0 || detalle !== c.motivo);
+  const falta = filas ? faltaCorreccion({ filasCompletas: fallasCompletas(filas), ninguna, largo: detalle.length, pasan: n > c.cantidad, cambio: vuelven !== 0 || detalle !== c.motivo }) : null;
+  const valido = !!filas && !falta;
   const unidades = (v: number) => `${cant(v)} ${v === 1 ? "unidad" : "unidades"}`;
   const corregir = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -197,6 +199,7 @@ function Reclamo({ c, hoy, puedeEscribir, marcado, bloqueado, onMarcar, onInform
           <motion.form initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden" onSubmit={corregir}>
             <div className="mt-3 space-y-2 border-t border-[#c0392b]/20 px-1 pt-3">
               <FilasFallas filas={filas} onChange={setFilas} tope={c.cantidad} />
+              {falta && n <= c.cantidad && <p role="alert" className="rounded-lg border border-[#d97706] bg-[#fef3c7] px-3 py-2 text-sm text-[#92400e]">Para guardar: {falta}</p>}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <p role="status" className={cn("text-sm font-medium", n > c.cantidad && "text-[#c0392b]")}>
                   {n > c.cantidad ? `Llegaron ${cant(c.cantidad)}: no pueden fallar ${cant(n)}.` : vuelven > 0 ? <span className="text-[#15803d]">{unidades(vuelven)} {vuelven === 1 ? "vuelve" : "vuelven"} al stock{n === 0 ? " y el reclamo se cierra" : ""}.</span>

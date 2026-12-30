@@ -18,6 +18,8 @@ import { PestanaPrecios, type FilaNueva, type PreciosPendientes } from "./pestan
 import { guardarDescuentos, guardarPrecios } from "@/app/(app)/proveedores/archivos-actions";
 import { reglaIva } from "@/lib/iva";
 import { avisar } from "@/lib/confirmar";
+import { SelectField } from "@/components/ui/fields";
+import { reglaDolar, TIPOS_DOLAR } from "@/lib/regla-dolar";
 
 const ROJO = " border-[#c0392b] bg-[#c0392b]/[.04] ring-2 ring-[#c0392b]/25";
 const baseSinAncho = "h-10 rounded-lg border border-line bg-white px-3 outline-none transition-shadow placeholder:text-ink-40 focus:ring-2 focus:ring-ink/20";
@@ -141,6 +143,17 @@ function Selector({ name, label, opciones, defaultValue, errors, requerido, onCh
       {nota && <p className="mt-1 text-xs text-ink-40">{nota}</p>}
       {err && <MensajeError>{err}</MensajeError>}
     </div>
+  );
+}
+
+/** Qué dólar se usa con este proveedor; con «valor acordado» se carga el número. */
+function DolarDelProveedor({ tipo, acordado, errors }: { tipo?: string | null; acordado?: number | null; errors?: Record<string, string> }) {
+  const [elegido, setElegido] = useState<string>(reglaDolar({ dolar_tipo: tipo }).tipo);
+  return (
+    <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="col-span-2 grid grid-cols-2 gap-3 rounded-xl bg-wash p-3">
+      <SelectField name="dolar_tipo" label="Qué dólar usa" options={TIPOS_DOLAR} placeholder={null} value={elegido} onChange={setElegido} className={elegido === "acordado" ? undefined : "col-span-2"} />
+      {elegido === "acordado" && <Campo name="dolar_acordado" label="Valor del dólar acordado *" errors={errors} defaultValue={pesosDefecto(acordado)} mascara="pesos" />}
+    </motion.div>
   );
 }
 
@@ -268,8 +281,9 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
       ...(titulo === "Condiciones comerciales" ? [
         <label key="cotiza_usd" className="col-span-2 flex items-start gap-2 rounded-xl bg-wash p-3 text-sm">
           <input type="checkbox" name="cotiza_usd" defaultChecked={p?.cotiza_usd} onChange={(ev) => setUsd(ev.target.checked)} className="mt-0.5 size-4 accent-ink" />
-          <span>Cotiza en dólares<span className="block text-xs text-ink-40">Su lista de precios está en US$. Se le paga en pesos al dólar blue vendedor del día de cada pago.</span></span>
+          <span>Cotiza en dólares<span className="block text-xs text-ink-40">Su lista de precios está en US$. Se le paga en pesos, al dólar que elijas, el día de cada pago.</span></span>
         </label>,
+        ...(usd ? [<DolarDelProveedor key="dolar" tipo={p?.dolar_tipo} acordado={p?.dolar_acordado} errors={e} />] : []),
       ] : []),
       // Observaciones va siempre al final de su sección, después de los campos propios.
       ...(titulo === "Condiciones comerciales" && !oculto("observaciones") ? [fijo("observaciones")] : []),

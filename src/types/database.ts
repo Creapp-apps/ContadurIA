@@ -1515,6 +1515,8 @@ export type Database = {
           descuentos: string | null
           emite: string | null
           cotiza_usd: boolean
+          dolar_tipo: string
+          dolar_acordado: number | null
           campos_extra: NonNullable<Json>
           ciudad: string | null
           codigo: number
@@ -1548,6 +1550,8 @@ export type Database = {
           descuentos?: string | null
           emite?: string | null
           cotiza_usd?: boolean
+          dolar_tipo?: string
+          dolar_acordado?: number | null
           campos_extra?: NonNullable<Json>
           ciudad?: string | null
           codigo?: number
@@ -1580,6 +1584,8 @@ export type Database = {
           descuentos?: string | null
           emite?: string | null
           cotiza_usd?: boolean
+          dolar_tipo?: string
+          dolar_acordado?: number | null
           campos_extra?: NonNullable<Json>
           ciudad?: string | null
           codigo?: number

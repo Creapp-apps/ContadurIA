@@ -1,5 +1,9 @@
 // Cálculos de "Informes de compras". Puro: la pantalla, el PDF y el Excel salen de acá, así dicen lo mismo.
-export type LineaCompra = { producto: string; cantidad: number; bruto: number; neto: number };
+export type LineaCompra = { producto: string; cantidad: number; bruto: number; neto: number; ivaNoRec?: number };
+
+/** IVA que va dentro del precio de una compra sin crédito fiscal. Ya es parte del costo: solo se informa. */
+export const ivaContenido = (bruto: number, alicuota: number, recuperable: boolean) =>
+  recuperable || !(alicuota > 0) ? 0 : Math.round((bruto - (bruto * 100) / (100 + alicuota)) * 100) / 100;
 import { perdidaDe } from "./reclamos";
 export type Reclamo = { pedidoId: string; producto: string; unidades: number; importe: number; estado: "abierto" | "repuesto" | "reintegrado" | "perdida"; motivo: string; devuelto: number | null; envio: number };
 export type PedidoInforme = {
@@ -53,7 +57,7 @@ export function resumir(pedidos: PedidoInforme[]) {
 
   return {
     pedidos: desglose.sort((a, b) => b.p.fecha.localeCompare(a.p.fecha) || b.p.numero - a.p.numero),
-    total, neto, envio, iva: suma(desglose, (d) => d.iva), otros: suma(desglose, (d) => d.otros),
+    total, neto, envio, iva: suma(desglose, (d) => d.iva), ivaNoRec: suma(pedidos, (p) => suma(p.items, (i) => i.ivaNoRec ?? 0)), otros: suma(desglose, (d) => d.otros),
     pagado: suma(pedidos, (p) => Math.min(p.pagado, p.total)), pendiente: suma(desglose, (d) => d.saldo),
     unidades: suma(desglose, (d) => d.unidades), ticket: pedidos.length ? r2(total / pedidos.length) : 0,
     envioSobreMercaderia: neto > 0 ? envio / neto : 0,

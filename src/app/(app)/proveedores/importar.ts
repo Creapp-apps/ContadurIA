@@ -2,9 +2,8 @@
 import { revalidatePath } from "next/cache";
 import { getContext } from "@/lib/auth";
 import { leerArchivo, normalizarValores } from "@/lib/importar-proveedores";
-import { proveedorSchema } from "@/lib/proveedor-schema";
+import { CAMPOS_PROVEEDOR as CAMPOS, proveedorSchema } from "@/lib/proveedor-schema";
 
-const CAMPOS = Object.keys(proveedorSchema.shape);
 const MAX_BYTES = 5 * 1024 * 1024, MAX_FILAS = 2500;
 const clave = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 const soloDigitos = (s: string) => s.replace(/\D/g, "");

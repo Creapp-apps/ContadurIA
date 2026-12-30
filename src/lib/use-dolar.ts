@@ -1,32 +1,39 @@
 "use client";
 import { useEffect, useSyncExternalStore } from "react";
 import type { Dolar } from "./dolar";
+import { CASA, cotizacionDe, type Casa, type ReglaDolar } from "./regla-dolar";
 
-// Un solo valor compartido por toda la pantalla: se actualiza cada 5 minutos.
-let valor: Dolar | null = null;
-let pedido = 0;
+// Un valor por tipo de dólar, compartido por toda la pantalla: se actualiza cada 5 minutos.
+const valores = new Map<Casa, Dolar>();
+const pedidos = new Map<Casa, number>();
 const oyentes = new Set<() => void>();
 const suscribir = (f: () => void) => { oyentes.add(f); return () => { oyentes.delete(f); }; };
 
-async function refrescar() {
-  if (Date.now() - pedido < 60_000) return;
-  pedido = Date.now();
+async function refrescar(casa: Casa) {
+  if (Date.now() - (pedidos.get(casa) ?? 0) < 60_000) return;
+  pedidos.set(casa, Date.now());
   try {
-    const r = await fetch("/api/dolar");
+    const r = await fetch(`/api/dolar?casa=${casa}`);
     const d = (await r.json()) as Dolar | null;
-    if (d?.venta) { valor = d; oyentes.forEach((f) => f()); }
+    if (d?.venta) { valores.set(casa, d); oyentes.forEach((f) => f()); }
   } catch {
-    pedido = 0;
+    pedidos.delete(casa);
   }
 }
 
-export function useDolar() {
+export function useDolar(casa: Casa = "blue") {
   useEffect(() => {
-    void refrescar();
-    const t = setInterval(() => void refrescar(), 300_000);
+    void refrescar(casa);
+    const t = setInterval(() => void refrescar(casa), 300_000);
     return () => clearInterval(t);
-  }, []);
-  return useSyncExternalStore(suscribir, () => valor, () => null);
+  }, [casa]);
+  return useSyncExternalStore(suscribir, () => valores.get(casa) ?? null, () => null);
+}
+
+/** Para listas con varios proveedores: devuelve la cotización de hoy según la regla de cada uno. */
+export function useCotizacionDe() {
+  const venta = { blue: useDolar(CASA.blue)?.venta, oficial: useDolar(CASA.oficial)?.venta, mep: useDolar(CASA.mep)?.venta };
+  return (r: ReglaDolar) => cotizacionDe(r, (r.tipo === "acordado" ? null : venta[r.tipo]) ?? null);
 }
 
 export const formatUsd = (n: number) => "US$ " + n.toLocaleString("es-AR", { maximumFractionDigits: 2 });

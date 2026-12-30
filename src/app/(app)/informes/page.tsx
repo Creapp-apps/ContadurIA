@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { InformesView } from "@/components/informes/informes-view";
 import { Cargando } from "@/components/shell/cargando";
 import { getContext } from "@/lib/auth";
-import type { PedidoInforme, Reclamo } from "@/lib/informes";
+import { ivaContenido, type PedidoInforme, type Reclamo } from "@/lib/informes";
 import { cargarCapas, todo } from "@/lib/capas";
 
 async function Datos() {
@@ -10,7 +10,7 @@ async function Datos() {
   const [{ data: org }, pedidos, controles, stock] = await Promise.all([
     supabase.from("organizations").select("cuit, domicilio, telefono").eq("id", orgId).maybeSingle(),
     todo((d) => supabase.from("pedidos_compra")
-      .select("id, numero, fecha, estado, total, envio_proveedor, otros_cargos, impuestos_adicionales, proveedor_id, proveedores(nombre), pedido_items(descripcion, cantidad, cantidad_recibida, precio_unitario, costo_neto_unitario), pagos(monto, estado)")
+      .select("id, numero, fecha, estado, total, envio_proveedor, otros_cargos, impuestos_adicionales, proveedor_id, proveedores(nombre), pedido_items(descripcion, cantidad, cantidad_recibida, precio_unitario, costo_neto_unitario, iva_alicuota, iva_recuperable), pagos(monto, estado)")
       .in("estado", ["confirmado", "en_camino", "recibido"]).order("id").range(d, d + 999)),
     todo((d) => supabase.from("controles_calidad").select("pedido_id, descripcion, cantidad, aprobadas, rechazadas, repuestas, motivo, reclamo, reintegro_monto, envio_devolucion, pedido_items(precio_unitario)").order("id").range(d, d + 999)),
     cargarCapas(supabase),
@@ -29,7 +29,8 @@ async function Datos() {
     pagado: p.pagos.filter((g) => g.estado === "pagado").reduce((s, g) => s + Math.round(Number(g.monto) * 100), 0) / 100,
     items: p.pedido_items.map((i) => {
       const cantidad = Number(i.cantidad_recibida ?? i.cantidad);
-      return { producto: i.descripcion, cantidad, bruto: Math.round(Number(i.precio_unitario) * cantidad * 100) / 100, neto: Math.round(Number(i.costo_neto_unitario) * cantidad * 100) / 100 };
+      const bruto = Math.round(Number(i.precio_unitario) * cantidad * 100) / 100;
+      return { producto: i.descripcion, cantidad, bruto, ivaNoRec: ivaContenido(bruto, Number(i.iva_alicuota), i.iva_recuperable), neto: Math.round(Number(i.costo_neto_unitario) * cantidad * 100) / 100 };
     }).filter((i) => i.cantidad > 0),
     reclamos: reclamos.get(p.id) ?? [], controladas: controladas.get(p.id) ?? 0,
   }));

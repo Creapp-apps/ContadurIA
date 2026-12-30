@@ -2,10 +2,11 @@ import { Suspense } from "react";
 import { PipelineView } from "@/components/pipeline/pipeline-view";
 import { Cargando } from "@/components/shell/cargando";
 import { getContext } from "@/lib/auth";
+import { reglaDolar } from "@/lib/regla-dolar";
 
 async function Datos() {
   const { supabase, puedeEscribir, orgNombre } = await getContext();
-  const columnas = "id, numero, fecha, fecha_despacho, fecha_recepcion, correcciones, estado, total, envio_proveedor, otros_cargos, moneda, proveedor_id, proveedores(nombre, nombre_contacto, telefono), pedido_items(id, descripcion, color, cantidad, cantidad_recibida, movimientos_stock(id)), pagos(id, monto, estado, observaciones, fecha_pago, created_at)";
+  const columnas = "id, numero, fecha, fecha_despacho, fecha_recepcion, correcciones, estado, total, envio_proveedor, otros_cargos, moneda, proveedor_id, proveedores(nombre, nombre_contacto, telefono, dolar_tipo, dolar_acordado), pedido_items(id, descripcion, color, cantidad, cantidad_recibida, movimientos_stock(id)), pagos(id, monto, estado, observaciones, fecha_pago, created_at)";
   // Todo lo abierto, y solo lo último recibido para que la columna no crezca sin fin.
   const [abiertos, recibidos, controles] = await Promise.all([
     supabase.from("pedidos_compra").select(columnas).in("estado", ["borrador", "confirmado", "en_camino"]).order("numero", { ascending: false }),
@@ -20,6 +21,7 @@ async function Datos() {
   })));
   const tarjetas = pedidos.map((p) => ({
     usd: cuentasUsd.get(p.id) ?? null,
+    dolar: reglaDolar(p.proveedores),
     despacho: p.fecha_despacho, llegada: p.fecha_recepcion, correcciones: p.correcciones,
     id: p.id, numero: p.numero, fecha: p.fecha, estado: p.estado, total: Number(p.total), envio: Number(p.envio_proveedor), otros: Number(p.otros_cargos),
     proveedorId: p.proveedor_id, proveedor: p.proveedores?.nombre ?? "—", contacto: p.proveedores?.nombre_contacto ?? "", telefono: p.proveedores?.telefono ?? null,
