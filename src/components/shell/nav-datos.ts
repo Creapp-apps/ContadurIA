@@ -1,4 +1,4 @@
-import { Boxes, Calculator, ChartColumn, ClipboardCheck, ClipboardList, FileCheck2, FileWarning, LayoutDashboard, Percent, ScrollText, ShoppingBag, Settings, SquareKanban, Truck, Wallet, type LucideIcon } from "lucide-react";
+import { BookOpen, Boxes, Calculator, ChartColumn, ClipboardCheck, ClipboardList, FileCheck2, FileWarning, LayoutDashboard, Percent, ScrollText, ShoppingBag, Settings, SquareKanban, Truck, Wallet, type LucideIcon } from "lucide-react";
 
 export type ItemNav = { label: string; href: string; icon: LucideIcon };
 export const GRUPOS: { titulo: string; items: ItemNav[] }[] = [
@@ -21,6 +21,7 @@ export const GRUPOS: { titulo: string; items: ItemNav[] }[] = [
   ] },
   { titulo: "Finanzas", items: [
     { label: "Impuestos", href: "/impuestos", icon: Percent },
+    { label: "Cuentas corrientes", href: "/cuentas", icon: BookOpen },
     { label: "Pagos y cheques", href: "/pagos", icon: Wallet },
   ] },
   { titulo: "Sistema", items: [

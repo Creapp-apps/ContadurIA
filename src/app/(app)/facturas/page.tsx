@@ -6,6 +6,8 @@ import { todo } from "@/lib/capas";
 import { nombreComprobante } from "@/lib/comprobantes";
 import { FACTURAS_LEGALES } from "@/lib/facturas";
 
+export const maxDuration = 60; // la revisión con IA puede tardar
+
 async function Datos() {
   const { supabase, puedeEscribir, orgNombre } = await getContext();
   const [pedidos, vinculos, comprobantes] = await Promise.all([

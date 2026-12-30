@@ -19,6 +19,7 @@ const INICIO: Record<string, string> = {
   "/informes": "Sumando todas las compras…",
   "/ventas": "Sumando las ventas…",
   "/control": "Revisando lo que llegó…",
+  "/cuentas": "Cruzando compras con pagos…",
   "/facturas": "Buscando qué factura falta…",
   "/reclamos": "Buscando lo que hay que reclamar…",
   "/stock": "Contando lo que hay en el depósito…", "/costos": "Calculando el costo real de cada mate…", "/impuestos": "Separando IVA de percepciones…",

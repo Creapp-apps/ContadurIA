@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { desvincularFactura, vincularFactura } from "@/app/(app)/facturas/actions";
 import { enlaceWhatsApp, numeroWhatsApp } from "@/components/pipeline/plantillas";
+import { RevisarCompra } from "./revision";
 import { CargarComprobante } from "@/components/proveedores/cargar-comprobante";
 import { Drawer } from "@/components/ui/drawer";
 import { Badge, Empty, PageHeader, Segmented, btnGhost } from "@/components/ui/page";
@@ -82,6 +83,7 @@ function Fila({ c, facturas, empresa, puedeEscribir, hoy, onCargar }: { c: Compr
           {c.factura && <p className="text-sm">{c.factura.nombre} · {fechaCorta(c.factura.fecha)} · {formatPesos(c.factura.total)}</p>}
         </div>
         <b className="tabular-nums">{formatPesos(c.total)}</b>
+        {puedeEscribir && c.factura && <RevisarCompra pedidoId={c.id} />}
         {puedeEscribir && (c.factura ? (
           <button type="button" disabled={pending} onClick={() => void quitar()} className={btnGhost}><Unlink className="size-4" /> Quitar</button>
         ) : (
