@@ -29,6 +29,13 @@ export function estadoIva(p: Pick<PrecioIva, "incluye_iva" | "iva_alicuota">, r:
   };
 }
 
+/** ¿La carga cambia el IVA que hoy rige para ese precio? Se compara el efectivo: null en la base = hereda la ficha. */
+export function cambiaIva(antes: Pick<PrecioIva, "incluye_iva" | "iva_alicuota">, nuevo: Pick<PrecioIva, "incluye_iva" | "iva_alicuota">, r: ReglaIva) {
+  if (nuevo.incluye_iva == null) return false;
+  const a = estadoIva(antes, r), b = estadoIva(nuevo, r);
+  return a.incluido !== b.incluido || a.alicuota !== b.alicuota;
+}
+
 const centavos = (n: number) => Math.round(n * 100) / 100;
 /** El pedido se ve y se carga sin IVA, pero se guarda con IVA: estas dos convierten en cada sentido. */
 export const conIva = (neto: number, alicuota: number) => centavos((neto * (100 + alicuota)) / 100);

@@ -1,5 +1,5 @@
 "use server";
-import { hoyAR } from "@/lib/fechas";
+import { DESPACHO_ANTES, despachoInvalido, hoyAR } from "@/lib/fechas";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getContext } from "@/lib/auth";
@@ -49,6 +49,11 @@ export async function guardarPedido(payload: unknown): Promise<Resultado> {
   // Lo decide la condición del proveedor, no la pantalla.
   const recuperable = !CONDICIONES_SIN_DISCRIMINAR.includes(data.condicion_iva);
   data.items = data.items.map((i) => ({ ...i, iva_recuperable: recuperable }));
+  // Correr la fecha del pedido no puede dejar el despacho antes de que se pidiera.
+  if (id && data.fecha) {
+    const { data: previo } = await ctx.supabase.from("pedidos_compra").select("fecha, fecha_despacho").eq("id", id).maybeSingle();
+    if (previo && previo.fecha !== data.fecha && despachoInvalido(previo.fecha_despacho, data.fecha)) return { ok: false, error: DESPACHO_ANTES };
+  }
   const { data: nuevo, error } = await ctx.supabase.rpc("guardar_pedido", {
     p_id: (id ?? null) as unknown as string, // null = pedido nuevo
     p_data: { ...data, org_id: ctx.orgId, fecha: data.fecha || null },
@@ -105,6 +110,7 @@ export async function fijarFechas(id: string, despacho: string | null, llegada: 
   const cambia = (!!orden.fecha_despacho && despacho !== orden.fecha_despacho) || (!!llegada && !!orden.fecha_recepcion && llegada !== orden.fecha_recepcion);
   const rara = [despacho, llegada].some((f) => f && f < orden.fecha) || (!!despacho && !!llegada && llegada < despacho);
   const nota = motivo.trim().slice(0, 400);
+  if (despachoInvalido(despacho, orden.fecha, orden.fecha_despacho)) return { ok: false, error: DESPACHO_ANTES };
   if ((cambia || rara) && nota.length < 5) return { ok: false, error: SIN_MOTIVO };
   const { data, error } = await ctx.supabase.from("pedidos_compra").update({ fecha_despacho: despacho, ...(llegada ? { fecha_recepcion: llegada } : {}), ...(cambia || rara ? { correccion: nota, correcciones: orden.correcciones + 1 } : {}) })
     .eq("id", id).in("estado", ["en_camino", "recibido"]).select("id");
@@ -113,18 +119,17 @@ export async function fijarFechas(id: string, despacho: string | null, llegada: 
   return { ok: true };
 }
 
-export async function despacharPedido(id: string, envio: number, fecha: string = hoyAR(), motivo = ""): Promise<Resultado> {
+export async function despacharPedido(id: string, envio: number, fecha: string = hoyAR()): Promise<Resultado> {
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
-  const { data: actual } = await ctx.supabase.from("pedidos_compra").select("estado, fecha, correcciones").eq("id", id).maybeSingle();
+  const { data: actual } = await ctx.supabase.from("pedidos_compra").select("estado, fecha").eq("id", id).maybeSingle();
   if (!actual) return { ok: false, error: "El pedido no existe." };
   if (!z.number().min(0).safeParse(envio).success) return { ok: false, error: "Cargá el valor del envío para pasarlo a «En camino»." };
   const f = fechaReal.safeParse(fecha);
   if (!f.success) return { ok: false, error: f.error.issues[0].message };
-  const rara = f.data < actual.fecha, nota = motivo.trim().slice(0, 400);
-  if (rara && nota.length < 5) return { ok: false, error: SIN_MOTIVO };
+  if (despachoInvalido(f.data, actual.fecha)) return { ok: false, error: DESPACHO_ANTES };
   // Primero el envío: así la deuda nace ya con ese importe.
-  const { error } = await ctx.supabase.from("pedidos_compra").update({ envio_proveedor: envio, fecha_despacho: f.data, ...(rara ? { correccion: nota, correcciones: actual.correcciones + 1 } : {}) }).eq("id", id).in("estado", ["borrador", "confirmado"]);
+  const { error } = await ctx.supabase.from("pedidos_compra").update({ envio_proveedor: envio, fecha_despacho: f.data }).eq("id", id).in("estado", ["borrador", "confirmado"]);
   if (error) return { ok: false, error: "No pudimos guardar el envío." };
   if (actual.estado === "borrador") {
     const r = await cambiarEstadoPedido(id, "confirmado");

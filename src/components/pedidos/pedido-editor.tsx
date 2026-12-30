@@ -4,7 +4,7 @@ import { ArrowLeft, Ban, Check, FileText, Plus, Trash2, TriangleAlert } from "lu
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { cambiarEstadoPedido, datosOrden, despacharPedido, guardarPedido } from "@/app/(app)/pedidos/actions";
+import { cambiarEstadoPedido, despacharPedido, guardarPedido } from "@/app/(app)/pedidos/actions";
 import { listarPrecios, type Precio } from "@/app/(app)/proveedores/archivos-actions";
 import { Despacho } from "@/components/pedidos/despacho";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -26,7 +26,7 @@ import { formatUsd, useDolar } from "@/lib/use-dolar";
 import type { Database } from "@/types/database";
 import { cn } from "@/lib/utils";
 import { ESTADOS } from "./pedidos-view";
-import { descargarOrden } from "./orden-pdf";
+import { EnviarOrden } from "./enviar-orden";
 import { HistorialPedido } from "./historial-pedido";
 import type { Suceso } from "@/lib/historial";
 import { lanzar } from "@/components/shell/proyectil";
@@ -59,7 +59,6 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
   const [recibiendo, setRecibiendo] = useState(false);
   const [corrigiendo, setCorrigiendo] = useState(false);
   const [despachando, setDespachando] = useState(false);
-  const [generando, setGenerando] = useState(false);
 
   const [proveedorId, setProveedorId] = useState(pedido?.proveedor_id ?? "");
   const [fecha, setFecha] = useState(pedido?.fecha ?? "");
@@ -173,6 +172,14 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
     else if (condicion === "sin_factura") setCondicion("");
   };
 
+  // Recién creado: primero se ofrece mandarlo al proveedor; al cerrar, sigue el recorrido de siempre.
+  const [enviar, setEnviar] = useState<string | null>(null);
+  const seguir = async () => {
+    setEnviar(null);
+    await lanzar("/pipeline", [...document.querySelectorAll<HTMLElement>("[data-item-pedido]")]);
+    router.push("/pedidos");
+  };
+
   const guardar = () => {
     setError(null); setOkMsg(null);
     if (enDolares && !cotizacion) { setError("No pudimos leer la cotización del dólar. Probá de nuevo en un momento."); return; }
@@ -191,8 +198,8 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
       });
       if (!r.ok) { setError(r.error); return; }
       if (!pedido) {
-        await lanzar("/pipeline", [...document.querySelectorAll<HTMLElement>("[data-item-pedido]")]);
-        router.push("/pedidos");
+        setEnviar(r.id ?? null);
+        if (!r.id) await seguir();
       }
       else { setOkMsg("Cambios guardados."); router.refresh(); }
     });
@@ -203,16 +210,6 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
     start(async () => { const r = await fn(); if (!r.ok) setError(r.error ?? "No se pudo completar."); else router.refresh(); });
   };
 
-  const pdf = async () => {
-    if (!pedido) return;
-    setError(null); setGenerando(true);
-    try {
-      const d = await datosOrden(pedido.id);
-      if (!d) throw new Error();
-      await descargarOrden(d);
-    } catch { setError("No pudimos generar el PDF."); }
-    finally { setGenerando(false); }
-  };
 
   const [label, tone] = ESTADOS[estado] ?? [estado, "gray" as const];
   const paso = PASOS.findIndex(([k]) => k === (estado === "confirmado" ? "borrador" : estado));
@@ -405,11 +402,11 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
         </AnimatePresence>
         <div className="ml-auto flex gap-2">
           {pedido && esAdmin && estado === "recibido" && <button type="button" className={btnGhost} onClick={() => setCorrigiendo(true)}>Corregir proveedor</button>}
-          {pedido && estado !== "anulado" && <button type="button" className={btnGhost + " bg-wash"} disabled={generando || pending} onClick={pdf}><FileText className="size-4" /> {generando ? "Generando…" : "PDF para el proveedor"}</button>}
+          {pedido && estado !== "anulado" && <button type="button" className={btnGhost + " bg-wash"} disabled={pending} onClick={() => setEnviar(pedido.id)}><FileText className="size-4" /> PDF para el proveedor</button>}
           {pedido && puedeEscribir && ["borrador", "confirmado"].includes(estado) && <button className={btnPrimary} disabled={pending} type="button" onClick={() => { setDespachando(true); }}>Marcar en camino</button>}
           {pedido && puedeEscribir && estado === "en_camino" && <button className={btnPrimary} disabled={pending} onClick={() => setRecibiendo(true)}>Recibir mercadería</button>}
           {pedido && puedeEscribir && ["borrador", "confirmado", "en_camino"].includes(estado) && <button className={btnGhost} disabled={pending} onClick={async () => { if (await confirmar({ titulo: "¿Anular este pedido?", mensaje: "También se anulan sus pagos pendientes. No se puede deshacer.", confirmar: "Anular pedido", peligro: true })) transicion(() => cambiarEstadoPedido(pedido.id, "anulado")); }}>Anular</button>}
-          {editable && <button className={pedido ? btnGhost + " bg-wash" : btnPrimary} disabled={pending} onClick={guardar}>{pending ? "Guardando…" : pedido ? "Guardar cambios" : "Crear pedido"}</button>}
+          {editable && <button className={pedido ? btnGhost + " bg-wash" : btnPrimary} disabled={pending || !!enviar} onClick={guardar}>{pending ? "Guardando…" : pedido ? "Guardar cambios" : "Crear pedido"}</button>}
         </div>
       </div>
       <Drawer open={corrigiendo} onClose={() => setCorrigiendo(false)} title="Corregir proveedor" subtitle={pedido ? `#${String(pedido.numero).padStart(5, "0")}` : undefined} width={460}>
@@ -417,11 +414,12 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
           onDone={() => { setCorrigiendo(false); setProveedorId(""); window.location.reload(); }} />}
       </Drawer>
       <Drawer open={despachando} onClose={() => setDespachando(false)} title="¿El proveedor ya despachó?" subtitle={pedido ? `#${String(pedido.numero).padStart(5, "0")}` : undefined} width={440}>
-        {pedido && despachando && <Despacho pedido={pedido.fecha} envio={parseNum(envio) || 0} onCancel={() => setDespachando(false)} onConfirm={(v, fecha, motivo) => { setDespachando(false); transicion(() => despacharPedido(pedido.id, v, fecha, motivo)); }} />}
+        {pedido && despachando && <Despacho pedidoId={pedido.id} pedido={pedido.fecha} envio={parseNum(envio) || 0} onCancel={() => setDespachando(false)} onConfirm={(v, fecha) => { setDespachando(false); transicion(() => despacharPedido(pedido.id, v, fecha)); }} />}
       </Drawer>
       <Drawer open={recibiendo} onClose={() => setRecibiendo(false)} title="Recibir mercadería" subtitle={pedido ? `#${String(pedido.numero).padStart(5, "0")}` : undefined} width={620}>
         {pedido && recibiendo && <Recepcion pedidoId={pedido.id} desde={pedido.fecha_despacho ?? pedido.fecha} items={pedido.items} onCancel={() => setRecibiendo(false)} onDone={() => { setRecibiendo(false); router.refresh(); }} />}
       </Drawer>
+      {enviar && <EnviarOrden id={enviar} titulo={pedido ? "Enviar al proveedor" : "Pedido creado"} onClose={pedido ? () => setEnviar(null) : () => void seguir()} />}
     </>
   );
 }

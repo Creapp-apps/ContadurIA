@@ -265,6 +265,12 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
     items: [
       ...FIJOS_PROVEEDOR.filter((f) => f.seccion === titulo && f.clave !== "observaciones" && !oculto(f.clave)).map((f) => fijo(f.clave)),
       ...campos.filter((c) => seccionDeGrupo(c.grupo) === titulo).map(propio),
+      ...(titulo === "Condiciones comerciales" ? [
+        <label key="cotiza_usd" className="col-span-2 flex items-start gap-2 rounded-xl bg-wash p-3 text-sm">
+          <input type="checkbox" name="cotiza_usd" defaultChecked={p?.cotiza_usd} onChange={(ev) => setUsd(ev.target.checked)} className="mt-0.5 size-4 accent-ink" />
+          <span>Cotiza en dólares<span className="block text-xs text-ink-40">Su lista de precios está en US$. Se le paga en pesos al dólar blue vendedor del día de cada pago.</span></span>
+        </label>,
+      ] : []),
       // Observaciones va siempre al final de su sección, después de los campos propios.
       ...(titulo === "Condiciones comerciales" && !oculto("observaciones") ? [fijo("observaciones")] : []),
     ],
@@ -340,12 +346,6 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
             <section key={s.titulo} className="space-y-3">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">{s.titulo}</h3>
               <div className="grid grid-cols-2 gap-3">{s.items}</div>
-              {s.titulo === "Condiciones comerciales" && (
-                <label className="flex items-start gap-2 rounded-xl bg-wash p-3 text-sm">
-                  <input type="checkbox" name="cotiza_usd" defaultChecked={p?.cotiza_usd} onChange={(ev) => setUsd(ev.target.checked)} className="mt-0.5 size-4 accent-ink" />
-                  <span>Cotiza en dólares<span className="block text-xs text-ink-40">Su lista de precios está en US$. Se le paga en pesos al dólar blue vendedor del día de cada pago.</span></span>
-                </label>
-              )}
             </section>
           ))}
         </div>

@@ -10,6 +10,7 @@ import { Despacho } from "@/components/pedidos/despacho";
 import { Recepcion } from "@/components/pedidos/recepcion";
 import { Volver } from "@/components/pedidos/volver";
 import { CampoCotizacion, useCotizacion } from "@/components/ui/campo-cotizacion";
+import { partesPago } from "@/lib/partes-pago";
 import { formatUsd } from "@/lib/use-dolar";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Drawer } from "@/components/ui/drawer";
@@ -45,10 +46,11 @@ const ESTADOS_PAGO = {
 } as const;
 /** Motivos ya cargados: se eligen tocando y se leen de un vistazo. Se guardan unidos por « · ». */
 const MOTIVOS = [["Seña", "Cuota", "Contra entrega"], ["Transferencia", "Efectivo", "Cheque", "eCheq", "Tarjeta"]] as const;
-function ChipsPago({ motivo }: { motivo: string }) {
+function ChipsPago({ motivo, saldado, conTipo = true }: { motivo: string; saldado: boolean; conTipo?: boolean }) {
+  const partes = partesPago(motivo, saldado, conTipo);
   return (
-    <span className="flex flex-wrap items-center gap-1" title={motivo}>
-      {motivo.split(" · ").map((parte, i) => {
+    <span className="flex flex-wrap items-center gap-1" title={partes.join(" · ")}>
+      {partes.map((parte, i) => {
         const tipo = Object.values(ESTADOS_PAGO).find((e) => e.titulo === parte);
         const conocido = MOTIVOS.some((g) => (g as readonly string[]).includes(parte));
         return <span key={i} className={tipo ? cn("rounded-full px-2 py-px font-semibold", tipo.cls) : conocido ? "rounded-full border border-line bg-white px-2 py-px font-medium text-ink-60" : "min-w-0 truncate text-ink-60"}>{parte}</span>;
@@ -91,14 +93,14 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
   // De a uno se pregunta el envío o las cantidades; en lote, los que necesitan respuesta hacen fila.
   const [colaDespacho, setColaDespacho] = useState<Tarjeta[]>([]);
   const despacho = colaDespacho[0] ?? null;
-  const despachar = (pedidos: { t: Tarjeta; envio: number; fecha: string; motivo: string }[]) => {
+  const despachar = (pedidos: { t: Tarjeta; envio: number; fecha: string }[]) => {
     if (!pedidos.length) return;
     const nuevos = new Map(pedidos.map((p) => [p.t.id, p]));
     setLista((l) => l.map((x) => { const n = nuevos.get(x.id); return n ? { ...x, estado: "en_camino", envio: n.envio, despacho: n.fecha, total: x.total - x.envio + n.envio } : x; }));
     start(async () => {
       const fallos: string[] = [];
-      for (const { t, envio, fecha, motivo } of pedidos) {
-        const r = await despacharPedido(t.id, envio, fecha, motivo);
+      for (const { t, envio, fecha } of pedidos) {
+        const r = await despacharPedido(t.id, envio, fecha);
         if (!r.ok) { setLista((l) => l.map((x) => (x.id === t.id ? t : x))); fallos.push(`#${t.numero}: ${r.error}`); }
       }
       if (fallos.length) setAviso(fallos.join(" · "));
@@ -215,7 +217,7 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
           onCancel={cerrarBorrado} onConfirm={() => eliminar(borrar)} />}
       </AnimatePresence>
       <Drawer open={!!despacho} onClose={() => setColaDespacho([])} title="¿El proveedor ya despachó?" subtitle={despacho ? `#${String(despacho.numero).padStart(5, "0")} · ${despacho.proveedor}${colaDespacho.length > 1 ? ` · quedan ${colaDespacho.length}` : ""}` : undefined} width={440}>
-        {despacho && <Despacho key={despacho.id} pedido={despacho.fecha} envio={despacho.envio} onCancel={() => setColaDespacho([])} onConfirm={(v, fecha, motivo) => { despachar([{ t: despacho, envio: v, fecha, motivo }]); setColaDespacho((c) => c.slice(1)); }} />}
+        {despacho && <Despacho key={despacho.id} pedidoId={despacho.id} pedido={despacho.fecha} envio={despacho.envio} onCancel={() => setColaDespacho([])} onConfirm={(v, fecha) => { despachar([{ t: despacho, envio: v, fecha }]); setColaDespacho((c) => c.slice(1)); }} />}
       </Drawer>
       <Drawer open={!!recepcion} onClose={() => setRecepcion(null)} title="Recibir mercadería" subtitle={recepcion ? `#${String(recepcion.t.numero).padStart(5, "0")} · ${recepcion.t.proveedor}${recepcion.resto.length ? ` · después quedan ${recepcion.resto.length}` : ""}` : ""}>
         {recepcion && <Recepcion key={recepcion.t.id} pedidoId={recepcion.t.id} desde={recepcion.t.despacho ?? recepcion.t.fecha} items={recepcion.items} onCancel={() => setRecepcion(null)} onDone={() => { router.refresh(); void recibirSiguiente(recepcion.resto); }} />}
@@ -349,7 +351,7 @@ function Pieza({ t, empresa, puedeEscribir, elegida, onElegir, compacta, onCompa
           </div>
         )}
         {t.movimientos.length > 0 && <div className="mt-1.5 flex items-center gap-2 text-[11px]">
-          <ChipsPago motivo={t.movimientos[t.movimientos.length - 1].motivo} />
+          <ChipsPago motivo={t.movimientos[t.movimientos.length - 1].motivo} saldado={saldo <= 0} conTipo={false} />
           <span className="ml-auto flex-none text-ink-40">{fechaCorta(t.movimientos[t.movimientos.length - 1].fecha)}</span>
         </div>}
         {t.usd && t.usd.saldo > 0 && <p className="mt-1.5 text-right text-xs text-ink-60">Faltan {formatUsd(t.usd.saldo)} · pesos estimados</p>}
@@ -485,7 +487,7 @@ function Pagos({ t, puedeEscribir }: { t: Tarjeta; puedeEscribir: boolean }) {
           <AnimatePresence initial={false}>
             {t.movimientos.map((m) => (
               <motion.li key={m.id} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24 }} className="flex items-center gap-2 rounded-lg bg-wash px-2 py-1.5 text-xs">
-                <span className="min-w-0 flex-1"><ChipsPago motivo={m.motivo} /><span className="text-ink-40">{fechaCorta(m.fecha)}</span></span>
+                <span className="min-w-0 flex-1"><ChipsPago motivo={m.motivo} saldado={saldo <= 0} /><span className="text-ink-40">{fechaCorta(m.fecha)}</span></span>
                 <span className="font-semibold tabular-nums text-[#15803d]">{formatARS(m.monto)}</span>
                 {puedeEscribir && <button type="button" disabled={pending} onClick={() => void anular(m)} aria-label={`Anular ${m.motivo}`} className="grid size-6 place-items-center rounded-md text-ink-40 hover:bg-snow-red hover:text-[#c0392b]"><X className="size-3.5" /></button>}
               </motion.li>

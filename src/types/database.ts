@@ -1186,6 +1186,8 @@ export type Database = {
           correccion: string | null
           correcciones: number
           fecha_despacho: string | null
+          despacho_doc_id: string | null
+          despacho_comprobante: Json | null
           fecha_recepcion: string | null
           id: string
           impuestos_adicionales: number
@@ -1216,6 +1218,8 @@ export type Database = {
           correccion?: string | null
           correcciones?: number
           fecha_despacho?: string | null
+          despacho_doc_id?: string | null
+          despacho_comprobante?: Json | null
           fecha_recepcion?: string | null
           id?: string
           impuestos_adicionales?: number
@@ -1245,6 +1249,8 @@ export type Database = {
           correccion?: string | null
           correcciones?: number
           fecha_despacho?: string | null
+          despacho_doc_id?: string | null
+          despacho_comprobante?: Json | null
           fecha_recepcion?: string | null
           id?: string
           impuestos_adicionales?: number

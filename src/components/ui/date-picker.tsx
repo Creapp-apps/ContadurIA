@@ -13,9 +13,9 @@ const p2 = (n: number) => String(n).padStart(2, "0");
 const iso = (y: number, m: number, d: number) => `${y}-${p2(m + 1)}-${p2(d)}`;
 const mostrar = (v: string) => { const [y, m, d] = v.split("-"); return y && m && d ? `${d}/${m}/${y}` : ""; };
 
-type Props = { value?: string; defaultValue?: string; onChange?: (v: string) => void; name?: string; id?: string; required?: boolean; disabled?: boolean; className?: string; placeholder?: string; "aria-label"?: string; min?: string; max?: string; avisoMin?: string };
+type Props = { value?: string; defaultValue?: string; onChange?: (v: string) => void; name?: string; id?: string; required?: boolean; disabled?: boolean; className?: string; placeholder?: string; "aria-label"?: string; min?: string; max?: string; avisoMin?: string; /** Antes del mínimo directamente no se puede. */ minEstricto?: boolean };
 
-export function DatePicker({ value, defaultValue, onChange, name, id, required, disabled, className, placeholder = "dd/mm/aaaa", min, max, avisoMin, ...aria }: Props) {
+export function DatePicker({ value, defaultValue, onChange, name, id, required, disabled, className, placeholder = "dd/mm/aaaa", min, max, avisoMin, minEstricto, ...aria }: Props) {
   const fuera = (v: string) => (!!min && v < min) || (!!max && v > max);
   const [interno, setInterno] = useState(defaultValue ?? "");
   const actual = value ?? interno;
@@ -28,6 +28,7 @@ export function DatePicker({ value, defaultValue, onChange, name, id, required, 
   const rechazar = async (v: string) => {
     cerrar();
     if (max && v > max) { await confirmar({ titulo: "Fecha no permitida", mensaje: "No se puede cargar una fecha futura.", peligro: true, soloAviso: true, bloqueante: true, confirmar: "Entendido" }); return; }
+    if (minEstricto) { await confirmar({ titulo: "Fecha no permitida", mensaje: `${avisoMin ?? "Es anterior a lo permitido"} (${mostrar(min!)}).`, peligro: true, soloAviso: true, bloqueante: true, confirmar: "Entendido" }); return; }
     if (await confirmar({ titulo: "Fecha fuera de lo normal", mensaje: `${avisoMin ?? "Es anterior a lo esperado"} (${mostrar(min!)}). Si la usás, vas a tener que justificarlo.`, peligro: true, bloqueante: true, confirmar: "Usar igual" })) fijar(v);
   };
   const fijar = (v: string) => { if (value === undefined) setInterno(v); onChange?.(v); cerrar(); anclaRef.current?.focus(); };

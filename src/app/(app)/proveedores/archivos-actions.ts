@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { getContext } from "@/lib/auth";
 import { TIPOS_DOCUMENTO } from "@/lib/documentos";
-import { reglaIva, REGLA_SIN_DATOS, type ReglaIva } from "@/lib/iva";
+import { cambiaIva, reglaIva, REGLA_SIN_DATOS, type ReglaIva } from "@/lib/iva";
 
 export type Precio = { id: string; codigo: string | null; colores: string[]; producto: string; unidad: string | null; precio: number; precio_venta_sugerido: number | null; incluye_iva: boolean | null; iva_alicuota: number | null; origen: string | null; created_at: string };
 export type Documento = { id: string; nombre: string; tipo: string; mime: string | null; tamano: number; fecha_documento: string; controlado: boolean; comprobante_id: string | null; created_at: string };
@@ -42,6 +42,7 @@ export async function guardarPrecios(proveedorId: string, filas: FilaCarga[]): P
   }
   if (ids.some((id) => !actuales.has(id))) return { ok: false, message: "La lista cambió mientras la revisabas. Volvé a subir el archivo." };
 
+  const { regla } = await contextoPrecios(proveedorId);
   let actualizados = 0, sinCambios = 0, bloqueados = 0;
   const altas = [];
   for (const { id, renombrar, ...f } of validas) {
@@ -50,7 +51,7 @@ export async function guardarPrecios(proveedorId: string, filas: FilaCarga[]): P
     // Un dato que la carga no trae no borra el que ya estaba.
     const cambios: Partial<typeof f> = {};
     if (f.precio !== Number(antes.precio)) cambios.precio = f.precio;
-    if (f.incluye_iva != null && (f.incluye_iva !== antes.incluye_iva || (f.iva_alicuota ?? null) !== (antes.iva_alicuota == null ? null : Number(antes.iva_alicuota)))) Object.assign(cambios, { incluye_iva: f.incluye_iva, iva_alicuota: f.iva_alicuota });
+    if (cambiaIva(antes, f, regla)) Object.assign(cambios, { incluye_iva: f.incluye_iva, iva_alicuota: f.iva_alicuota });
     if (f.precio_venta_sugerido != null && f.precio_venta_sugerido !== Number(antes.precio_venta_sugerido)) cambios.precio_venta_sugerido = f.precio_venta_sugerido;
     if (f.codigo && f.codigo !== antes.codigo) cambios.codigo = f.codigo;
     if (f.unidad && f.unidad !== antes.unidad) cambios.unidad = f.unidad;
@@ -212,6 +213,7 @@ export async function eliminarDocumento(id: string): Promise<Resultado> {
   const { data: doc } = await ctx.supabase.from("proveedor_documentos").select("storage_path").eq("id", id).maybeSingle();
   if (!doc) return { ok: true };
   const { error } = await ctx.supabase.from("proveedor_documentos").delete().eq("id", id);
+  if (error?.code === "23503") return { ok: false, message: "Este archivo respalda el despacho de un pedido. Quitalo primero desde el pedido." };
   if (error) return { ok: false, message: "No pudimos eliminar el documento." };
   await ctx.supabase.storage.from(BUCKET).remove([doc.storage_path]);
   return { ok: true };

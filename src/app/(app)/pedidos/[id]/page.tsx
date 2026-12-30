@@ -5,6 +5,7 @@ import { getContext } from "@/lib/auth";
 import { cargarEditor } from "@/components/pedidos/cargar";
 import { PedidoEditor } from "@/components/pedidos/pedido-editor";
 import { historialPedido } from "@/lib/historial";
+import type { ComprobanteDespacho } from "@/lib/despacho";
 import { FechasPedido } from "@/components/pedidos/fechas-pedido";
 
 async function Datos({ params }: { params: Promise<{ id: string }> }) {
@@ -31,7 +32,7 @@ async function Datos({ params }: { params: Promise<{ id: string }> }) {
   const control = controles?.[0]?.controlado_at;
   return (
     <>
-      {recorrido && <FechasPedido key={`${p.fecha_despacho}|${p.fecha_recepcion}`} id={p.id} pedido={p.fecha} despacho={p.fecha_despacho} llegada={p.fecha_recepcion}
+      {recorrido && <FechasPedido key={`${p.fecha_despacho}|${p.fecha_recepcion}|${p.despacho_doc_id}`} envio={Number(p.envio_proveedor)} comprobante={p.despacho_comprobante as ComprobanteDespacho | null} id={p.id} pedido={p.fecha} despacho={p.fecha_despacho} llegada={p.fecha_recepcion}
         control={control ? new Date(control).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }) : null} recibido={p.estado === "recibido"} puedeEscribir={puedeEscribir} />}
       <PedidoEditor pagado={!!count} historial={historial} {...d} pedido={{ ...p, items: items ?? [], impuestos: impuestos ?? [] }} />
     </>
