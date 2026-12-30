@@ -1,3 +1,5 @@
+import { estadoFactura, grupos, type Cierre } from "./facturacion";
+
 /** Cuenta corriente de proveedores: Debe = lo que se compra, Haber = lo que se paga. Saldo positivo: les debemos. */
 export type Movimiento = {
   id: string; proveedorId: string; fecha: string; orden: number | null; pedidoId: string | null;
@@ -15,18 +17,16 @@ type Devolucion = { id: string; pedido_id: string; descripcion: string; monto: n
 export const DESCUENTO = "Descuento en otra compra";
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-export function armarCuenta(pedidos: Pedido[], pagos: Pago[], facturas: Factura[], vinculos: { pedido_id: string; comprobante_id: string }[], devoluciones: Devolucion[], formato: (n: number) => string): Movimiento[] {
+export function armarCuenta(pedidos: Pedido[], pagos: Pago[], facturas: Factura[], vinculos: { pedido_id: string; comprobante_id: string }[], devoluciones: Devolucion[], cierres: Cierre[], formato: (n: number) => string): Movimiento[] {
   const porId = new Map(pedidos.map((p) => [p.id, p]));
-  const facturaDe = new Map(vinculos.map((v) => [v.pedido_id, facturas.find((f) => f.id === v.comprobante_id)]));
-  // Una factura puede cubrir varias órdenes: se compara contra la suma de todas.
-  const cubierto = new Map<string, number>();
-  for (const v of vinculos) { const p = porId.get(v.pedido_id); if (p && p.estado !== "anulado") cubierto.set(v.comprobante_id, r2((cubierto.get(v.comprobante_id) ?? 0) + Number(p.total))); }
+  const vigentes = pedidos.filter((p) => p.estado !== "anulado");
+  const mapa = grupos(vigentes, facturas, vinculos);
   const factura = (pedidoId: string): Movimiento["factura"] => {
-    const f = facturaDe.get(pedidoId), p = porId.get(pedidoId);
-    if (!p || p.estado === "anulado") return null;
-    if (!f) return { nombre: null, aviso: p.estado === "recibido" ? "Falta factura" : "Todavía no llegó" };
-    const suma = cubierto.get(f.id) ?? 0;
-    return { nombre: f.nombre, aviso: Math.abs(suma - f.total) > 1 ? `No coincide: factura ${formato(f.total)}, compras ${formato(suma)}` : null };
+    const p = porId.get(pedidoId), g = mapa.get(pedidoId);
+    if (!p || !g) return null;
+    const nombre = vinculos.filter((v) => v.pedido_id === pedidoId).flatMap((v) => facturas.find((f) => f.id === v.comprobante_id)?.nombre ?? []).join(", ") || null;
+    const estado = estadoFactura(g, cierres.find((c) => c.pedido_id === pedidoId));
+    return { nombre, aviso: estado === "sin" ? (p.estado === "recibido" ? "Falta factura" : "Todavía no llegó") : estado === "falta" ? `Falta facturar ${formato(g.falta)}` : estado === "sobra" ? `Facturado de más: ${formato(-g.falta)}` : estado === "aceptada" ? "Aceptada con diferencia" : null };
   };
 
   const filas: Omit<Movimiento, "saldo">[] = [];

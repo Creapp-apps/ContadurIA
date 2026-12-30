@@ -872,6 +872,39 @@ export type Database = {
         }
         Relationships: []
       }
+      factura_cierres: {
+        Row: {
+          comprado: number
+          created_at: string
+          created_by: string | null
+          facturado: number
+          id: string
+          nota: string
+          org_id: string
+          pedido_id: string
+        }
+        Insert: {
+          comprado: number
+          created_at?: string
+          created_by?: string | null
+          facturado: number
+          id?: string
+          nota: string
+          org_id: string
+          pedido_id: string
+        }
+        Update: {
+          comprado?: number
+          created_at?: string
+          created_by?: string | null
+          facturado?: number
+          id?: string
+          nota?: string
+          org_id?: string
+          pedido_id?: string
+        }
+        Relationships: []
+      }
       factura_pedido: {
         Row: { comprobante_id: string; created_at: string; created_by: string | null; org_id: string; pedido_id: string }
         Insert: { comprobante_id: string; created_at?: string; created_by?: string | null; org_id: string; pedido_id: string }

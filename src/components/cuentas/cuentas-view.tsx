@@ -17,7 +17,7 @@ export function CuentasView({ proveedores, movimientos, puedeEscribir }: { prove
   // El último saldo de cada proveedor es el de hoy (vienen ordenados por fecha).
   const saldos = new Map(movimientos.map((m) => [m.proveedorId, m.saldo]));
   const faltan = new Map<string, Set<string>>();
-  for (const m of movimientos) if (m.factura?.aviso === "Falta factura") faltan.set(m.proveedorId, (faltan.get(m.proveedorId) ?? new Set()).add(m.pedidoId!));
+  for (const m of movimientos) if (m.factura?.aviso?.startsWith("Falta f")) faltan.set(m.proveedorId, (faltan.get(m.proveedorId) ?? new Set()).add(m.pedidoId!));
   const conMovimientos = proveedores.filter((p) => saldos.has(p.id)).sort((a, b) => saldos.get(b.id)! - saldos.get(a.id)!);
   const [elegido, setElegido] = useState(conMovimientos[0]?.id ?? "");
   const filas = movimientos.filter((m) => m.proveedorId === elegido);
@@ -47,8 +47,8 @@ export function CuentasView({ proveedores, movimientos, puedeEscribir }: { prove
                   <td className={td}>{m.pedidoId && <Link href={`/pedidos/${m.pedidoId}`} className="mr-1.5 font-medium underline">#{String(m.orden).padStart(5, "0")}</Link>}{m.detalle}</td>
                   <td className={td}>
                     {m.factura?.nombre && <span className="block whitespace-nowrap">{m.factura.nombre}</span>}
-                    {m.factura?.aviso && (m.factura.aviso === "Falta factura"
-                      ? <Link href="/facturas" className="inline-block rounded-full bg-[#fef08a] px-2 py-0.5 text-[11px] font-semibold text-[#713f12] hover:brightness-95">Falta factura</Link>
+                    {m.factura?.aviso && (m.factura.aviso.startsWith("Falta f")
+                      ? <Link href="/facturas" className="inline-block rounded-full bg-[#fef08a] px-2 py-0.5 text-[11px] font-semibold text-[#713f12] hover:brightness-95">{m.factura.aviso}</Link>
                       : <span className={cn("text-xs", m.factura.nombre ? "font-semibold text-[#c0392b]" : "text-ink-40")}>{m.factura.aviso}</span>)}
                     {puedeEscribir && m.tipo === "compra" && m.factura?.nombre && <RevisarCompra pedidoId={m.pedidoId!} className="mt-1 flex items-center gap-1 text-xs font-semibold text-[#c2410c] hover:underline" />}
                   </td>

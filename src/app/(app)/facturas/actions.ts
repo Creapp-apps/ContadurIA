@@ -5,6 +5,8 @@ import type { Res } from "@/app/(app)/control/actions";
 import { getContext } from "@/lib/auth";
 import { nombreComprobante } from "@/lib/comprobantes";
 import { controlar, paresExactos, type Hallazgo } from "@/lib/control-cruzado";
+import { FACTURAS_LEGALES } from "@/lib/facturas";
+import { grupos } from "@/lib/facturacion";
 import { emparejar } from "@/lib/gemini-cruce";
 import { formatPesos } from "@/lib/pesos";
 
@@ -18,11 +20,11 @@ export async function vincularFactura(pedidoId: string, comprobanteId: string): 
   return { ok: true };
 }
 
-export async function desvincularFactura(pedidoId: string): Promise<Res> {
+export async function desvincularFactura(pedidoId: string, comprobanteId: string): Promise<Res> {
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
-  if (!z.uuid().safeParse(pedidoId).success) return { ok: false, error: "Orden inválida." };
-  const { error } = await ctx.supabase.from("factura_pedido").delete().eq("pedido_id", pedidoId);
+  if (!z.tuple([z.uuid(), z.uuid()]).safeParse([pedidoId, comprobanteId]).success) return { ok: false, error: "Orden inválida." };
+  const { error } = await ctx.supabase.from("factura_pedido").delete().eq("pedido_id", pedidoId).eq("comprobante_id", comprobanteId);
   if (error) return { ok: false, error: "No pudimos quitar la factura." };
   revalidatePath("/facturas");
   return { ok: true };
@@ -36,14 +38,12 @@ export async function revisarCompra(pedidoId: string): Promise<Revision> {
   if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
   if (!z.uuid().safeParse(pedidoId).success) return { ok: false, error: "Orden inválida." };
   const db = ctx.supabase;
-  const { data: v } = await db.from("factura_pedido").select("comprobante_id").eq("pedido_id", pedidoId).maybeSingle();
-  if (!v) return { ok: false, error: "Esta compra todavía no tiene factura." };
-  // Una factura puede cubrir varias órdenes: se revisan juntas.
-  const { data: vinculos } = await db.from("factura_pedido").select("pedido_id").eq("comprobante_id", v.comprobante_id);
-  const ids = (vinculos ?? []).map((x) => x.pedido_id);
+  const compra = await grupoDe(db, pedidoId);
+  if (!compra?.facturas.length) return { ok: false, error: "Esta compra todavía no tiene factura." };
+  const ids = compra.ordenes;
   const [{ data: pedidos }, { data: facturas }, { data: pagos }, { data: controles }] = await Promise.all([
-    db.from("pedidos_compra").select("numero, fecha, total, envio_proveedor, condicion_iva, proveedores(emite), pedido_items(descripcion, color, cantidad, cantidad_recibida, precio_unitario)").in("id", ids).neq("estado", "anulado"),
-    db.from("comprobantes").select("tipo, punto_venta, numero, fecha, total, neto, iva, percepciones, otros, comprobante_items(descripcion, cantidad, precio_unitario, alicuota_iva, importe, orden)").eq("id", v.comprobante_id),
+    db.from("pedidos_compra").select("numero, fecha, total, envio_proveedor, condicion_iva, proveedores(emite), pedido_items(descripcion, color, cantidad, cantidad_recibida, precio_unitario)").in("id", ids),
+    db.from("comprobantes").select("tipo, punto_venta, numero, fecha, total, neto, iva, percepciones, otros, comprobante_items(descripcion, cantidad, precio_unitario, alicuota_iva, importe, orden)").in("id", compra.facturas),
     db.from("pagos").select("monto").in("pedido_id", ids).eq("estado", "pagado"),
     db.from("controles_calidad").select("rechazadas, repuestas").in("pedido_id", ids).eq("reclamo", "abierto"),
   ]);
@@ -70,4 +70,39 @@ export async function revisarCompra(pedidoId: string): Promise<Revision> {
     enReclamo: (controles ?? []).reduce((s, c) => s + Number(c.rechazadas) - Number(c.repuestas), 0),
   }, formatPesos);
   return { ok: true, hallazgos, conIA, facturas: cruce.map((f) => f.nombre).join(", "), ordenes: pedidos.map((p) => `#${String(p.numero).padStart(5, "0")}`).join(", ") };
+}
+
+/** La compra con todas las que comparten factura, y sus importes. */
+async function grupoDe(db: Awaited<ReturnType<typeof getContext>>["supabase"], pedidoId: string) {
+  const { data: pedido } = await db.from("pedidos_compra").select("proveedor_id").eq("id", pedidoId).maybeSingle();
+  if (!pedido) return null;
+  const [{ data: pedidos }, { data: facturas }] = await Promise.all([
+    db.from("pedidos_compra").select("id, total").eq("proveedor_id", pedido.proveedor_id).eq("estado", "recibido"),
+    db.from("comprobantes").select("id, total").eq("proveedor_id", pedido.proveedor_id).in("tipo", FACTURAS_LEGALES),
+  ]);
+  const { data: vinculos } = await db.from("factura_pedido").select("pedido_id, comprobante_id").in("comprobante_id", (facturas ?? []).map((f) => f.id));
+  return grupos((pedidos ?? []).map((p) => ({ id: p.id, total: Number(p.total) })), (facturas ?? []).map((f) => ({ id: f.id, total: Number(f.total) })), vinculos ?? []).get(pedidoId) ?? null;
+}
+
+/** «Está bien así»: la alerta se apaga y queda el porqué en el historial de cada orden. */
+export async function darPorBuena(pedidoId: string, nota: string): Promise<Res> {
+  const ctx = await getContext();
+  if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
+  if (!z.tuple([z.uuid(), z.string().trim().min(5).max(400)]).safeParse([pedidoId, nota]).success) return { ok: false, error: "Escribí la justificación." };
+  const g = await grupoDe(ctx.supabase, pedidoId);
+  if (!g?.facturas.length) return { ok: false, error: "Primero cargá la factura." };
+  await ctx.supabase.from("factura_cierres").delete().in("pedido_id", g.ordenes);
+  const { error } = await ctx.supabase.from("factura_cierres").insert(g.ordenes.map((id) => ({ pedido_id: id, org_id: ctx.orgId, nota: nota.trim(), facturado: g.facturado, comprado: g.comprado })));
+  if (error) return { ok: false, error: "No pudimos guardar la justificación." };
+  revalidatePath("/facturas"); revalidatePath("/cuentas");
+  return { ok: true };
+}
+
+export async function reabrirFactura(pedidoId: string): Promise<Res> {
+  const ctx = await getContext();
+  if (!ctx.puedeEscribir || !z.uuid().safeParse(pedidoId).success) return { ok: false, error: "No tenés permiso." };
+  const { error } = await ctx.supabase.from("factura_cierres").delete().eq("pedido_id", pedidoId);
+  if (error) return { ok: false, error: "No pudimos reabrirla." };
+  revalidatePath("/facturas"); revalidatePath("/cuentas");
+  return { ok: true };
 }

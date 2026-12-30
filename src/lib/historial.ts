@@ -67,6 +67,11 @@ export function historialPedido(filas: FilaAuditoria[], autores: Map<string, str
       if (liq) d.push({ tipo: "alerta", titulo: borrada ? `⚠ Deshizo el pase a liquidación de ${que}` : `⚠ Pasó ${que} a liquidación: «${String(s.nota)}»` });
       else d.push({ tipo: "dato", titulo: borrada ? `Borró una salida de ${que}` : `${s.tipo === "vendido" ? "Vendió" : s.tipo === "regalado" ? "Regaló" : "Tiró"} ${que}${s.nota ? `: ${String(s.nota)}` : ""}` });
     }
+    for (const f of g.filter((x) => x.tabla === "factura_pedido")) d.push({ tipo: "dato", titulo: f.operacion === "DELETE" ? "Quitó una factura de la orden" : "Vinculó una factura a la orden" });
+    for (const f of g.filter((x) => x.tabla === "factura_cierres" && x.operacion === "INSERT")) {
+      const c = f.posterior as Dato;
+      d.push({ tipo: "alerta", titulo: `⚠ Aceptó una factura que no coincide (${plata(c.facturado)} de ${plata(c.comprado)}): «${String(c.nota)}»` });
+    }
     for (const f of g.filter((x) => x.tabla === "pagos")) {
       const antes = f.anterior as Dato | null, ahora = f.posterior as Dato;
       if (ahora?.estado === "pagado" && antes?.estado !== "pagado") d.push({ tipo: "pago", titulo: `Registró un pago${ahora.observaciones ? `: ${ahora.observaciones}` : ""}`, a: plata(ahora.monto) });

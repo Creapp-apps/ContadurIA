@@ -4,6 +4,7 @@ import { LogOut, PanelBottom, PanelLeft, PanelLeftClose, PanelLeftOpen } from "l
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { bienvenida } from "@/lib/bienvenida";
 import { salir } from "@/app/login/actions";
 import { Logo, LogoMark } from "@/components/brand/logo";
@@ -26,11 +27,17 @@ function ItemDock({ it, activo, modo, colapsado, mouseX, pendientes }: { pendien
   const mostrarTexto = !inferior && !colapsado;
   const novedades = useNovedades(it.href);
   useEffect(() => { if (activo) visto(it.href); }, [activo, novedades, it.href]);
+  // Con el menú scrolleado, la sección en la que estás queda a la vista.
+  useEffect(() => { if (activo && !inferior) ref.current?.scrollIntoView({ block: "nearest" }); }, [activo, inferior]);
+  // En el lateral colapsado el nombre va fuera del menú: adentro lo recortaría el scroll.
+  const [punta, setPunta] = useState<{ x: number; y: number } | null>(null);
+  const señalar = () => { const b = ref.current?.getBoundingClientRect(); if (b && !inferior && colapsado) setPunta({ x: b.right + 12, y: b.top + b.height / 2 }); };
+  const soltar = () => setPunta(null);
   // Los pendientes (reclamos abiertos) no se apagan por entrar a la sección.
   const nuevos = pendientes || novedades;
 
   return (
-    <motion.div layout="position" transition={MUELLE} className={cn("group relative", inferior ? "size-11" : "h-9 w-full")}>
+    <motion.div layout="position" transition={MUELLE} onMouseEnter={señalar} onMouseLeave={soltar} onFocus={señalar} onBlur={soltar} className={cn("group relative flex-none", inferior ? "size-11" : "h-9 w-full")}>
       <motion.div style={inferior ? { scale: escala, y: alza } : undefined} className="h-full w-full">
         <Link ref={ref} href={it.href} data-nav={it.href} aria-label={nuevos ? `${it.label}, ${nuevos} ${pendientes ? "pendiente" : "nuevo"}${nuevos > 1 ? "s" : ""}` : it.label} aria-current={activo ? "page" : undefined}
           className={cn("group/item relative flex h-full w-full items-center overflow-hidden rounded-xl outline-none transition-[color,background-color,transform,box-shadow] duration-200 focus-visible:ring-2 focus-visible:ring-ink/30",
@@ -54,10 +61,13 @@ function ItemDock({ it, activo, modo, colapsado, mouseX, pendientes }: { pendien
           </motion.span>
         )}
       </AnimatePresence>
-      {!mostrarTexto && (
+      {inferior && (
         <span role="tooltip" className={cn("pointer-events-none absolute z-40 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-xs text-white opacity-0 shadow-lg transition-all duration-150 group-hover:opacity-100 group-focus-within:opacity-100",
-          inferior ? "bottom-full left-1/2 mb-4 -translate-x-1/2 translate-y-1 group-hover:translate-y-0" : "left-full top-1/2 ml-3 -translate-y-1/2")}>{it.label}</span>
+          "bottom-full left-1/2 mb-4 -translate-x-1/2 translate-y-1 group-hover:translate-y-0")}>{it.label}</span>
       )}
+      {punta && !inferior && colapsado && createPortal(
+        <motion.span role="tooltip" initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.15 }} style={{ left: punta.x, top: punta.y, translate: "0 -50%" }}
+          className="pointer-events-none fixed z-50 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-xs text-white shadow-lg">{it.label}</motion.span>, document.body)}
     </motion.div>
   );
 }
@@ -121,9 +131,10 @@ export function NavFlotante({ empresa, email, pendientes }: { empresa: string; e
         transition={{ layout: MUELLE, opacity: { duration: 0.4 }, scale: { duration: 0.4 }, height: inferior || cambiandoModo || alto === null ? { duration: 0 } : MUELLE }}
         style={{ borderRadius: 24 }} aria-label="Navegación principal"
         onMouseMove={(e) => inferior && mouseX.set(e.clientX)} onMouseLeave={() => mouseX.set(LEJOS)}
-        className={cn("pointer-events-auto overflow-y-clip border border-black/[.06] bg-white/85 shadow-[0_12px_48px_rgba(28,25,23,.14),0_2px_6px_rgba(28,25,23,.06)] backdrop-blur-2xl",
+        className={cn("pointer-events-auto border border-black/[.06] bg-white/85 shadow-[0_12px_48px_rgba(28,25,23,.14),0_2px_6px_rgba(28,25,23,.06)] backdrop-blur-2xl",
+          inferior ? "max-w-full overflow-y-clip" : "max-h-full overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-width:thin]",
           !inferior && cn("transition-[width] duration-500 ease-[cubic-bezier(.16,1,.3,1)]", colapsado ? "w-[68px]" : "w-[232px]"))}>
-       <div ref={contenido} className={cn("flex", inferior ? "flex-row items-center gap-1 p-2" : "flex-col gap-1 p-3")}>
+       <div ref={contenido} className={cn("flex", inferior ? "flex-row flex-wrap items-center justify-center gap-1 p-2" : "flex-col gap-1 p-3")}>
 
         <motion.div layout="position" transition={MUELLE} className={cn("flex flex-none items-center", inferior ? "px-2" : "h-10 pl-[7px]")}>
           {inferior || colapsado ? <LogoMark size={28} /> : <Logo width={150} />}
