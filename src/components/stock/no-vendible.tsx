@@ -16,11 +16,12 @@ import { cn } from "@/lib/utils";
 
 export type Salida = { id: string; tipo: string; cantidad: number; monto: number; fecha: string; nota: string | null };
 export type Fallado = { id: string; clave: string; producto: string; color: string | null; numero: number; pedidoId: string; proveedor: string; motivo: string | null; unidades: number; quedan: number; enReclamo: boolean; perdido: number; salidas: Salida[] };
-const NOMBRE: Record<string, string> = { vendido: "Vendido", regalado: "Regalado", descartado: "Tirado", devuelto: "Devuelto al proveedor", stock: "Fue a stock", liquidacion: "Pasó a liquidación" };
+const NOMBRE: Record<string, string> = { vendido: "Vendido", regalado: "Regalado", descartado: "Tirado", devuelto: "Devuelto al proveedor", stock: "Fue a stock", baja: "Dada de baja", liquidacion: "Pasó a liquidación" };
 
 const cant = (n: number) => formatNum(n, n % 1 ? 2 : 0);
 const fecha = (f: string) => f.split("-").reverse().join("/");
-const SALIDAS = [["stock", "Fue a stock"], ["vendido", "Lo vendí"], ["regalado", "Lo regalé"], ["descartado", "Lo tiré"], ["devuelto", "Se la devolví al proveedor"], ["liquidacion", "Pasar a liquidación"]] as const;
+const SALIDAS = [["vendido", "Lo vendí"], ["regalado", "Lo regalé"], ["descartado", "Lo tiré"], ["baja", "Dar de baja"], ["liquidacion", "Pasar a liquidación"]] as const;
+const LEYENDA = "No correspondía como no vendible: no descuenta ni suma stock.";
 const chip = "h-8 rounded-full border border-line bg-white px-3 text-xs font-medium text-ink-60 transition-colors hover:border-ink-40 aria-pressed:border-[#1c1917] aria-pressed:bg-[#1c1917] aria-pressed:text-white";
 
 /** Lo que hay en casa pero no se puede vender como bueno. No toca el stock ni los canales de venta. */
@@ -50,14 +51,13 @@ function Fila({ f, puedeEscribir }: { f: Fallado; puedeEscribir: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const n = Number(cuantas.replace(",", ".")), importe = pesosANumero(monto);
   const liq = tipo === "liquidacion";
-  const listo = n > 0 && n <= f.quedan && (tipo !== "vendido" || importe > 0) && (!liq || nota.trim().length >= 10);
+  const listo = n > 0 && n <= f.quedan && (tipo !== "vendido" || importe > 0) && (!(liq || tipo === "baja") || nota.trim().length >= 10);
   const guardar = (e: React.FormEvent) => {
     e.preventDefault();
     if (!listo) return;
     start(async () => {
       setError(null);
-      if (tipo === "stock" && !(await confirmar({ titulo: "Vas a modificar el stock", mensaje: `${cant(n)} × ${f.producto} vuelven al stock vendible. Queda en el historial de la orden #${String(f.numero).padStart(5, "0")} con tu nombre.`, confirmar: "Pasar a stock" }))) return;
-      if (liq && !(await confirmar({ titulo: "Vas a modificar el stock", mensaje: `${cant(n)} × ${f.producto} pasan a vendibles en «${f.producto} (2da selección)», aparte del stock sano. Queda en el historial de la orden #${String(f.numero).padStart(5, "0")} con tu nombre y el motivo.`, confirmar: "Dar de alta" }))) return;
+            if (liq && !(await confirmar({ titulo: "Vas a modificar el stock", mensaje: `${cant(n)} × ${f.producto} pasan a vendibles en «${f.producto} (2da selección)», aparte del stock sano. Queda en el historial de la orden #${String(f.numero).padStart(5, "0")} con tu nombre y el motivo.`, confirmar: "Dar de alta" }))) return;
       const r = tipo === "liquidacion" ? await pasarALiquidacion(f.id, n, nota, importe) : await salidaFallado(f.id, tipo, n, tipo === "vendido" ? importe : 0, dia, nota);
       if (!r.ok) { setError(r.error); return; }
       setAbierta(false); setMonto(""); setNota(""); setCuantas("1");
@@ -83,13 +83,13 @@ function Fila({ f, puedeEscribir }: { f: Fallado; puedeEscribir: boolean }) {
         {abierta && f.quedan > 0 && (
           <motion.form initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden" onSubmit={guardar}>
             <div className="mt-3 space-y-3 border-t border-line px-1 pt-3">
-              <div role="group" aria-label="Qué hiciste" className="flex flex-wrap gap-1.5">{SALIDAS.map(([v, l]) => <button key={v} type="button" aria-pressed={tipo === v} onClick={() => setTipo(v)} className={chip}>{l}</button>)}</div>
+              <div role="group" aria-label="Qué hiciste" className="flex flex-wrap gap-1.5">{SALIDAS.map(([v, l]) => <button key={v} type="button" aria-pressed={tipo === v} onClick={() => { setTipo(v); setNota(v === "baja" ? LEYENDA : ""); }} className={chip}>{l}</button>)}</div>
               <div className="flex flex-wrap items-end gap-3">
                 <label className="w-24 text-sm font-medium">Cantidad<input inputMode="decimal" value={cuantas} onChange={(e) => setCuantas(e.target.value)} className={cn(inputCls, "mt-1 h-9")} /></label>
                 {tipo === "vendido" && <label className="w-40 text-sm font-medium">¿Por cuánto?<InputPesos aria-label="Importe de la venta" value={monto} onChange={setMonto} className="mt-1 h-9" /></label>}
                 {liq ? <label className="w-40 text-sm font-medium">Precio de venta<InputPesos aria-label="Precio de liquidación" value={monto} onChange={setMonto} className="mt-1 h-9" /></label> : <>
                   <div className="w-44 text-sm font-medium">¿Qué día?<DatePicker aria-label="Día de la salida" value={dia} onChange={(v) => setDia(v || hoyAR())} max={hoyAR()} className="mt-1 h-9 font-normal" /></div>
-                  <label className="min-w-[180px] flex-1 text-sm font-medium">Nota<input maxLength={200} value={nota} onChange={(e) => setNota(e.target.value)} placeholder="A quién, cómo…" className={cn(inputCls, "mt-1 h-9")} /></label>
+                  <label className="min-w-[180px] flex-1 text-sm font-medium">{tipo === "baja" ? "Leyenda (obligatoria)" : "Nota"}<input maxLength={200} value={nota} onChange={(e) => setNota(e.target.value)} placeholder="A quién, cómo…" className={cn(inputCls, "mt-1 h-9")} /></label>
                 </>}
                 <button type="submit" disabled={!listo || pending} className={btnPrimary + " h-9 disabled:opacity-50"}>{pending ? "Guardando…" : liq ? "Dar de alta en liquidación" : "Registrar"}</button>
               </div>

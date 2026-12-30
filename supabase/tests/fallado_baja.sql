@@ -1,4 +1,4 @@
--- Lo fallado que resultó estar bien vuelve al stock vendible. Uso: sh supabase/tests/local.sh supabase/tests/fallado_a_stock.sql
+-- Dar de baja lo que figura como no vendible, sin tocar el stock. Uso: sh supabase/tests/local.sh supabase/tests/fallado_baja.sql
 \set ON_ERROR_STOP 1
 create table public.r(n text, prueba text, ok boolean, detalle text);
 insert into auth.users(id,email) values ('00000000-0000-0000-0000-00000000000a','a@test');
@@ -41,21 +41,22 @@ begin
   return c;
 end $$;
 do $$
-declare p uuid; c uuid; s uuid; prod uuid;
+declare p uuid; c uuid; prod uuid; s uuid; o uuid;
 begin
   p := pg_temp.pedido(pg_temp.prov('f'),100,1000); perform pg_temp.recibir(p,100);
   perform enviar_a_control(p);
-  select id into c from controles_calidad where pedido_id=p;
+  select id, org_id into c, o from controles_calidad where pedido_id=p;
   perform controlar_item(c, 50, 'rotas');
   perform resolver_reclamo(c, 'repuesto', '', 'fallado', null, null, '', 0, null);
   select producto_id into prod from movimientos_stock limit 1;
-  insert into r values ('S1','Se puede pasar lo fallado a stock', pg_temp.falla(format('select salida_fallado(%L, %L, 30)', c, 'stock')) is null, null);
-  insert into r values ('S2','Suma al mismo producto, sin costo', (select sum(cantidad)=80 from movimientos_stock where producto_id=prod) and (select count(*)=1 from movimientos_stock where producto_id=prod and tipo='ajuste' and cantidad=30 and costo_unitario=0), (select sum(cantidad)::text from movimientos_stock where producto_id=prod));
-  insert into r values ('S3','Quedan 20 en fallado', pg_temp.falla(format('select salida_fallado(%L, %L, 21)', c, 'stock')) like 'Quedan 20%', null);
-  select id into s from reclamo_salidas where control_id=c;
+  insert into r values ('B1','La baja pide una leyenda', pg_temp.falla(format('select salida_fallado(%L, %L, 30)', c, 'baja')) like '%leyenda%', null);
+  insert into r values ('B2','Se da de baja con su leyenda', pg_temp.falla(format('select salida_fallado(%L, %L, 30, 0, null, %L)', c, 'baja', 'Ya estaban contadas en el stock')) is null, null);
+  insert into r values ('B3','No suma ni resta stock', (select sum(cantidad)=50 from movimientos_stock where producto_id=prod), (select sum(cantidad)::text from movimientos_stock where producto_id=prod));
+  insert into r values ('B4','Ya no se puede pasar a stock', pg_temp.falla(format('select salida_fallado(%L, %L, 1)', c, 'stock')) like 'Salida inválida%', null);
+  -- Lo que quedó cargado como «Fue a stock» se puede deshacer y el stock vuelve.
+  insert into movimientos_stock (org_id, producto_id, tipo, cantidad, costo_unitario) values (o, prod, 'ajuste', 20, 0);
+  insert into reclamo_salidas (org_id, control_id, pedido_id, producto_id, tipo, cantidad, fecha) values (o, c, p, prod, 'stock', 20, current_date) returning id into s;
   perform borrar_salida_fallado(s);
-  insert into r values ('S5','Borrar la salida devuelve las unidades a fallado', (select sum(cantidad)=50 from movimientos_stock where producto_id=prod) and not exists (select 1 from reclamo_salidas), (select sum(cantidad)::text from movimientos_stock where producto_id=prod));
-  perform salida_fallado(c, 'stock', 30);
-  insert into r values ('S6','Eliminar el pedido no deja esas unidades sueltas', pg_temp.falla(format('select eliminar_pedido(%L)', p)) is not null or (select sum(cantidad)=0 from movimientos_stock where producto_id=prod), coalesce((select sum(cantidad)::text from movimientos_stock where producto_id=prod), '0'));
+  insert into r values ('B5','Borrar un «Fue a stock» viejo resta lo que había sumado', (select sum(cantidad)=50 from movimientos_stock where producto_id=prod), (select sum(cantidad)::text from movimientos_stock where producto_id=prod));
 end $$;
 select n, case when ok then 'ok' else 'FALLA' end, prueba, detalle from r order by n;
