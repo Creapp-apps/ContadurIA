@@ -37,7 +37,7 @@ export function ConfirmarHost() {
               </motion.span>
             </motion.div>
             <h2 id="conf-t" className="text-lg font-semibold leading-6">{o.titulo}</h2>
-            {o.mensaje && <p id="conf-m" className="mt-1.5 text-ink-60">{o.mensaje}</p>}
+            {o.mensaje && <p id="conf-m" className="mt-1.5 whitespace-pre-line text-ink-60">{o.mensaje}</p>}
             <div className="mt-6 flex items-center justify-end gap-2">
               {!o.soloAviso && (
                 <button type="button" autoFocus={peligro} onClick={() => cerrarConfirmacion(false)}

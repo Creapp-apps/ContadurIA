@@ -24,6 +24,8 @@ const celda = "h-9 w-full rounded-md border border-transparent bg-transparent px
 const MAX = 4 * 1024 * 1024;
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.csv,application/pdf,image/jpeg,image/png,image/webp";
 
+const MENSAJES_PRECIOS = ["Abriendo tu lista…", "Leyendo renglón por renglón…", "Separando códigos, productos y colores…", "Buscando los precios…", "Revisando cuáles vienen sin precio…", "Fijándonos el IVA y los descuentos…", "Las listas largas tardan un poco más. Seguimos trabajando…", "Ordenando todo para que lo revises…"];
+
 export type FilaNueva = Parameters<typeof guardarPrecios>[1][number];
 /** En un proveedor nuevo, el formulario pide las filas revisadas y las guarda junto con él. `null` = falta corregir algo. */
 export type PreciosPendientes = { preparar: () => Promise<{ filas: FilaNueva[]; descuentos: string | null } | null> };
@@ -270,7 +272,7 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
       )}
       {puedeEscribir && (
         <ZonaCarga conIA archivos={cargas} onArchivos={(f) => f.forEach(procesar)} onQuitar={(id) => { frenar(id); setCargas((c) => c.filter((x) => x.id !== id)); }}
-          accept={ACCEPT} titulo="Arrastrá tu lista de precios" etiquetaProceso="Leyendo con IA…"
+          accept={ACCEPT} titulo="Arrastrá tu lista de precios" etiquetaProceso="Leyendo con IA…" mensajes={MENSAJES_PRECIOS}
           onTexto={(t) => { if (t) setTexto((x) => (x ? x + "\n" + t : t)); setModoTexto(true); }}
           ayuda="PDF, imagen, Excel o CSV (los pesados se comprimen solos), o pegá texto (por ejemplo un mensaje de WhatsApp). La IA detecta los productos y sus precios para que los revises antes de guardar." />
       )}

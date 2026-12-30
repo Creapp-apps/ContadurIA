@@ -29,7 +29,10 @@ export function otroEmisor(emisor: string | null, proveedor: string | null) {
 }
 
 export type ComprobanteLeido = {
-  emisor: { nombre: string | null; cuit: string | null; condicion_iva: string | null; direccion: string | null };
+  emisor: {
+    nombre: string | null; cuit: string | null; condicion_iva: string | null; direccion: string | null;
+    telefono?: string | null; email?: string | null; pagina_web?: string | null; ciudad?: string | null; provincia?: string | null; codigo_postal?: string | null; condicion_venta?: string | null;
+  };
   receptor: { nombre: string | null; cuit: string | null };
   tipo: TipoComprobante;
   punto_venta: number | null; numero: number | null;

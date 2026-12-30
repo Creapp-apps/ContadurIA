@@ -96,3 +96,6 @@ body {
 .despliega > :nth-child(6), .despliega-pantalla > * > :nth-child(6) { animation-delay: .35s; }
 .despliega > :nth-child(n+7), .despliega-pantalla > * > :nth-child(n+7) { animation-delay: .42s; }
 @media (prefers-reduced-motion: reduce) { .despliega > *, .despliega-pantalla > * > * { animation: none; } }
+
+/* Alta desde factura: campos que la IA no pudo reconocer. */
+[data-falta] { border-color: #d97706 !important; box-shadow: 0 0 0 3px rgb(217 119 6 / .25); }

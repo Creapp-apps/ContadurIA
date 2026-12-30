@@ -1,7 +1,7 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { CircleAlert, CircleCheck, ClipboardPaste, CloudUpload, Sparkles, X } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { CircleAlert, CircleCheck, ClipboardPaste, CloudUpload, Coffee, FileSearch, ListChecks, ScanText, Sparkles, Wand2, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 /** Zona de arrastrar y soltar archivos (basada en "File Upload Card" de 21st.dev, adaptada a los estilos de la app). */
@@ -17,8 +17,33 @@ export type CargaArchivo = {
 const tamanoLegible = (b: number) => (b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`);
 const extension = (n: string) => (n.includes(".") ? n.split(".").pop()!.toUpperCase().slice(0, 4) : "ARCH");
 
-export function ZonaCarga({ archivos, onArchivos, onQuitar, accept, titulo, ayuda, etiquetaProceso = "Subiendo…", conIA, onTexto, disabled }: {
-  archivos: CargaArchivo[]; onArchivos: (f: File[]) => void; onQuitar: (id: string) => void; accept?: string; titulo: string; ayuda: string; etiquetaProceso?: string; conIA?: boolean; /** Si se pasa, aparece "Ingresar texto" y se acepta pegar (Ctrl+V). Sin argumento = abrir el cuadro de texto. */ onTexto?: (texto?: string) => void; disabled?: boolean;
+const ICONOS = [ScanText, FileSearch, Sparkles, ListChecks, Wand2, Coffee];
+export const MENSAJES_ARCHIVO = ["Preparando tu archivo…", "Guardándolo en su lugar…", "Revisando que llegue completo…", "Ya casi está…"];
+
+/** Espera larga sin avance real (la IA no informa progreso): mensajes que rotan, ícono en movimiento y segundos corriendo. */
+export function Trabajando({ mensajes = MENSAJES_ARCHIVO }: { mensajes?: string[] }) {
+  const [seg, setSeg] = useState(0);
+  useEffect(() => { const t = setInterval(() => setSeg((s) => s + 1), 1000); return () => clearInterval(t); }, []);
+  const paso = Math.floor(seg / 3), Icono = ICONOS[paso % ICONOS.length];
+  return (
+    <div className="flex items-center gap-2 text-xs font-medium text-[#c2410c]">
+      <motion.span aria-hidden className="grid size-5 flex-none place-items-center" animate={{ rotate: [0, -14, 14, 0], y: [0, -3, 0], scale: [1, 1.15, 1] }} transition={{ duration: 1.2, repeat: Infinity, ease: "easeInOut" }}>
+        <Icono className="size-4" />
+      </motion.span>
+      <span role="status" className="relative min-w-0 flex-1 overflow-hidden">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span key={paso % mensajes.length} className="block truncate" initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -12, opacity: 0 }} transition={{ duration: 0.25 }}>
+            {mensajes[paso % mensajes.length]}
+          </motion.span>
+        </AnimatePresence>
+      </span>
+      <span aria-hidden className="flex-none tabular-nums text-ink-40">{seg} s</span>
+    </div>
+  );
+}
+
+export function ZonaCarga({ archivos, onArchivos, onQuitar, accept, titulo, ayuda, etiquetaProceso = "Subiendo…", mensajes, conIA, onTexto, disabled }: {
+  archivos: CargaArchivo[]; onArchivos: (f: File[]) => void; onQuitar: (id: string) => void; accept?: string; titulo: string; ayuda: string; etiquetaProceso?: string; /** Frases que rotan mientras se procesa. */ mensajes?: string[]; conIA?: boolean; /** Si se pasa, aparece "Ingresar texto" y se acepta pegar (Ctrl+V). Sin argumento = abrir el cuadro de texto. */ onTexto?: (texto?: string) => void; disabled?: boolean;
 }) {
   const [arrastrando, setArrastrando] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -98,8 +123,14 @@ export function ZonaCarga({ archivos, onArchivos, onQuitar, accept, titulo, ayud
                   {tamanoLegible(a.tamano)} · {a.estado === "procesando" ? (a.detalle ?? etiquetaProceso) : a.estado === "listo" ? (a.detalle ?? "Listo") : (a.detalle ?? "No se pudo procesar")}
                 </p>
                 {a.estado === "procesando" && (
-                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-wash">
-                    <motion.div className="h-full rounded-full bg-gradient-to-r from-[#c2410c] to-[#fb923c]" animate={{ width: `${a.progreso}%` }} transition={{ ease: "easeOut", duration: 0.4 }} />
+                  <div className="mt-1.5 space-y-1.5">
+                    <div className="h-1.5 overflow-hidden rounded-full bg-wash">
+                      <motion.div className="relative h-full overflow-hidden rounded-full bg-gradient-to-r from-[#c2410c] to-[#fb923c]" animate={{ width: `${a.progreso}%` }} transition={{ ease: "easeOut", duration: 0.4 }}>
+                        {/* Brillo que sigue corriendo aunque la barra se frene a la espera de la respuesta. */}
+                        <motion.span aria-hidden className="absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/70 to-transparent" animate={{ x: ["-100%", "300%"] }} transition={{ duration: 1.3, repeat: Infinity, ease: "linear" }} />
+                      </motion.div>
+                    </div>
+                    <Trabajando mensajes={mensajes} />
                   </div>
                 )}
               </div>

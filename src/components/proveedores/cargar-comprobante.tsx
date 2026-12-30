@@ -46,7 +46,7 @@ function desdeLectura(d: ComprobanteLeido, proveedorId: string): Form {
 }
 
 /** Las fotos de celular superan el límite de la IA: se achican a JPEG antes de enviar. El original se guarda aparte. */
-async function paraIA(file: File): Promise<File> {
+export async function paraIA(file: File): Promise<File> {
   if (!file.type.startsWith("image/")) return file;
   const img = await createImageBitmap(file, { imageOrientation: "from-image" });
   const k = Math.min(1, LADO / Math.max(img.width, img.height));

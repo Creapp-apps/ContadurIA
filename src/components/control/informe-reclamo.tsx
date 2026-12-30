@@ -89,7 +89,7 @@ function Producto({ r, fotos, onAgregar, onQuitar }: { r: Control; fotos: Foto[]
           ))}
         </AnimatePresence>
         {fotos.length < MAX_FOTOS && (
-          <motion.label animate={{ scale: encima ? 1.03 : 1 }} className={cn("flex h-20 min-w-[160px] flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed text-xs text-ink-60 focus-within:ring-2 focus-within:ring-ink/20", encima ? "border-[#c2410c] bg-[#c2410c]/10 text-[#9a3412]" : "border-line hover:bg-wash")}>
+          <motion.label animate={{ scale: encima ? 1.03 : 1 }} className={cn("relative flex h-20 min-w-[160px] flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed text-xs text-ink-60 focus-within:ring-2 focus-within:ring-ink/20", encima ? "border-[#c2410c] bg-[#c2410c]/10 text-[#9a3412]" : "border-line hover:bg-wash")}>
             <ImagePlus className="size-5" />{encima ? "Soltá la foto" : "Arrastrá fotos o tocá para elegir"}
             <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { onAgregar([...(e.target.files ?? [])]); e.target.value = ""; }} />
           </motion.label>

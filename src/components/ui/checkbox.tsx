@@ -9,7 +9,7 @@ type Props = Omit<React.InputHTMLAttributes<HTMLInputElement>, "type" | "onChang
 /** Casilla propia: el <input> real queda oculto (formularios, teclado y lectores siguen funcionando) y el dibujo reacciona a su estado. */
 export function Checkbox({ onChange, label, className, disabled, ...rest }: Props) {
   return (
-    <label className={cn("group inline-flex select-none items-start gap-2", disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer", className)}>
+    <label className={cn("group relative inline-flex select-none items-start gap-2", disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer", className)}>
       <input type="checkbox" disabled={disabled} onChange={(e) => onChange?.(e.target.checked)} className="peer sr-only" {...rest} />
       <span aria-hidden className={cn(
         "relative mt-px grid size-[18px] flex-none place-items-center rounded-[6px] border border-ink-40/70 bg-white text-white transition-[background-color,border-color,box-shadow,transform] duration-200",

@@ -216,7 +216,8 @@ export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas
       )}
 
       <Drawer open={panel.abierto} onClose={cerrar} title={panel.proveedor ? panel.proveedor.nombre : "Nuevo proveedor"} subtitle={panel.proveedor ? `#${String(panel.proveedor.codigo).padStart(5, "0")}` : undefined} width={620}>
-        {panel.abierto && <ProveedorForm key={panel.proveedor?.id ?? "nuevo"} proveedor={panel.proveedor} campos={campos} fijos={fijos} onDone={cerrar} onCancel={cerrar} />}
+        {panel.abierto && <ProveedorForm key={panel.proveedor?.id ?? "nuevo"} proveedor={panel.proveedor} campos={campos} fijos={fijos} onDone={cerrar} onCancel={cerrar}
+          onAbrir={(id) => { const f = filas.find((x) => x.id === id); if (f) { sucio.current = false; setPanel({ abierto: true, proveedor: f }); } }} />}
       </Drawer>
       <Drawer open={!!ver} onClose={() => setVer(null)} title={ver?.nombre ?? ""} subtitle={ver ? `#${String(ver.codigo).padStart(5, "0")}${ver.rubro ? ` · ${ver.rubro}` : ""}` : undefined} width={560}>
         {ver && <FichaProveedor proveedor={filas.find((x) => x.id === ver.id) ?? ver} campos={campos} fijos={fijos} puedeEscribir={puedeEscribir} onEditar={() => { const f = ver; setVer(null); setPanel({ abierto: true, proveedor: f }); }} />}

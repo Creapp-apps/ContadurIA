@@ -17,7 +17,11 @@ import { PestanaDocumentos, type DocumentosPendientes } from "./pestana-document
 import { PestanaPrecios, type FilaNueva, type PreciosPendientes } from "./pestana-precios";
 import { guardarDescuentos, guardarPrecios } from "@/app/(app)/proveedores/archivos-actions";
 import { reglaIva } from "@/lib/iva";
-import { avisar } from "@/lib/confirmar";
+import { datosDeFactura, type Invalido } from "@/lib/alta-desde-factura";
+import type { ComprobanteLeido } from "@/lib/comprobantes";
+import { buscarCruces } from "@/app/(app)/proveedores/cruces-actions";
+import { avisar, confirmar } from "@/lib/confirmar";
+import { DesdeFactura } from "./desde-factura";
 import { SelectField } from "@/components/ui/fields";
 import { reglaDolar, TIPOS_DOLAR } from "@/lib/regla-dolar";
 
@@ -157,7 +161,7 @@ function DolarDelProveedor({ tipo, acordado, errors }: { tipo?: string | null; a
   );
 }
 
-export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { proveedor: Fila | null; campos: CampoDef[]; fijos: FijoCfg[]; onDone: () => void; onCancel: () => void }) {
+export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel, onAbrir }: { onAbrir?: (id: string) => void; proveedor: Fila | null; campos: CampoDef[]; fijos: FijoCfg[]; onDone: () => void; onCancel: () => void }) {
   // Errores del cliente (previos al envío) + del servidor. Un error desaparece cuando se edita ese campo.
   const [cliente, setCliente] = useState<Record<string, string>>({});
   const [tocados, setTocados] = useState<Set<string>>(new Set());
@@ -180,6 +184,13 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
   };
   const [motivos, setMotivos] = useState<{ campo?: string; texto: string }[] | null>(null);
   const p = proveedor;
+  // Alta desde una factura: lo leído pasa a ser el valor inicial de los campos, que se vuelven a dibujar.
+  const [relleno, setRelleno] = useState<{ version: number; d: Record<string, unknown> | null }>({ version: 0, d: null });
+  const d = (p ?? relleno.d) as Fila | null;
+  const [lectura, setLectura] = useState<{ faltan: string[]; invalidos: Invalido[] } | null>(null);
+  const formulario = useRef<HTMLFormElement>(null);
+  // Cruces que ya se le mostraron y decidió seguir: no se vuelven a preguntar.
+  const vistos = useRef(new Set<string>());
   const cfg = new Map(fijos.map((f) => [f.clave, f]));
   const oculto = (k: string) => cfg.get(k)?.oculto === true;
   const L = (k: string) => cfg.get(k)?.etiqueta || FIJOS_PROVEEDOR.find((f) => f.clave === k)?.etiqueta || k;
@@ -191,8 +202,61 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
   const cerrarAviso = () => {
     const campo = motivos?.find((m) => m.campo)?.campo;
     setMotivos(null);
-    if (campo) setTimeout(() => { const el = document.getElementById(campo) ?? document.getElementById(`${campo}_car`); const solapa = el?.closest("[role=tabpanel]")?.id.replace("panel-", ""); if (solapa) setPestana(solapa as Pestana); requestAnimationFrame(() => { el?.scrollIntoView({ block: "center", behavior: "smooth" }); el?.focus({ preventScroll: true }); }); }, 200);
+    if (campo) irAlCampo(campo);
   };
+  const irAlCampo = (campo: string) => {
+    setTimeout(() => { const el = document.getElementById(campo) ?? document.getElementById(`${campo}_car`); const solapa = el?.closest("[role=tabpanel]")?.id.replace("panel-", ""); if (solapa) setPestana(solapa as Pestana); requestAnimationFrame(() => { el?.scrollIntoView({ block: "center", behavior: "smooth" }); el?.focus({ preventScroll: true }); }); }, 200);
+  };
+  /** Muestra los datos que ya figuran en otro proveedor. Devuelve true si se puede seguir. */
+  async function revisarCruces(valores: Record<string, string>, confirmarTexto: string) {
+    const lista = (await buscarCruces(valores).catch(() => [])).filter((c) => !vistos.current.has(`${c.campo}|${c.proveedorId}|${c.valor}`));
+    if (!lista.length) return true;
+    const nombres = [...new Set(lista.map((c) => c.proveedor))];
+    const abrir = await confirmar({
+      titulo: nombres.length === 1 ? `Puede que ya esté cargado: ${nombres[0]}` : "Hay datos que ya figuran en otros proveedores",
+      mensaje: lista.map((c) => `${etiquetaDe(c.campo)} «${c.valor}» ya está en ${c.proveedor}.`).join("\n"),
+      confirmar: onAbrir && nombres.length === 1 ? "Abrir el que ya existe" : "Revisar",
+      cancelar: confirmarTexto, bloqueante: true,
+    });
+    if (abrir) { if (onAbrir && nombres.length === 1) onAbrir(lista[0].proveedorId); return false; }
+    for (const c of lista) vistos.current.add(`${c.campo}|${c.proveedorId}|${c.valor}`);
+    return true;
+  }
+
+  function completar(leido: ComprobanteLeido, archivo: File) {
+    const { valores, invalidos } = datosDeFactura(leido);
+    const fd = new FormData(formulario.current!);
+    // Lo que ya escribiste a mano gana sobre lo que dice la factura.
+    const tipeado = Object.fromEntries([...fd.entries()].filter((x): x is [string, string] => typeof x[1] === "string" && x[1].trim() !== ""));
+    const v: Record<string, string> = { ...valores, ...tipeado };
+    const numero = (t?: string) => (t ? Number(t.replace(/[$\s.]/g, "").replace(",", ".")) : null);
+    setRelleno((r) => ({ version: r.version + 1, d: {
+      ...v, compra_minima: numero(v.compra_minima), dolar_acordado: numero(v.dolar_acordado), cotiza_usd: v.cotiza_usd === "on",
+      campos_extra: Object.fromEntries(campos.map((c) => [c.clave, c.tipo_dato === "booleano" ? v[`x_${c.clave}`] === "on" : v[`x_${c.clave}`] ?? null])),
+    } }));
+    setEmite(v.emite ?? "");
+    setCondIva(v.condicion_iva ?? "");
+    setCliente({});
+    setLectura({ faltan: [], invalidos });
+    documentos.current?.agregar(archivo, "factura");
+    void revisarCruces(v, "Seguir cargando");
+  }
+
+  // Después de redibujar con lo leído: qué quedó sin completar, marcado en el formulario.
+  useEffect(() => {
+    const form = formulario.current;
+    if (!relleno.version || !form) return;
+    const t = setTimeout(() => {
+      const fd = new FormData(form);
+      const nombres = [...FIJOS_PROVEEDOR.filter((f) => !oculto(f.clave) && f.clave !== "observaciones").map((f) => f.clave), ...campos.filter((c) => c.tipo_dato !== "booleano").map((c) => `x_${c.clave}`)];
+      const faltan = nombres.filter((n) => fd.has(n) && !String(fd.get(n)).trim());
+      for (const n of faltan) (document.getElementById(n) ?? document.getElementById(`${n}_car`))?.setAttribute("data-falta", "");
+      setLectura((l) => l && { ...l, faltan });
+    }, 50);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al redibujar
+  }, [relleno.version]);
+
   useEffect(() => {
     if (!motivos) return;
     const tecla = (ev: KeyboardEvent) => { if (ev.key === "Escape" || ev.key === "Enter") { ev.stopPropagation(); ev.preventDefault(); cerrarAviso(); } };
@@ -218,31 +282,31 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
     return r;
   }, {});
   const e = Object.fromEntries(Object.entries({ ...state.errors, ...cliente }).filter(([k]) => !tocados.has(k)));
-  const val = (k: string) => (p as unknown as Record<string, string | number | null> | null)?.[k];
+  const val = (k: string) => (d as unknown as Record<string, string | number | null> | null)?.[k];
 
   // Cada campo del sistema, con su control. Los ocultos no se dibujan.
   const fijo = (k: string): React.ReactNode => {
     switch (k) {
-      case "nombre": return <Campo key={k} name={k} label={L(k) + " *"} errors={e} defaultValue={p?.nombre} required autoFocus className="col-span-2" />;
-      case "cuit": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.cuit} mascara="cuit" />;
-      case "tipo": return <Selector key={k} name={k} label={L(k)} opciones={TIPOS} defaultValue={p?.tipo} />;
-      case "emite": return <Selector key={k} name={k} label={L(k)} opciones={EMITE} defaultValue={p?.emite} onChange={elegirEmite}
+      case "nombre": return <Campo key={k} name={k} label={L(k) + " *"} errors={e} defaultValue={d?.nombre} required autoFocus className="col-span-2" />;
+      case "cuit": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={d?.cuit} mascara="cuit" />;
+      case "tipo": return <Selector key={k} name={k} label={L(k)} opciones={TIPOS} defaultValue={d?.tipo} />;
+      case "emite": return <Selector key={k} name={k} label={L(k)} opciones={EMITE} defaultValue={d?.emite} onChange={elegirEmite}
         nota={sinFacturaLegal(emite) ? "Sus compras van a figurar en Facturas pendientes hasta que mande una factura válida." : undefined} />;
       // La clave cambia cuando el preset completa la condición, para que la lista muestre el valor nuevo.
       case "condicion_iva": if (sinFacturaLegal(emite)) return <Selector key={`${k}-bloqueado`} name={k} label={L(k)} opciones={SIN_DEFINIR} valorFijo="" />;
         return <Selector key={`${k}-${condIva}`} name={k} label={L(k)} opciones={CONDICIONES_IVA} defaultValue={condIva} onChange={setCondIva} />;
-      case "telefono": return <CampoTelefono key={k} name={k} label={L(k)} errors={e} defaultValue={p?.telefono} />;
-      case "email": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.email} mascara="email" />;
-      case "compra_minima": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={pesosDefecto(p?.compra_minima)} mascara="pesos" />;
-      case "plazo_entrega_dias": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.plazo_entrega_dias} mascara="entero" />;
-      case "plazo_pago_dias": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.plazo_pago_dias} mascara="entero" />;
-      case "codigo_postal": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.codigo_postal} mascara="cp" />;
-      case "pagina_web": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.pagina_web} mascara="url" />;
-      case "condicion_pago": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={p?.condicion_pago} placeholder="Contado, 30 días…" />;
+      case "telefono": return <CampoTelefono key={k} name={k} label={L(k)} errors={e} defaultValue={d?.telefono} />;
+      case "email": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={d?.email} mascara="email" />;
+      case "compra_minima": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={pesosDefecto(d?.compra_minima)} mascara="pesos" />;
+      case "plazo_entrega_dias": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={d?.plazo_entrega_dias} mascara="entero" />;
+      case "plazo_pago_dias": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={d?.plazo_pago_dias} mascara="entero" />;
+      case "codigo_postal": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={d?.codigo_postal} mascara="cp" />;
+      case "pagina_web": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={d?.pagina_web} mascara="url" />;
+      case "condicion_pago": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={d?.condicion_pago} placeholder="Contado, 30 días…" />;
       case "observaciones": return (
         <div key={k} className="col-span-2">
           <label htmlFor={k} className="mb-1 block text-xs text-ink-60">{L(k)}</label>
-          <textarea id={k} name={k} rows={3} defaultValue={p?.observaciones ?? ""} className={base + " h-auto py-2"} />
+          <textarea id={k} name={k} rows={3} defaultValue={d?.observaciones ?? ""} className={base + " h-auto py-2"} />
         </div>
       );
       default: return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={val(k)} />;
@@ -251,7 +315,7 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
 
   // Campos propios: cada uno va a su sección (o a "Campos propios" si no eligieron ninguna).
   const propio = (c: CampoDef): React.ReactNode => {
-    const actual = (p?.campos_extra as Record<string, unknown> | null)?.[c.clave];
+    const actual = (d?.campos_extra as Record<string, unknown> | null)?.[c.clave];
     const name = `x_${c.clave}`;
     if (sinFacturaLegal(emite) && BLOQUEADOS_SIN_FACTURA.includes(c.clave))
       return <Selector key={`${c.clave}-bloqueado`} name={name} label={c.etiqueta} opciones={SIN_DEFINIR} valorFijo="" nota="Fijo: sin factura válida no hay IVA que discriminar." />;
@@ -280,10 +344,10 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
       ...campos.filter((c) => seccionDeGrupo(c.grupo) === titulo).map(propio),
       ...(titulo === "Condiciones comerciales" ? [
         <label key="cotiza_usd" className="col-span-2 flex items-start gap-2 rounded-xl bg-wash p-3 text-sm">
-          <input type="checkbox" name="cotiza_usd" defaultChecked={p?.cotiza_usd} onChange={(ev) => setUsd(ev.target.checked)} className="mt-0.5 size-4 accent-ink" />
+          <input type="checkbox" name="cotiza_usd" defaultChecked={d?.cotiza_usd} onChange={(ev) => setUsd(ev.target.checked)} className="mt-0.5 size-4 accent-ink" />
           <span>Cotiza en dólares<span className="block text-xs text-ink-40">Su lista de precios está en US$. Se le paga en pesos, al dólar que elijas, el día de cada pago.</span></span>
         </label>,
-        ...(usd ? [<DolarDelProveedor key="dolar" tipo={p?.dolar_tipo} acordado={p?.dolar_acordado} errors={e} />] : []),
+        ...(usd ? [<DolarDelProveedor key="dolar" tipo={d?.dolar_tipo} acordado={d?.dolar_acordado} errors={e} />] : []),
       ] : []),
       // Observaciones va siempre al final de su sección, después de los campos propios.
       ...(titulo === "Condiciones comerciales" && !oculto("observaciones") ? [fijo("observaciones")] : []),
@@ -292,8 +356,10 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
 
   return (
     <form
+      ref={formulario}
       noValidate
       onInput={(ev) => {
+        (ev.target as HTMLElement).removeAttribute("data-falta");
         const n = (ev.target as HTMLInputElement).name;
         const clave = n === "" ? (ev.target as HTMLElement).id.replace(/_(car|num)$/, "") : n;
         if (clave) setTocados((t) => new Set(t).add(clave));
@@ -316,6 +382,8 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
         setCliente({}); setMotivos(null);
         if (p) { startTransition(() => action(fd)); return; }
         void (async () => {
+          const escrito = Object.fromEntries([...fd.entries()].filter((x): x is [string, string] => typeof x[1] === "string"));
+          if (!(await revisarCruces(escrito, "Crear igual"))) return;
           const lista = precios.current ? await precios.current.preparar() : { filas: [], descuentos: null };
           if (!lista) { setPestana("precios"); return; }
           filasNuevas.current = lista.filas; descuentosNuevos.current = lista.descuentos;
@@ -356,12 +424,24 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel }: { 
       </div>
       {(["datos", "comercial"] as const).map((id) => (
         <div key={id} role="tabpanel" id={`panel-${id}`} aria-labelledby={`tab-${id}`} hidden={pestana !== id} className={cn("flex-1 space-y-6 overflow-auto px-6 pb-6 pt-5", pestana !== id && "hidden")}>
+          {!p && id === "datos" && <DesdeFactura onLeido={completar} />}
+          {!p && id === "datos" && lectura && (
+            <motion.div key={`lectura-${relleno.version}`} role="alert" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="space-y-2 rounded-2xl border border-[#d97706] bg-[#fef3c7] p-3 text-sm text-[#92400e]">
+              {lectura.invalidos.map((i) => <p key={i.campo}><b className="font-semibold">{etiquetaDe(i.campo)}:</b> se leyó «{i.valor}», pero no es válido. Cargalo a mano.</p>)}
+              {lectura.faltan.length > 0 ? <>
+                <p className="flex gap-2 font-semibold"><TriangleAlert className="mt-0.5 size-4 flex-none" /> No se reconocieron {lectura.faltan.length} datos. Tocá uno para completarlo.</p>
+                <div className="flex flex-wrap gap-1.5">{lectura.faltan.map((n) => <button key={n} type="button" onClick={() => irAlCampo(n)} className="rounded-full border border-[#d97706]/50 bg-white px-2.5 py-1 text-xs font-medium hover:bg-[#fde68a]">{etiquetaDe(n)}</button>)}</div>
+              </> : <p>Se completaron todos los datos. Revisalos antes de crear.</p>}
+            </motion.div>
+          )}
+          <div key={relleno.version} className="space-y-6">
           {secciones.filter((s) => (s.titulo === "Datos generales") === (id === "datos")).map((s) => (
             <section key={s.titulo} className="space-y-3">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">{s.titulo}</h3>
               <div className="grid grid-cols-2 gap-3">{s.items}</div>
             </section>
           ))}
+          </div>
         </div>
       ))}
       <div className={cn("flex items-center gap-3 border-t border-line px-6 py-4", pestana !== "datos" && pestana !== "comercial" && !!p && "hidden")}>

@@ -6,6 +6,7 @@ const MODELO = process.env.GEMINI_MODEL || "gemini-3.5-flash";
 const PROMPT = `Sos un asistente contable argentino. La imagen o PDF adjunto es un comprobante de COMPRA (factura, factura X, presupuesto, remito, ticket, nota de crédito o débito). Transcribí sus datos.
 Reglas:
 - "emisor": el que VENDE y emite el comprobante, nunca el cliente o receptor.
+- Datos de contacto del "emisor": "telefono", "email", "pagina_web", "ciudad", "provincia", "codigo_postal" y "condicion_venta" (Contado, Cuenta corriente, 30 días…) solo si figuran impresos. "direccion" es calle y número, sin ciudad ni provincia.
 - "receptor": el cliente, A QUIEN se le emite el comprobante, con su CUIT o DNI. Nunca pongas ahí el CUIT del emisor. Si no figura, null.
 - NUNCA inventes, calcules ni completes datos. Si algo no figura o no se lee con claridad, devolvé null.
 - "tipo": según la letra o el título. "X" o "documento no válido como factura" es factura_x; un presupuesto o cotización es presupuesto.
@@ -18,7 +19,7 @@ Reglas:
 const txt = { type: "STRING", nullable: true } as const, num = { type: "NUMBER", nullable: true } as const;
 const obj = (properties: Record<string, unknown>, required = Object.keys(properties)) => ({ type: "OBJECT", properties, required });
 const ESQUEMA = obj({
-  emisor: obj({ nombre: txt, cuit: txt, condicion_iva: { type: "STRING", nullable: true, enum: ["responsable_inscripto", "monotributo", "exento", "consumidor_final"] }, direccion: txt }),
+  emisor: obj({ nombre: txt, cuit: txt, condicion_iva: { type: "STRING", nullable: true, enum: ["responsable_inscripto", "monotributo", "exento", "consumidor_final"] }, direccion: txt, telefono: txt, email: txt, pagina_web: txt, ciudad: txt, provincia: txt, codigo_postal: txt, condicion_venta: txt }),
   receptor: obj({ nombre: txt, cuit: txt }),
   tipo: { type: "STRING", enum: TIPOS_COMPROBANTE.map(([k]) => k) },
   punto_venta: num, numero: num, fecha: txt, fecha_vencimiento: txt, cae: txt,

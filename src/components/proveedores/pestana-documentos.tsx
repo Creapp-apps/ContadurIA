@@ -22,7 +22,7 @@ const nombreTipo = (t: string) => TIPOS_DOCUMENTO.find(([k]) => k === t)?.[1] ??
 const tamano = (b: number) => (b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`);
 
 /** En un proveedor nuevo los archivos esperan acá; el formulario los sube cuando ya existe. Devuelve los que fallaron. */
-export type DocumentosPendientes = { subirA: (proveedorId: string) => Promise<string[]> };
+export type DocumentosPendientes = { subirA: (proveedorId: string) => Promise<string[]>; agregar: (file: File, tipo: string) => void };
 
 /** Sube el archivo al legajo. Si algo falla, lanza el motivo y no deja el archivo suelto. */
 async function guardarArchivo(proveedorId: string, file: File, tipo: string) {
@@ -81,6 +81,7 @@ export function PestanaDocumentos({ proveedorId = "", puedeEscribir, activa, ref
   }
 
   useImperativeHandle(ref, () => ({
+    agregar(file: File, t: string) { void subir(file, t); },
     async subirA(id: string) {
       const fallidos: string[] = [];
       for (const { file, tipo: t } of enEspera.current.values()) await guardarArchivo(id, file, t).catch(() => fallidos.push(file.name));
