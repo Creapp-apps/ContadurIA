@@ -22,8 +22,8 @@ export function PedidosView({ filas, puedeEscribir }: { filas: FilaPedido[]; pue
       <PageHeader title="Pedidos de compra" subtitle={`${filas.length} ${filas.length === 1 ? "pedido" : "pedidos"}`}
         action={puedeEscribir && <Link href="/pedidos/nuevo" className={btnPrimary}><Plus className="size-4" /> Nuevo pedido</Link>} />
       <div className="grid grid-cols-4 gap-4">
-        <Stat i={0} tone="blue" label="Por recibir" value={porRecibir.length} hint={formatARS(total(porRecibir))} />
-        <Stat i={1} label="En proceso" value={filas.filter((f) => f.estado === "borrador" || f.estado === "confirmado").length} />
+        <Stat i={0} label="En proceso" value={filas.filter((f) => f.estado === "borrador" || f.estado === "confirmado").length} />
+        <Stat i={1} tone="blue" label="Por recibir" value={porRecibir.length} hint={formatARS(total(porRecibir))} />
         <Stat i={2} tone="green" label="Recibidos" value={filas.filter((f) => f.estado === "recibido").length} hint={formatARS(total(filas.filter((f) => f.estado === "recibido")))} />
         <Stat i={3} tone="violet" label="Total comprometido" value={formatARS(total(filas.filter((f) => ["confirmado", "en_camino", "recibido"].includes(f.estado))))} />
       </div>

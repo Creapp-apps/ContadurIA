@@ -24,6 +24,7 @@ import { fechaCorta, formatARS } from "@/lib/format";
 import { formatPesos } from "@/lib/pesos";
 import { diasEntre, enDias, hoyAR } from "@/lib/fechas";
 import { cn } from "@/lib/utils";
+import { LineaPago } from "./linea-pago";
 import { PLANTILLAS, enlaceWhatsApp, numeroWhatsApp } from "./plantillas";
 
 export type Tarjeta = {
@@ -497,13 +498,8 @@ function Pagos({ t, puedeEscribir }: { t: Tarjeta; puedeEscribir: boolean }) {
         {t.movimientos.length === 0 && <p className="text-xs text-ink-40">Sin movimientos todavía.</p>}
         {puedeEscribir && saldo > 0 && (
           <form onSubmit={guardar} className="space-y-2">
-            <div role="group" aria-label="Tipo de pago" className="grid grid-cols-2 gap-1.5">
-              {([["total", numeroAPesos(saldo)], ["parcial", ""]] as const).map(([k, valor]) => {
-                const n = pesosANumero(monto), activo = n > 0 && (n >= saldo - (t.usd ? 1 : 0.005) ? "total" : "parcial") === k;
-                return <button key={k} type="button" aria-pressed={activo} onClick={(e) => { setMonto(valor); setError(null); if (!valor) e.currentTarget.form?.querySelector<HTMLInputElement>('[aria-label="Monto pagado"]')?.focus(); }}
-                  className={cn("h-8 rounded-lg text-xs font-semibold transition-shadow", ESTADOS_PAGO[k].cls, activo && "ring-2 ring-current")}>{ESTADOS_PAGO[k].titulo}</button>;
-              })}
-            </div>
+            {/* En dólares los pagos anteriores fueron a otra cotización: el porcentaje es de lo que falta. */}
+            <LineaPago pagado={t.usd ? 0 : pagado(t)} saldo={saldo} monto={pesosANumero(monto) || 0} etiqueta={t.usd ? "del saldo" : pagado(t) > 0 ? "del total, con lo ya pagado" : "del total"} onChange={(v) => { setMonto(v); setError(null); }} />
             {MOTIVOS.map((grupo, g) => (
               <div key={g} role="group" aria-label={g ? "Medio de pago" : "Motivo"} className="flex flex-wrap gap-1">
                 {grupo.map((m) => <button key={m} type="button" aria-pressed={motivos[g] === m} onClick={() => setMotivos((x) => x.map((v, i) => (i === g ? (v === m ? "" : m) : v)))} className={chip}>{m}</button>)}
@@ -514,7 +510,7 @@ function Pagos({ t, puedeEscribir }: { t: Tarjeta; puedeEscribir: boolean }) {
             {t.usd && <><CampoCotizacion c={cot} /><p className="text-xs text-ink-60">Saldo a este dólar: <b className="tabular-nums">{formatARS(saldo)}</b></p></>}
             <div className="flex gap-2">
               <InputPesos aria-label="Monto pagado" value={monto} onChange={setMonto} className="h-9 text-base" />
-              <button type="submit" disabled={pending} className={btnPrimary + " h-8 flex-none px-3 text-xs"}>{pending ? "Guardando…" : "Registrar"}</button>
+              <button type="submit" disabled={pending} className={btnPrimary + " h-8 flex-none px-3 text-xs"}>{pending ? "Guardando…" : "Pagar"}</button>
             </div>
           </form>
         )}

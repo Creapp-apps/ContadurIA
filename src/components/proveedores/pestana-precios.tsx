@@ -12,7 +12,7 @@ import { FilaEdicion, FilaHistorial } from "./precio-manual";
 import { descargarPlanilla, leerPlanilla } from "./planilla-precios";
 import { buscarExistente, sugerirExistente } from "@/lib/cruce-precios";
 import { Select } from "@/components/ui/select";
-import { codigoIva, deCodigoIva, estadoIva, OPCIONES_IVA, precioFinal, sinIva, REGLA_SIN_DATOS, type ReglaIva } from "@/lib/iva";
+import { codigoIva, deCodigoIva, estadoIva, OPCIONES_IVA, sinIva, REGLA_SIN_DATOS, type ReglaIva } from "@/lib/iva";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ZonaCarga, type CargaArchivo } from "@/components/ui/zona-carga";
 import { avisar, confirmar } from "@/lib/confirmar";
@@ -429,7 +429,7 @@ export function PestanaPrecios({ proveedorId = "", puedeEscribir, usd = false, r
                         <td className="w-28 px-3 py-2.5 text-ink-60 tabular-nums">{g.codigo ?? "-"}</td>
                         <td className="px-3 py-2.5"><b className="font-medium">{g.producto}</b>{g.colores.length > 0 && <span className="block text-xs text-ink-40">Colores: {g.colores.join(", ")}</span>}{g.origen && <span className="block text-xs text-ink-40">de {g.origen}</span>}</td>
                         <td className="px-3 py-2.5 text-ink-60">{g.unidad ?? "—"}</td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums">{precioTxt(g.precio)}{g.precio_venta_sugerido != null && <span className="block text-xs font-normal text-ink-40">venta sugerida {precioTxt(g.precio_venta_sugerido)}</span>}<span className="block text-xs font-normal text-ink-40">{estadoIva(g, regla).incluido == null ? "IVA sin confirmar" : !estadoIva(g, regla).incluido ? `+ IVA = ${precioTxt(precioFinal(g, regla))}` : regla.siempreIncluido ? "IVA incluido" : `IVA incluido · neto ${precioTxt(sinIva(Number(g.precio), estadoIva(g, regla).alicuota))}`}</span></td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums">{precioTxt(g.precio)}{g.precio_venta_sugerido != null && <span className="block text-xs font-normal text-ink-40">venta sugerida {precioTxt(g.precio_venta_sugerido)}</span>}<span className="block text-xs font-normal text-ink-40">{estadoIva(g, regla).incluido == null ? "IVA sin confirmar" : estadoIva(g, regla).incluido ? "IVA incluido" : "+ IVA"}</span></td>
                         <td className="w-28 px-1"><span className="flex justify-end">
                           <Tooltip texto="Cambios de precio"><button type="button" aria-label={`Cambios de precio de ${g.producto}`} aria-expanded={historial === g.id} onClick={() => setHistorial(historial === g.id ? null : g.id)} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5 hover:text-ink"><History className="size-4" /></button></Tooltip>
                           {admin && <Tooltip texto="Editar precio"><button type="button" aria-label={`Editar ${g.producto}`} onClick={() => setEditando(g.id)} className="grid size-8 place-items-center rounded-lg text-ink-40 hover:bg-black/5 hover:text-ink"><Pencil className="size-4" /></button></Tooltip>}

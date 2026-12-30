@@ -73,10 +73,15 @@ export function FichaProveedor({ proveedor: p, campos, fijos, puedeEscribir, onE
   const secciones = [...SECCIONES_FIJAS, ...extras].map((titulo) => ({
     titulo,
     items: [
-      ...FIJOS_PROVEEDOR.filter((f) => f.seccion === titulo && f.clave !== "nombre" && cfg.get(f.clave)?.oculto !== true).map((f) => (
-        <Dato key={f.clave} etiqueta={cfg.get(f.clave)?.etiqueta || f.etiqueta} valor={valorFijo(f.clave, p)} ancho={f.clave === "observaciones" || f.clave === "direccion"} />
+      ...FIJOS_PROVEEDOR.filter((f) => f.seccion === titulo && f.clave !== "nombre" && f.clave !== "observaciones" && cfg.get(f.clave)?.oculto !== true).map((f) => (
+        <Dato key={f.clave} etiqueta={cfg.get(f.clave)?.etiqueta || f.etiqueta} valor={valorFijo(f.clave, p)} ancho={f.clave === "direccion"} />
       )),
       ...campos.filter((c) => seccionDeGrupo(c.grupo) === titulo).map((c) => <Dato key={c.clave} etiqueta={c.etiqueta} valor={valorPropio(c, p)} />),
+      // Mismo orden que el formulario: la condición cambiaria y, al final, las observaciones.
+      ...(titulo === "Condiciones comerciales" ? [
+        <Dato key="cotiza_usd" etiqueta="Cotiza en dólares" valor={p.cotiza_usd ? "Sí" : "No"} />,
+        ...(cfg.get("observaciones")?.oculto !== true ? [<Dato key="observaciones" etiqueta={cfg.get("observaciones")?.etiqueta || "Observaciones"} valor={valorFijo("observaciones", p)} ancho />] : []),
+      ] : []),
     ],
   })).filter((s) => s.items.length > 0);
 
