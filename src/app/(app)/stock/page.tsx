@@ -47,16 +47,8 @@ async function Datos() {
     const saldo = Number(p.total) - p.pagos.filter((g) => g.estado === "pagado").reduce((s, g) => s + Number(g.monto), 0);
     if (saldo > 0.01) debe.set(p.numero, Math.min(1, saldo / Number(p.total)));
   }
-  // De lo que sigue en stock (valuado al último precio de compra), cuánto viene de compras sin terminar de pagar.
-  const sinPagar = new Map<string, { unidades: number; valor: number }>();
-  for (const p of capas) {
-    for (const c of valuar(p.movimientos, "ultimo").capas) {
-      const parte = c.orden == null ? 0 : debe.get(c.orden) ?? 0;
-      if (!parte) continue;
-      const previo = sinPagar.get(p.id) ?? { unidades: 0, valor: 0 };
-      sinPagar.set(p.id, { unidades: previo.unidades + c.cantidad, valor: previo.valor + c.cantidad * c.costo * parte });
-    }
-  }
+  // Qué productos tienen en stock mercadería de compras sin terminar de pagar. Los importes van en Cuentas corrientes.
+  const sinPagar = new Set(capas.filter((p) => valuar(p.movimientos, "ultimo").capas.some((c) => c.orden != null && (debe.get(c.orden) ?? 0) > 0)).map((p) => p.id));
   const mapa = new Map((stock ?? []).map((s) => [s.producto_id, Number(s.stock)]));
   // Desglose de la última compra: el envío se divide en partes iguales por unidad; otros cargos, según el precio.
   const compras = new Map<string, Compra>();
@@ -76,7 +68,7 @@ async function Datos() {
       conStock: i.movimientos_stock.length > 0, controlado: control.get(i.id)?.aprobadas != null, repuestasPorControlar: Number(control.get(i.id)?.reposicion_por_revisar ?? 0),
     })),
   })));
-  const filas: FilaStock[] = (prods ?? []).map((p) => ({ viene: viene.porProducto.get(p.id) ?? null, ...p, costo_actual: Number(p.costo_actual), precio_venta: p.precio_venta == null ? null : Number(p.precio_venta), stock_minimo: Number(p.stock_minimo), stock: mapa.get(p.id) ?? 0, vendidas: vendidas.get(p.id) ?? 0, compra: compras.get(p.id) ?? null, sinPagar: sinPagar.get(p.id) ?? null }));
+  const filas: FilaStock[] = (prods ?? []).map((p) => ({ viene: viene.porProducto.get(p.id) ?? null, ...p, costo_actual: Number(p.costo_actual), precio_venta: p.precio_venta == null ? null : Number(p.precio_venta), stock_minimo: Number(p.stock_minimo), stock: mapa.get(p.id) ?? 0, vendidas: vendidas.get(p.id) ?? 0, compra: compras.get(p.id) ?? null, sinPagar: sinPagar.has(p.id) }));
   return <StockView nuevos={viene.nuevos} filas={filas} fallados={fallados} ventasLiquidacion={ventasLiquidacion} puedeEscribir={puedeEscribir} />;
 }
 export default function Page() {

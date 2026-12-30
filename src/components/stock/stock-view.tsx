@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import type { Viene } from "@/lib/reposicion-minimos";
 import { AnimatePresence, motion } from "motion/react";
 import { Boxes, Pencil, Plus, RotateCcw, SlidersHorizontal, Trash2 } from "lucide-react";
@@ -15,7 +16,7 @@ import { parseNum } from "@/lib/num";
 import type { Database } from "@/types/database";
 import { cn } from "@/lib/utils";
 
-export type FilaStock = Omit<Database["public"]["Tables"]["productos"]["Row"], "costo_actual" | "precio_venta" | "stock_minimo"> & { costo_actual: number; precio_venta: number | null; stock_minimo: number; stock: number; vendidas: number; viene: Viene | null; compra: Compra | null; sinPagar: { unidades: number; valor: number } | null };
+export type FilaStock = Omit<Database["public"]["Tables"]["productos"]["Row"], "costo_actual" | "precio_venta" | "stock_minimo"> & { costo_actual: number; precio_venta: number | null; stock_minimo: number; stock: number; vendidas: number; viene: Viene | null; compra: Compra | null; sinPagar: boolean };
 export type Compra = { numero: number; base: number; envio: number; otros: number; impuestos: number; real: number };
 const TIPOS = [["materia_prima", "Materia prima"], ["insumo", "Insumo"], ["producto_terminado", "Producto terminado"]] as const;
 const tipoLabel = Object.fromEntries(TIPOS);
@@ -39,17 +40,15 @@ export function StockView({ filas, nuevos, fallados, ventasLiquidacion, puedeEsc
   const activos = filas.filter((f) => f.activo);
   const bajos = activos.filter((f) => f.stock < f.stock_minimo);
   const porPagar = activos.filter((f) => f.sinPagar);
-  const deuda = porPagar.reduce((s, f) => s + f.sinPagar!.valor, 0);
 
   return (
     <>
       <PageHeader title="Stock y reposición" subtitle={`${activos.length} productos activos`}
         action={puedeEscribir && <button onClick={() => setEdit({ abierto: true, p: null })} className={btnPrimary}><Plus className="size-4" /> Nuevo producto</button>} />
-      <div className={cn("grid gap-4", ["grid-cols-3", "grid-cols-4", "grid-cols-5"][(porPagar.length ? 1 : 0) + (malas ? 1 : 0)])}>
+      <div className={cn("grid gap-4", malas ? "grid-cols-4" : "grid-cols-3")}>
         <Stat i={1} label="Productos activos" value={activos.length} />
         <Stat i={2} tone={bajos.length ? "red" : "green"} label="Para reponer" value={bajos.length} hint={bajos.length ? "Bajo el stock mínimo" : "Todo en orden"} />
         <Stat i={3} tone="violet" label="Terminados" value={activos.filter((f) => f.tipo === "producto_terminado").length} />
-        {porPagar.length > 0 && <button type="button" onClick={() => setFiltro("porpagar")} className="grid cursor-pointer text-left"><Stat i={4} tone="red" label="Stock sin pagar" value={formatARS(deuda)} hint="Tocá para ver los productos" /></button>}
         {malas > 0 && <button type="button" onClick={() => setFiltro("novendible")} className="grid cursor-pointer text-left"><Stat i={5} tone="red" label="No vendible" value={formatNum(malas, malas % 1 ? 2 : 0)} hint="Fallado o en reclamo" /></button>}
       </div>
       <Segmented id="filtro-stock" value={filtro} onChange={setFiltro}
@@ -76,7 +75,7 @@ export function StockView({ filas, nuevos, fallados, ventasLiquidacion, puedeEsc
                       <td className={td}>{tipoLabel[f.tipo]}</td>
                       <td className={td + " text-right"}>
                         <span className="tabular-nums">{formatNum(f.stock, f.stock % 1 ? 2 : 0)} <span className="text-xs text-ink-40">{f.unidad}</span></span>
-                        {f.sinPagar && <span className="mt-1 ml-auto block w-fit rounded-full bg-[#fef08a] px-2 py-0.5 text-[11px] font-semibold text-[#713f12]" title={`Falta pagar ${formatARS(f.sinPagar.valor)} del costo`}>{formatNum(f.sinPagar.unidades, f.sinPagar.unidades % 1 ? 2 : 0)} sin pagar · {formatARS(f.sinPagar.valor)}</span>}
+                        {f.sinPagar && <Link href="/cuentas" title="Ver en Cuentas corrientes" className="mt-1 ml-auto block w-fit rounded-full bg-[#fef08a] px-2 py-0.5 text-[11px] font-semibold text-[#713f12] hover:brightness-95">Sin pagar</Link>}
                         <span className="mt-1 ml-auto block h-1 w-20 overflow-hidden rounded bg-black/10"><motion.span initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} transition={{ duration: 0.9, delay: 0.2 }} className={cn("block h-full", bajo ? "bg-[#e57373]" : "bg-ink")} /></span>
                       </td>
                       <td className={td + " text-right"}><PorLlegar v={f.viene} /></td>
