@@ -155,7 +155,7 @@ function refrescarPagos(id: string) {
   revalidatePath("/pipeline"); revalidatePath("/pedidos"); revalidatePath(`/pedidos/${id}`); revalidatePath("/pagos"); revalidatePath("/");
 }
 
-export async function registrarPago(id: string, monto: number, motivo: string, cotizacion?: number): Promise<Resultado> {
+export async function registrarPago(id: string, monto: number, motivo: string, cotizacion?: number): Promise<Resultado & { pagoId?: string }> {
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
   const p = z.object({ id: z.uuid(), monto: z.number().positive("Ingresá un monto mayor a cero."), motivo: z.string().trim().min(1, "Escribí el motivo del pago.").max(300, "El motivo es muy largo.") }).safeParse({ id, monto, motivo });
@@ -164,7 +164,9 @@ export async function registrarPago(id: string, monto: number, motivo: string, c
   const { error } = await ctx.supabase.rpc("registrar_pago_pedido", { p_pedido: p.data.id, p_monto: p.data.monto, p_motivo: p.data.motivo, ...(cotizacion ? { p_cotizacion: cotizacion } : {}) });
   if (error) return { ok: false, error: error.message.length < 140 ? error.message : "No pudimos registrar el pago." };
   refrescarPagos(id);
-  return { ok: true };
+  // La orden de pago se abre sola: hace falta saber cuál fue el movimiento recién cargado.
+  const { data: ultimo } = await ctx.supabase.from("pagos").select("id").eq("pedido_id", p.data.id).eq("estado", "pagado").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  return { ok: true, pagoId: ultimo?.id };
 }
 
 /** Un movimiento mal cargado no se borra: queda anulado y el saldo vuelve. */

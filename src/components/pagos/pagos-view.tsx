@@ -1,6 +1,7 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Plus, Wallet, X } from "lucide-react";
+import { Check, Plus, Wallet, X, Receipt } from "lucide-react";
+import { abrirComprobantes } from "@/lib/visor-store";
 import { useMemo, useState, useTransition } from "react";
 import { anularPago, crearPago, registrarPago } from "@/app/(app)/pagos/actions";
 import { CampoCotizacion, useCotizacion } from "@/components/ui/campo-cotizacion";
@@ -76,6 +77,7 @@ export function PagosView({ filas, proveedores, puedeEscribir }: { filas: FilaPa
                       <td className={td}><Badge tone={tone}>{label}</Badge>{f.fecha_pago && <span className="ml-2 text-xs text-ink-40">{fechaCorta(f.fecha_pago)}</span>}</td>
                       <td className={td + " text-right tabular-nums"}>{formatARS(enPesos(f, hoy(f.dolar)))}{f.usd && <span className="block text-xs text-ink-40">{formatUsd(f.usd.saldo)}{f.usd.restoArs > 0 && ` + ${formatARS(f.usd.restoArs)}`}</span>}</td>
                       <td className={td + " text-right"}>
+                        {f.estado === "pagado" && <button type="button" aria-label="Ver orden de pago y recibo" title="Orden de pago y recibo" onClick={() => abrirComprobantes({ pagoId: f.id, tipo: "pago" })} className="inline-grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><Receipt className="size-4" /></button>}
                         {puedeEscribir && f.estado === "pendiente" && (
                           <span className="inline-flex gap-1">
                             <button aria-label="Registrar pago" title="Registrar pago" onClick={() => { setErr(null); cot.setTexto(null); setPagar(f); }} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><Check className="size-4" /></button>
@@ -95,7 +97,7 @@ export function PagosView({ filas, proveedores, puedeEscribir }: { filas: FilaPa
 
       <Drawer open={!!pagar} onClose={() => setPagar(null)} title="Registrar pago" subtitle={pagar?.proveedor} width={440}>
         {pagar && (
-          <form className="flex flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); if (pagar.usd && !cot.valor) { setErr("Cargá la cotización del dólar."); return; } start(async () => { const r = await registrarPago(pagar.id, String(f.get("fecha") ?? ""), String(f.get("medio") ?? ""), pagar.usd ? cot.valor! : undefined); if (!r.ok) setErr(r.error); else setPagar(null); }); }}>
+          <form className="flex flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); if (pagar.usd && !cot.valor) { setErr("Cargá la cotización del dólar."); return; } start(async () => { const r = await registrarPago(pagar.id, String(f.get("fecha") ?? ""), String(f.get("medio") ?? ""), pagar.usd ? cot.valor! : undefined); if (!r.ok) setErr(r.error); else { setPagar(null); abrirComprobantes({ pagoId: pagar.id, tipo: "pago" }); } }); }}>
             <div className="flex-1 space-y-3 px-6">
               <p className="text-ink-60">Monto: <b className="text-ink">{formatARS(enPesos(pagar, cot.valor))}</b>{pagar.usd && ` (${formatUsd(pagar.usd.saldo)})`}</p>
               {pagar.usd && <CampoCotizacion c={cot} />}

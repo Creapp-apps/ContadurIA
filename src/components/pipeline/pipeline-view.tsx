@@ -17,6 +17,8 @@ import { Drawer } from "@/components/ui/drawer";
 import { inputCls } from "@/components/ui/fields";
 import { InputPesos, numeroAPesos, pesosANumero } from "@/components/ui/input-pesos";
 import { foto, lanzar } from "@/components/shell/proyectil";
+import { Chips } from "@/components/comprobantes/visor";
+import { abrirComprobantes } from "@/lib/visor-store";
 import { PageHeader, btnGhost, btnPrimary } from "@/components/ui/page";
 import { Panel, usePopover } from "@/components/ui/popover";
 import { confirmar } from "@/lib/confirmar";
@@ -31,7 +33,7 @@ import { PLANTILLAS, enlaceWhatsApp, numeroWhatsApp } from "./plantillas";
 export type Tarjeta = {
   id: string; numero: number; fecha: string; estado: string; total: number; envio: number; otros: number;
   proveedorId: string; proveedor: string; contacto: string; telefono: string | null; items: string[];
-  movimientos: { id: string; monto: number; motivo: string; fecha: string }[];
+  movimientos: { id: string; monto: number; motivo: string; fecha: string; recibo: boolean }[];
   porStockear: number;
   despacho: string | null; llegada: string | null; correcciones: number;
   usd: { saldo: number; restoArs: number } | null;
@@ -357,6 +359,7 @@ function Pieza({ t, empresa, puedeEscribir, elegida, onElegir, compacta, onCompa
         )}
         {t.movimientos.length > 0 && <div className="mt-1.5 flex items-center gap-2 text-[11px]">
           <ChipsPago motivo={t.movimientos[t.movimientos.length - 1].motivo} saldado={saldo <= 0} conTipo={false} />
+          {t.movimientos.some((m) => !m.recibo) && <span className="flex-none rounded-full bg-[#fef3c7] px-2 py-0.5 font-semibold text-[#92400e]">Falta recibo</span>}
           <span className="ml-auto flex-none text-ink-40">{fechaCorta(t.movimientos[t.movimientos.length - 1].fecha)}</span>
         </div>}
         {t.usd && t.usd.saldo > 0 && <p className="mt-1.5 text-right text-xs text-ink-60">Faltan {formatUsd(t.usd.saldo)} · pesos estimados</p>}
@@ -473,12 +476,19 @@ function Pagos({ t, puedeEscribir }: { t: Tarjeta; puedeEscribir: boolean }) {
     if (!(n > 0)) { setError("Ingresá un monto mayor a cero."); return; }
     if (t.usd && !cot.valor) { setError("Cargá la cotización del dólar."); return; }
     if (n > saldo + (t.usd ? 1 : 0)) { setError(`El saldo es ${formatARS(saldo)}: no se puede pagar de más.`); return; }
+    const panel = e.currentTarget as HTMLElement;
     start(async () => {
       // El tipo sale del monto; el detalle es opcional.
       const tipo = ESTADOS_PAGO[n >= saldo - (t.usd ? 1 : 0.005) ? "total" : "parcial"].titulo;
       const r = await registrarPago(t.id, n, [tipo, ...motivos, nota?.trim()].filter(Boolean).join(" · ").slice(0, 300), t.usd ? cot.valor! : undefined);
       if (!r.ok) { setError(r.error); return; }
-      setMotivos(["", ""]); setNota(null); setMonto(""); router.refresh();
+      setMotivos(["", ""]); setNota(null); setMonto("");
+      // La orden de pago se hace sola: vuela a Cuentas corrientes y se abre.
+      panel.dataset.itemPedido = `Orden de pago · ${formatARS(n)}`;
+      await lanzar("/cuentas", [panel]);
+      panel.getAnimations().forEach((a) => a.cancel());
+      if (r.pagoId) abrirComprobantes({ pedidoId: t.id, pagoId: r.pagoId, tipo: "pago" });
+      router.refresh();
     });
   };
   const anular = async (m: Tarjeta["movimientos"][number]) => {
@@ -492,7 +502,7 @@ function Pagos({ t, puedeEscribir }: { t: Tarjeta; puedeEscribir: boolean }) {
           <AnimatePresence initial={false}>
             {t.movimientos.map((m) => (
               <motion.li key={m.id} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24 }} className="flex items-center gap-2 rounded-lg bg-wash px-2 py-1.5 text-xs">
-                <span className="min-w-0 flex-1"><ChipsPago motivo={m.motivo} saldado={saldo <= 0} /><span className="text-ink-40">{fechaCorta(m.fecha)}</span></span>
+                <span className="min-w-0 flex-1"><ChipsPago motivo={m.motivo} saldado={saldo <= 0} /><span className="text-ink-40">{fechaCorta(m.fecha)}</span><span className="mt-1 block"><Chips chips={[{ tipo: "pago", cuantos: 1 }, { tipo: "recibo", cuantos: m.recibo ? 1 : 0, faltan: m.recibo ? 0 : 1 }]} onAbrir={(tipo) => abrirComprobantes({ pedidoId: t.id, pagoId: m.id, tipo })} /></span></span>
                 <span className="font-semibold tabular-nums text-[#15803d]">{formatARS(m.monto)}</span>
                 {puedeEscribir && <button type="button" disabled={pending} onClick={() => void anular(m)} aria-label={`Anular ${m.motivo}`} className="grid size-6 place-items-center rounded-md text-ink-40 hover:bg-snow-red hover:text-[#c0392b]"><X className="size-3.5" /></button>}
               </motion.li>

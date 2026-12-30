@@ -5,6 +5,11 @@ import { formatPesos } from "@/lib/pesos";
 import { formatUsd } from "@/lib/use-dolar";
 
 export async function descargarOrden(o: OrdenImprimible) {
+  const doc = await armarOrden(o);
+  doc.save(`orden-de-pedido-${String(o.numero).padStart(5, "0")}.pdf`);
+}
+
+export async function armarOrden(o: OrdenImprimible) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const ancho = doc.internal.pageSize.getWidth(), alto = doc.internal.pageSize.getHeight(), m = 40;
@@ -55,5 +60,5 @@ export async function descargarOrden(o: OrdenImprimible) {
   doc.text("TOTAL", ancho - 220, y); doc.text(usd ? formatUsd(o.total) + (enPesos > 0 ? ` + ${formatPesos(enPesos)}` : "") : formatPesos(o.total), ancho - m, y, { align: "right" });
   doc.setFontSize(9); doc.setTextColor(90);
   bloque(m, y + 30, [o.iva > 0 ? "Precios sin IVA." : "Precios finales.", usd ? leyendaDolar(o.dolar) : null, o.observaciones && `Observaciones: ${o.observaciones}`, "Por favor, confirmar precios y disponibilidad. Documento no válido como factura."]);
-  doc.save(`orden-de-pedido-${numero}.pdf`);
+  return doc;
 }

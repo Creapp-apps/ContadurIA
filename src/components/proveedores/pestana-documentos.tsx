@@ -1,4 +1,5 @@
 "use client";
+import { ComprasDelProveedor } from "@/components/comprobantes/visor";
 import { motion } from "motion/react";
 import { ChevronDown, CircleCheck, Eye, FileText, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
@@ -132,6 +133,8 @@ export function PestanaDocumentos({ proveedorId = "", puedeEscribir, activa, ref
             titulo="Arrastrá cualquier documento del proveedor" ayuda="Archivos de hasta 10 MB (los PDF y fotos pesados se comprimen solos): facturas, comprobantes, remitos, contratos… Sin análisis automático. La categoría la elegís vos y la podés cambiar después." />
         </div>
       )}
+
+      {proveedorId && <ComprasDelProveedor proveedorId={proveedorId} activa={activa} />}
 
       {proveedorId && <section>
         <div className="mb-3 flex flex-wrap items-center gap-2">

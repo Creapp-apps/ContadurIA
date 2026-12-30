@@ -6,10 +6,11 @@ import { recibidosVisibles } from "@/lib/tablero";
 import { reglaDolar } from "@/lib/regla-dolar";
 import { aLotes, marcasDePedidos } from "@/lib/saldo-favor";
 import { formatPesos } from "@/lib/pesos";
+import { pagoDeRuta } from "@/lib/orden-pago";
 
 async function Datos() {
   const { supabase, puedeEscribir, orgNombre } = await getContext();
-  const columnas = "id, numero, fecha, fecha_despacho, fecha_recepcion, correcciones, estado, total, envio_proveedor, otros_cargos, moneda, proveedor_id, proveedores(nombre, nombre_contacto, telefono, dolar_tipo, dolar_acordado), pedido_items(id, descripcion, color, cantidad, cantidad_recibida, movimientos_stock(id)), pagos(id, monto, estado, observaciones, fecha_pago, created_at)";
+  const columnas = "id, numero, fecha, fecha_despacho, fecha_recepcion, correcciones, estado, total, envio_proveedor, otros_cargos, moneda, proveedor_id, proveedores(nombre, nombre_contacto, telefono, dolar_tipo, dolar_acordado), pedido_items(id, descripcion, color, cantidad, cantidad_recibida, movimientos_stock(id)), pagos(id, monto, estado, observaciones, fecha_pago, created_at, nota_credito_id, favor_origen)";
   // Todo lo abierto, y solo lo último recibido para que la columna no crezca sin fin.
   const [abiertos, recibidos, controles, saldos] = await Promise.all([
     supabase.from("pedidos_compra").select(columnas).in("estado", ["borrador", "confirmado", "en_camino"]).order("numero", { ascending: false }),
@@ -17,6 +18,8 @@ async function Datos() {
     supabase.from("controles_calidad").select("pedido_item_id, pedido_id, reclamo"),
     supabase.from("v_saldos_a_favor").select("*").gt("disponible", 0),
   ]);
+  const { data: archivos } = await supabase.from("proveedor_documentos").select("storage_path").like("storage_path", "%/pago-%").limit(1000);
+  const conRecibo = new Set((archivos ?? []).flatMap((a) => pagoDeRuta(a.storage_path) ?? []));
   const enControl = new Set((controles.data ?? []).map((c) => c.pedido_item_id));
   const marcas = marcasDePedidos(aLotes(saldos.data ?? []), (controles.data ?? []).filter((c) => c.reclamo === "abierto").map((c) => c.pedido_id), formatPesos);
   // Un recibido viejo sigue a la vista mientras deba plata o le falte pasar por control.
@@ -35,7 +38,9 @@ async function Datos() {
     id: p.id, numero: p.numero, fecha: p.fecha, estado: p.estado, total: Number(p.total), envio: Number(p.envio_proveedor), otros: Number(p.otros_cargos),
     proveedorId: p.proveedor_id, proveedor: p.proveedores?.nombre ?? "—", contacto: p.proveedores?.nombre_contacto ?? "", telefono: p.proveedores?.telefono ?? null,
     movimientos: p.pagos.filter((m) => m.estado === "pagado").sort((a, b) => a.created_at.localeCompare(b.created_at))
-      .map((m) => ({ id: m.id, monto: Number(m.monto), motivo: m.observaciones || "Pago", fecha: m.fecha_pago ?? m.created_at.slice(0, 10) })),
+      .map((m) => ({ id: m.id, monto: Number(m.monto), motivo: m.observaciones || "Pago", fecha: m.fecha_pago ?? m.created_at.slice(0, 10),
+        // Lo descontado de un saldo a favor no movió plata: no hay recibo que pedir.
+        recibo: conRecibo.has(m.id) || !!m.nota_credito_id || !!m.favor_origen })),
     porStockear: p.estado === "recibido" ? p.pedido_items.filter((i) => Number(i.cantidad_recibida ?? i.cantidad) > 0 && i.movimientos_stock.length === 0 && !enControl.has(i.id)).length : 0,
     items: p.pedido_items.map((i) => `${Number(i.cantidad).toLocaleString("es-AR")} × ${i.descripcion}${i.color ? ` (${i.color})` : ""}`),
   }));
