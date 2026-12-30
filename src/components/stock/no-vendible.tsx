@@ -24,16 +24,10 @@ const SALIDAS = [["vendido", "Lo vendí"], ["regalado", "Lo regalé"], ["descart
 const chip = "h-8 rounded-full border border-line bg-white px-3 text-xs font-medium text-ink-60 transition-colors hover:border-ink-40 aria-pressed:border-[#1c1917] aria-pressed:bg-[#1c1917] aria-pressed:text-white";
 
 /** Lo que hay en casa pero no se puede vender como bueno. No toca el stock ni los canales de venta. */
-export function NoVendible({ items, ventasLiquidacion, puedeEscribir }: { items: Fallado[]; ventasLiquidacion: number; puedeEscribir: boolean }) {
-  const perdido = items.reduce((s, f) => s + f.perdido, 0);
-  const recuperado = ventasLiquidacion + items.reduce((s, f) => s + f.salidas.reduce((t, x) => t + x.monto, 0), 0);
+export function NoVendible({ items, puedeEscribir }: { items: Fallado[]; puedeEscribir: boolean }) {
   const grupos = [["En reclamo", items.filter((f) => f.enReclamo)], ["Stock fallado", items.filter((f) => !f.enReclamo && f.quedan > 0)], ["Ya salieron", items.filter((f) => !f.enReclamo && f.quedan <= 0 && f.salidas.length > 0)]] as const;
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-x-6 gap-y-1 rounded-xl bg-wash px-4 py-3 text-sm">
-        <p>Perdido en reclamos: <b className="tabular-nums text-[#c0392b]">{formatPesos(perdido)}</b></p>
-        <p>Recuperado (fallados y liquidación): <b className="tabular-nums text-[#15803d]">{formatPesos(recuperado)}</b></p>
-      </div>
       {grupos.every(([, l]) => l.length === 0) && <p className="rounded-card bg-wash p-8 text-center text-ink-40">No hay productos fallados ni en reclamo.</p>}
       {grupos.map(([titulo, lista]) => lista.length > 0 && (
         <section key={titulo} aria-label={titulo} className="space-y-2">
@@ -79,7 +73,7 @@ function Fila({ f, puedeEscribir }: { f: Fallado; puedeEscribir: boolean }) {
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{f.producto}{f.color && <span className="font-normal text-ink-60"> · {f.color}</span>} <span className="ml-1 rounded-full bg-snow-red px-2 py-0.5 text-[11px] font-semibold text-[#c0392b]">No vendible</span></p>
           {f.motivo && <p className="truncate text-sm">{f.motivo}</p>}
-          <p className="text-xs text-ink-40"><Link href={`/pedidos/${f.pedidoId}`} className="underline">Orden #{String(f.numero).padStart(5, "0")}</Link> · {f.proveedor}{f.perdido > 0 && <> · pérdida {formatPesos(f.perdido)}</>}</p>
+          <p className="text-xs text-ink-40"><Link href={`/pedidos/${f.pedidoId}`} className="underline">Orden #{String(f.numero).padStart(5, "0")}</Link> · {f.proveedor}</p>
         </div>
         {f.enReclamo ? <Link href="/reclamos" className={btnGhost + " bg-wash"}>Ver reclamo</Link>
           : puedeEscribir && f.quedan > 0 && <button type="button" aria-expanded={abierta} onClick={() => setAbierta((v) => !v)} className={btnGhost + " bg-wash"}>Dar salida</button>}

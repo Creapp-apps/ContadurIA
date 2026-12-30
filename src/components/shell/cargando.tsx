@@ -22,7 +22,7 @@ const INICIO: Record<string, string> = {
   "/cuentas": "Cruzando compras con pagos…",
   "/facturas": "Buscando qué factura falta…",
   "/reclamos": "Buscando lo que hay que reclamar…",
-  "/stock": "Contando lo que hay en el depósito…", "/costos": "Calculando el costo real de cada mate…", "/impuestos": "Separando IVA de percepciones…",
+  "/stock": "Contando lo que hay en el depósito…", "/reposicion": "Viendo qué hay que pedir…", "/costos": "Calculando el costo real de cada mate…", "/impuestos": "Separando IVA de percepciones…",
   "/pagos": "Mirando qué vence esta semana…", "/auditoria": "Leyendo el historial de cambios…", "/configuracion": "Preparando tu configuración…",
 };
 const GENERALES = [

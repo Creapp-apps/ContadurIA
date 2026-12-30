@@ -36,3 +36,11 @@ export function porLlegar(productos: Producto[], pedidos: { estado: string; item
 /** Cuánto falta para el mínimo que exige el proveedor (0 si llega, no hay mínimo o no hay nada cargado). */
 export const faltaMinimo = (minimo: number | null | undefined, mercaderia: number) =>
   minimo && mercaderia > 0 ? Math.max(0, Math.round((minimo - mercaderia) * 100) / 100) : 0;
+
+/** Lo que está bajo el mínimo. `falta` es lo que todavía hay que pedir, descontando lo que ya viene. */
+export function aReponer<T extends { stock: number; stock_minimo: number; viene: Viene | null }>(productos: T[]) {
+  return productos.filter((p) => p.stock < p.stock_minimo).map((p) => {
+    const enViaje = p.viene ? r3(p.viene.pedidas + p.viene.enCamino + p.viene.porControlar) : 0;
+    return { ...p, enViaje, falta: Math.max(0, r3(p.stock_minimo - p.stock - enViaje)) };
+  }).sort((a, b) => b.falta - a.falta);
+}

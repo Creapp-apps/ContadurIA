@@ -201,7 +201,7 @@ function Reclamo({ c, hoy, puedeEscribir, marcado, bloqueado, onMarcar, onInform
           <ol className="space-y-0.5 text-sm">
             {c.pasos.map((p, i) => <li key={i} className="flex gap-3"><span className="flex-none tabular-nums text-ink-40">{fechaCorta(p.fecha)}</span><span className="min-w-0">{p.titulo}</span></li>)}
           </ol>
-          {c.fallado > 0 && <Link href="/stock" className="mt-1 inline-block text-xs font-semibold text-[#c2410c] hover:underline">{cant(c.fallado)} en stock fallado · dales salida desde Stock, «No vendible»</Link>}
+          {c.fallado > 0 && <Link href="/stock" className="mt-1 inline-block text-xs font-semibold text-[#c2410c] hover:underline">{cant(c.fallado)} en stock fallado · dales salida desde Stock, «Productos no vendibles»</Link>}
         </div>
       )}
       <AnimatePresence initial={false}>
