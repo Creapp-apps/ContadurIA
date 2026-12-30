@@ -16,11 +16,11 @@ import { cn } from "@/lib/utils";
 
 export type Salida = { id: string; tipo: string; cantidad: number; monto: number; fecha: string; nota: string | null };
 export type Fallado = { id: string; clave: string; producto: string; color: string | null; numero: number; pedidoId: string; proveedor: string; motivo: string | null; unidades: number; quedan: number; enReclamo: boolean; perdido: number; salidas: Salida[] };
-const NOMBRE: Record<string, string> = { vendido: "Vendido", regalado: "Regalado", descartado: "Tirado", devuelto: "Devuelto al proveedor", liquidacion: "Pasó a liquidación" };
+const NOMBRE: Record<string, string> = { vendido: "Vendido", regalado: "Regalado", descartado: "Tirado", devuelto: "Devuelto al proveedor", stock: "Fue a stock", liquidacion: "Pasó a liquidación" };
 
 const cant = (n: number) => formatNum(n, n % 1 ? 2 : 0);
 const fecha = (f: string) => f.split("-").reverse().join("/");
-const SALIDAS = [["vendido", "Lo vendí"], ["regalado", "Lo regalé"], ["descartado", "Lo tiré"], ["devuelto", "Se la devolví al proveedor"], ["liquidacion", "Pasar a liquidación"]] as const;
+const SALIDAS = [["stock", "Fue a stock"], ["vendido", "Lo vendí"], ["regalado", "Lo regalé"], ["descartado", "Lo tiré"], ["devuelto", "Se la devolví al proveedor"], ["liquidacion", "Pasar a liquidación"]] as const;
 const chip = "h-8 rounded-full border border-line bg-white px-3 text-xs font-medium text-ink-60 transition-colors hover:border-ink-40 aria-pressed:border-[#1c1917] aria-pressed:bg-[#1c1917] aria-pressed:text-white";
 
 /** Lo que hay en casa pero no se puede vender como bueno. No toca el stock ni los canales de venta. */
@@ -56,6 +56,7 @@ function Fila({ f, puedeEscribir }: { f: Fallado; puedeEscribir: boolean }) {
     if (!listo) return;
     start(async () => {
       setError(null);
+      if (tipo === "stock" && !(await confirmar({ titulo: "Vas a modificar el stock", mensaje: `${cant(n)} × ${f.producto} vuelven al stock vendible. Queda en el historial de la orden #${String(f.numero).padStart(5, "0")} con tu nombre.`, confirmar: "Pasar a stock" }))) return;
       if (liq && !(await confirmar({ titulo: "Vas a modificar el stock", mensaje: `${cant(n)} × ${f.producto} pasan a vendibles en «${f.producto} (2da selección)», aparte del stock sano. Queda en el historial de la orden #${String(f.numero).padStart(5, "0")} con tu nombre y el motivo.`, confirmar: "Dar de alta" }))) return;
       const r = tipo === "liquidacion" ? await pasarALiquidacion(f.id, n, nota, importe) : await salidaFallado(f.id, tipo, n, tipo === "vendido" ? importe : 0, dia, nota);
       if (!r.ok) { setError(r.error); return; }

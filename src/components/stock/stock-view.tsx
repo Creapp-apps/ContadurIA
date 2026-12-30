@@ -88,7 +88,7 @@ export function StockView({ filas, nuevos, fallados, puedeEscribir }: { nuevos: 
                         <b className="font-semibold">{formatARS(f.costo_actual)}</b>{f.compra && <Desglose c={f.compra} />}
                         {new Set(f.tandas.map((t) => t.costo)).size > 1 && (
                           <span className="mt-1 ml-auto block w-fit border-t border-line pt-1 text-xs text-ink-60">
-                            {f.tandas.map((t, k) => <span key={k} className="block whitespace-nowrap">{formatNum(t.cantidad, t.cantidad % 1 ? 2 : 0)} u. a {formatARS(t.costo)}{t.orden != null && ` · #${String(t.orden).padStart(5, "0")}`}</span>)}
+                            {f.tandas.map((t, k) => <span key={k} className="block whitespace-nowrap">{formatNum(t.cantidad, t.cantidad % 1 ? 2 : 0)} u. {t.costo ? `a ${formatARS(t.costo)}` : "sin costo"}{t.orden != null && ` · #${String(t.orden).padStart(5, "0")}`}</span>)}
                           </span>
                         )}
                       </td>

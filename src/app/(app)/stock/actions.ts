@@ -87,7 +87,7 @@ export async function restaurarProducto(id: string): Promise<Res> {
 export async function salidaFallado(id: string, tipo: string, cantidad: number, monto: number, fecha: string, nota: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return { ok: false, error: "Tu rol solo permite ver los datos." };
-  const p = z.tuple([z.uuid(), z.enum(["vendido", "regalado", "descartado", "devuelto"]), z.number().positive(), z.number().min(0), z.iso.date().refine((f) => f <= hoyAR()), z.string().max(200)]).safeParse([id, tipo, cantidad, monto, fecha, nota]);
+  const p = z.tuple([z.uuid(), z.enum(["vendido", "regalado", "descartado", "devuelto", "stock"]), z.number().positive(), z.number().min(0), z.iso.date().refine((f) => f <= hoyAR()), z.string().max(200)]).safeParse([id, tipo, cantidad, monto, fecha, nota]);
   if (!p.success) return { ok: false, error: "Revisá la cantidad, el importe y la fecha." };
   const { error } = await ctx.supabase.rpc("salida_fallado", { p_control: id, p_tipo: tipo, p_cantidad: cantidad, p_monto: monto, p_fecha: fecha, p_nota: nota });
   if (error) return { ok: false, error: error.message.length < 140 ? error.message : "No pudimos guardar la salida." };

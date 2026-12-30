@@ -52,7 +52,7 @@ export function historialPedido(filas: FilaAuditoria[], autores: Map<string, str
       const borrada = f.operacion === "DELETE", liq = s.tipo === "liquidacion";
       const que = `${num(s.cantidad)} fallad${Number(s.cantidad) === 1 ? "a" : "as"}`;
       if (liq) d.push({ tipo: "alerta", titulo: borrada ? `⚠ Deshizo el pase a liquidación de ${que}` : `⚠ Pasó ${que} a liquidación: «${String(s.nota)}»` });
-      else d.push({ tipo: "dato", titulo: borrada ? `Borró una salida de ${que}` : `${s.tipo === "vendido" ? "Vendió" : s.tipo === "regalado" ? "Regaló" : s.tipo === "devuelto" ? "Devolvió al proveedor" : "Tiró"} ${que}${s.nota ? `: ${String(s.nota)}` : ""}` });
+      else d.push({ tipo: "dato", titulo: borrada ? `Borró una salida de ${que}` : `${s.tipo === "vendido" ? "Vendió" : s.tipo === "regalado" ? "Regaló" : s.tipo === "devuelto" ? "Devolvió al proveedor" : s.tipo === "stock" ? "Pasó a stock" : "Tiró"} ${que}${s.nota ? `: ${String(s.nota)}` : ""}` });
     }
     for (const f of g.filter((x) => x.tabla === "factura_pedido")) d.push({ tipo: "dato", titulo: f.operacion === "DELETE" ? "Quitó una factura de la orden" : "Vinculó una factura a la orden" });
     for (const f of g.filter((x) => x.tabla === "factura_cierres" && x.operacion === "INSERT")) {
