@@ -1,8 +1,8 @@
-import { PackageCheck } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
+import { SinFaltantes } from "@/components/reposicion/sin-faltantes";
 import { Cargando } from "@/components/shell/cargando";
-import { Badge, Empty, PageHeader, td, th } from "@/components/ui/page";
+import { Badge, PageHeader, td, th } from "@/components/ui/page";
 import { getContext } from "@/lib/auth";
 import { todo } from "@/lib/capas";
 import { cargarExistencias } from "@/lib/existencias";
@@ -28,7 +28,7 @@ async function Datos() {
   return (
     <>
       <PageHeader title="Reposición" subtitle="Lo que está por debajo del stock mínimo" />
-      {filas.length === 0 ? <Empty icon={PackageCheck} title="No hay nada para reponer" text="Cuando un producto baje de su stock mínimo, aparece acá. El mínimo se carga en cada producto, desde Stock." /> : (
+      {filas.length === 0 ? <SinFaltantes /> : (
         <div className="overflow-x-auto rounded-card bg-wash p-2">
           <table className="w-full min-w-[720px]">
             <thead><tr><th className={th}>Producto</th><th className={th}>Último proveedor</th><th className={th + " text-right"}>Stock</th><th className={th + " text-right"}>Mínimo</th><th className={th + " text-right"}>Ya viene</th><th className={th}>Qué hacer</th></tr></thead>

@@ -369,7 +369,7 @@ export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: 
                     <p className="text-xs text-ink-60">{orden ? "La factura va a aparecer sola en la compra y en sus pagos. La deuda ya está en Pagos." : "Sin orden, queda suelta hasta que la vincules en Facturas pendientes."}</p>
                   </div>
                 )}
-              {form.tipo !== "nota_credito" && form.tipo !== "presupuesto" && !orden && (
+              {form.tipo !== "nota_credito" && form.tipo !== "presupuesto" && !orden && !onGuardado && (
                 <Checkbox checked={form.deuda} onChange={(v) => set({ deuda: v })} label="Falta pagarlo: agregar la deuda en Pagos" />
               )}
               {!orden && form.deuda && form.tipo !== "nota_credito" && form.tipo !== "presupuesto" && yaDeben.length > 0 && (

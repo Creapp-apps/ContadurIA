@@ -9,6 +9,9 @@ import { cargarEditor } from "@/components/pedidos/cargar";
 import { PedidoEditor } from "@/components/pedidos/pedido-editor";
 import { historialPedido } from "@/lib/historial";
 import type { ComprobanteDespacho } from "@/lib/despacho";
+import { FacturaDelPedido } from "@/components/pedidos/factura-del-pedido";
+import { nombreComprobante } from "@/lib/comprobantes";
+import { FACTURAS_LEGALES } from "@/lib/facturas";
 import { FechasPedido } from "@/components/pedidos/fechas-pedido";
 
 async function Datos({ params }: { params: Promise<{ id: string }> }) {
@@ -35,6 +38,13 @@ async function Datos({ params }: { params: Promise<{ id: string }> }) {
   const control = controles?.[0]?.controlado_at;
   const { data: reclamosAbiertos } = await supabase.from("controles_calidad").select("pedido_id").eq("pedido_id", p.id).eq("reclamo", "abierto");
   const marcas = marcasDePedidos(d.saldos, (reclamosAbiertos ?? []).map((c) => c.pedido_id), formatPesos).get(p.id) ?? [];
+  // La factura de esta compra, para cargarla desde acá.
+  const facturable = ["confirmado", "en_camino", "recibido"].includes(p.estado);
+  const proveedor = d.proveedores.find((x) => x.id === p.proveedor_id);
+  const { data: vinculadas } = facturable ? await supabase.from("factura_pedido").select("comprobante_id").eq("pedido_id", p.id) : { data: null };
+  const ids = (vinculadas ?? []).map((v) => v.comprobante_id);
+  const { data: comprobantes } = ids.length ? await supabase.from("comprobantes").select("id, tipo, punto_venta, numero, total").in("id", ids).in("tipo", FACTURAS_LEGALES) : { data: null };
+  const facturas = (comprobantes ?? []).map((c) => ({ id: c.id, nombre: nombreComprobante(c.tipo, c.punto_venta, c.numero), total: Number(c.total) }));
   return (
     <>
       {marcas.length > 0 && (
@@ -45,6 +55,7 @@ async function Datos({ params }: { params: Promise<{ id: string }> }) {
       )}
       {recorrido && <FechasPedido key={`${p.fecha_despacho}|${p.fecha_recepcion}|${p.despacho_doc_id}`} envio={Number(p.envio_proveedor)} comprobante={p.despacho_comprobante as ComprobanteDespacho | null} id={p.id} pedido={p.fecha} despacho={p.fecha_despacho} llegada={p.fecha_recepcion}
         control={control ? new Date(control).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }) : null} recibido={p.estado === "recibido"} puedeEscribir={puedeEscribir} />}
+      {facturable && proveedor && <FacturaDelPedido pedidoId={p.id} numero={p.numero} proveedor={{ id: proveedor.id, nombre: proveedor.nombre, cuit: "cuit" in proveedor ? (proveedor.cuit as string | null) : null }} facturas={facturas} puedeEscribir={puedeEscribir} />}
       <PedidoEditor pagado={!!count} historial={historial} {...d} pedido={{ ...p, items: items ?? [], impuestos: impuestos ?? [] }} />
     </>
   );
