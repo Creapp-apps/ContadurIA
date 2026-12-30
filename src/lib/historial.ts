@@ -1,5 +1,6 @@
 import { CONDICIONES_SIN_DISCRIMINAR } from "@/lib/campos";
 import { sinIva } from "@/lib/iva";
+import { pasosReclamo } from "@/lib/pasos-reclamo";
 import { formatPesos } from "@/lib/pesos";
 
 type Dato = Record<string, unknown>;
@@ -44,21 +45,7 @@ export function historialPedido(filas: FilaAuditoria[], autores: Map<string, str
     const imps = g.filter((f) => f.tabla === "impuestos_pedido");
 
     // Movimientos de plata (el pago pendiente es solo el saldo: no es un movimiento).
-    for (const f of g.filter((x) => x.tabla === "controles_calidad")) {
-      const antes = f.anterior as Dato | null, ahora = f.posterior as Dato | null;
-      if (!ahora) continue;
-      const que = String(ahora.descripcion);
-      if (!antes) d.push({ tipo: "estado", titulo: `Envió a control de calidad: ${num(ahora.cantidad)} × ${que}` });
-      else if (antes.aprobadas == null && ahora.aprobadas != null) {
-        if (Number(ahora.aprobadas) > 0) d.push({ tipo: "recibido", titulo: `Control OK: ${num(ahora.aprobadas)} × ${que} al stock${ahora.fecha_stock ? ` el ${String(ahora.fecha_stock).split("-").reverse().join("/")}` : ""}` });
-        if (ahora.fecha_nota) d.push({ tipo: "alerta", titulo: `⚠ Fecha de stock anterior a la llegada: «${String(ahora.fecha_nota)}»` });
-        if (Number(ahora.rechazadas) > 0) d.push({ tipo: "quitado", titulo: `Reclamo: ${num(ahora.rechazadas)} × ${que} (${ahora.motivo})` });
-      } else if (antes.reclamo === "abierto" && ahora.reclamo === "abierto" && Number(ahora.repuestas ?? 0) > Number(antes.repuestas ?? 0)) {
-        d.push({ tipo: "recibido", titulo: `Reposición parcial: ${num(Number(ahora.repuestas) - Number(antes.repuestas ?? 0))} × ${que} al stock` });
-      } else if (antes.reclamo === "abierto" && (Number(antes.rechazadas) !== Number(ahora.rechazadas) || (ahora.reclamo === "abierto" && antes.motivo !== ahora.motivo))) {
-        d.push({ tipo: "modificado", titulo: `Corrigió el reclamo de ${que}${ahora.motivo ? ` (${ahora.motivo})` : ""}`, de: num(antes.rechazadas), a: num(ahora.rechazadas) });
-      } else if (antes.reclamo === "abierto" && ahora.reclamo !== "abierto") d.push({ tipo: "recibido", titulo: `Cerró el reclamo de ${que}: ${ahora.reclamo === "repuesto" ? "lo repusieron" : ahora.reclamo === "perdida" ? "quedó como pérdida" : "devolvieron la plata"}` });
-    }
+    for (const f of g.filter((x) => x.tabla === "controles_calidad")) d.push(...pasosReclamo(f.anterior as Dato | null, f.posterior as Dato | null, plata));
     for (const f of g.filter((x) => x.tabla === "reclamo_salidas")) {
       const s = (f.posterior ?? f.anterior) as Dato | null;
       if (!s) continue;

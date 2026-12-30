@@ -23,7 +23,7 @@ import { formatPesos } from "@/lib/pesos";
 import { cn } from "@/lib/utils";
 
 export type Nota = { id: string; texto: string; autor: string | null; fecha: string };
-export type ReclamoVista = Control & { pedidoId: string; fecha: string; resuelto: string | null; notas: Nota[] };
+export type ReclamoVista = Control & { pedidoId: string; fecha: string; resuelto: string | null; notas: Nota[]; pasos: { fecha: string; titulo: string }[]; reintegro: number | null; fallado: number };
 const InformeReclamo = dynamic(() => import("@/components/control/informe-reclamo").then((m) => m.InformeReclamo), { ssr: false, loading: () => <p className="p-6 text-sm text-ink-40">Preparando el informe…</p> });
 const cant = (n: number) => formatNum(n, n % 1 ? 2 : 0);
 const nro = (n: number) => `#${String(n).padStart(5, "0")}`;
@@ -179,7 +179,7 @@ function Reclamo({ c, hoy, puedeEscribir, marcado, bloqueado, onMarcar, onInform
         {abierto && <span className={cn(bloqueado && "pointer-events-none opacity-30")}><Checkbox checked={marcado} onChange={onMarcar} label={<span className="sr-only">Incluir {c.producto} en el informe</span>} /></span>}
         <span className="grid size-11 flex-none place-items-center rounded-xl bg-snow-red text-lg font-semibold tabular-nums text-[#c0392b]">{cant(c.rechazadas)}</span>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{c.producto} <Badge tone={c.reclamo === "repuesto" || c.reclamo === "reintegrado" ? "green" : "red"}>{abierto ? "No vendible" : CERRADO[c.reclamo!]}</Badge></p>
+          <p className="truncate font-semibold">{c.producto} <Badge tone={c.reclamo === "repuesto" || c.reclamo === "reintegrado" ? "green" : "red"}>{abierto ? "No vendible" : CERRADO[c.reclamo!]}{c.reclamo === "reintegrado" && c.reintegro != null && `: ${formatPesos(c.reintegro)} por ${cant(c.rechazadas)} u.`}</Badge></p>
           {(c.motivo ?? "").split(SEPARADOR).map((m, i) => <p key={i} className="text-sm">{m}</p>)}
           <p className="text-xs text-ink-40"><Link href={`/pedidos/${c.pedidoId}`} className="underline">Orden {nro(c.numero)}</Link> · {c.proveedor} · {formatPesos(c.precio * c.rechazadas)}{abierto && !!c.repuestas && <span className="font-semibold text-[#15803d]"> · ya repusieron {cant(c.repuestas)}</span>}</p>
           {abierto && !!c.porRevisar && <p className="text-xs font-semibold text-[#b45309]">{cant(c.porRevisar)} repuestas esperan <Link href="/control" className="underline">control de calidad</Link>. Controlalas antes de cerrar de otra forma.</p>}
@@ -195,6 +195,15 @@ function Reclamo({ c, hoy, puedeEscribir, marcado, bloqueado, onMarcar, onInform
           </>}
         </div>}
       </div>
+      {c.pasos.length > 0 && (
+        <div className="mt-3 border-t border-line pt-2">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-40">Paso a paso</p>
+          <ol className="space-y-0.5 text-sm">
+            {c.pasos.map((p, i) => <li key={i} className="flex gap-3"><span className="flex-none tabular-nums text-ink-40">{fechaCorta(p.fecha)}</span><span className="min-w-0">{p.titulo}</span></li>)}
+          </ol>
+          {c.fallado > 0 && <Link href="/stock" className="mt-1 inline-block text-xs font-semibold text-[#c2410c] hover:underline">{cant(c.fallado)} en stock fallado · dales salida desde Stock, «No vendible»</Link>}
+        </div>
+      )}
       <AnimatePresence initial={false}>
         {filas && (
           <motion.form initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden" onSubmit={corregir}>
