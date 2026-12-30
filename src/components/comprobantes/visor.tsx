@@ -4,13 +4,13 @@ import { Banknote, Camera, ClipboardList, Download, FileText, Receipt, TriangleA
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { comprasDelProveedor, legajoDe, type CompraConDocs, type Legajo, type PagoDoc } from "@/app/(app)/cuentas/comprobantes";
+import { comprasDelProveedor, devolucionDe, legajoDe, type CompraConDocs, type Devuelto, type Legajo } from "@/app/(app)/cuentas/comprobantes";
 import { prepararSubida, registrarDocumento } from "@/app/(app)/proveedores/archivos-actions";
 import { armarOrden } from "@/components/pedidos/orden-pdf";
 import { paraIA } from "@/components/proveedores/cargar-comprobante";
 import { Trabajando } from "@/components/ui/zona-carga";
 import { comprimir } from "@/lib/comprimir";
-import { carpetaPago, cotejarRecibo, type Chip, type TipoChip } from "@/lib/orden-pago";
+import { carpetaDevolucion, carpetaPago, cotejarRecibo, type Chip, type TipoChip } from "@/lib/orden-pago";
 import { formatPesos } from "@/lib/pesos";
 import { createClient } from "@/lib/supabase/client";
 import { abrirComprobantes, cerrarComprobantes, useVisor, type Abrir } from "@/lib/visor-store";
@@ -22,6 +22,7 @@ export const TIPOS_CHIP = {
   factura: { titulo: "Factura", icono: FileText },
   pago: { titulo: "Orden de pago", icono: Banknote },
   recibo: { titulo: "Comprobante de pago", icono: Receipt },
+  devolucion: { titulo: "Comprobante de devolución", icono: Receipt },
 } as const;
 
 /** Los íconos de cada importe: qué lo respalda y qué falta. Tocar uno lo abre. */
@@ -34,7 +35,7 @@ export function Chips({ chips, onAbrir }: { chips: Chip[]; onAbrir: (t: TipoChip
         return (
           <button key={c.tipo} type="button" onClick={() => onAbrir(c.tipo)} title={falta ? `Falta ${titulo.toLowerCase()}` : `Ver ${titulo.toLowerCase()}`}
             className={cn("inline-flex h-7 items-center gap-1 rounded-full border px-2 text-[11px] font-semibold transition-colors", falta ? "border-[#d97706] bg-[#fef3c7] text-[#92400e] hover:bg-[#fde68a]" : "border-line bg-white text-ink-60 hover:border-ink-40 hover:text-ink")}>
-            <Icono className="size-3.5" />{falta ? `Falta recibo${c.faltan! > 1 ? ` · ${c.faltan}` : ""}` : `${titulo}${c.cuantos > 1 ? ` · ${c.cuantos}` : ""}`}
+            <Icono className="size-3.5" />{falta ? `Falta ${c.tipo === "devolucion" ? "comprobante" : "recibo"}${c.faltan! > 1 ? ` · ${c.faltan}` : ""}` : `${titulo}${c.cuantos > 1 ? ` · ${c.cuantos}` : ""}`}
           </button>
         );
       })}
@@ -60,7 +61,7 @@ export function VisorHost() {
           <motion.div aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={cerrarComprobantes} className="absolute inset-0 bg-ink/40 backdrop-blur-[4px]" />
           <motion.div role="dialog" aria-modal="true" aria-label="Comprobantes" initial={{ opacity: 0, scale: 0.92, y: 24 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ type: "spring", stiffness: 360, damping: 28 }}
             className="relative flex h-full max-h-[860px] w-full max-w-[820px] flex-col overflow-hidden rounded-3xl bg-white shadow-[0_32px_96px_rgba(28,25,23,.35)]">
-            <Contenido key={`${abrir.pedidoId}-${abrir.pagoId}`} abrir={abrir} />
+            {abrir.devolucionId ? <Devolucion key={abrir.devolucionId} id={abrir.devolucionId} /> : <Contenido key={`${abrir.pedidoId}-${abrir.pagoId}`} abrir={abrir} />}
           </motion.div>
         </div>
       )}
@@ -74,7 +75,7 @@ function Contenido({ abrir }: { abrir: Abrir }) {
   const cargar = useCallback(() => legajoDe(abrir.pedidoId ?? null, abrir.pagoId ?? null).then(setLegajo).catch(() => setLegajo(null)), [abrir.pedidoId, abrir.pagoId]);
   useEffect(() => { void cargar(); }, [cargar]);
 
-  const pestanas = legajo ? (Object.keys(TIPOS_CHIP) as TipoChip[]).filter((t) => (t === "pedido" ? legajo.pedido : t === "factura" ? legajo.facturas.length : legajo.pagos.length)) : [];
+  const pestanas = legajo ? (Object.keys(TIPOS_CHIP) as TipoChip[]).filter((t) => t !== "devolucion" && (t === "pedido" ? legajo.pedido : t === "factura" ? legajo.facturas.length : legajo.pagos.length)) : [];
   const lista = !legajo ? [] : tipo === "factura" ? legajo.facturas.map((f) => f.nombre) : tipo === "pago" || tipo === "recibo" ? legajo.pagos.map((p) => `${p.numero} · ${formatPesos(p.monto)}`) : [];
   const k = Math.min(i, Math.max(0, lista.length - 1));
 
@@ -103,7 +104,7 @@ function Contenido({ abrir }: { abrir: Abrir }) {
           : tipo === "recibo" && legajo.pagos[k] ? (
             <>
               <Archivos key={legajo.pagos[k].id} archivos={legajo.pagos[k].recibos} vacio="Este pago todavía no tiene comprobante (recibo, transferencia o ticket)." />
-              {legajo.puedeEscribir && !legajo.pagos[k].anulado && <SubirRecibo key={`s-${legajo.pagos[k].id}`} proveedorId={legajo.proveedor.id} pago={legajo.pagos[k]} onListo={cargar} />}
+              {legajo.puedeEscribir && !legajo.pagos[k].anulado && <SubirRecibo key={`s-${legajo.pagos[k].id}`} proveedorId={legajo.proveedor.id} carpeta={carpetaPago(legajo.pagos[k].id)} nombre={`Recibo OP ${legajo.pagos[k].numero}`} esperado={legajo.pagos[k]} que="el pago" onListo={cargar} />}
             </>
           ) : <p className="m-auto text-ink-60">No hay nada cargado acá todavía.</p>}
       </div>
@@ -146,8 +147,34 @@ function Archivos({ archivos, vacio }: { archivos: { id: string; nombre: string;
   );
 }
 
+/** El comprobante de la plata que nos devolvieron: se ve y se adjunta acá. */
+function Devolucion({ id }: { id: string }) {
+  const [dato, setDato] = useState<Devuelto | null | undefined>(undefined);
+  const cargar = useCallback(() => devolucionDe(id).then(setDato).catch(() => setDato(null)), [id]);
+  useEffect(() => { void cargar(); }, [cargar]);
+  return (
+    <>
+      <div className="flex items-start gap-2 border-b border-line p-3">
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">Comprobante de devolución{dato ? ` · ${formatPesos(dato.monto)}` : ""}</p>
+          {dato && <p className="truncate text-xs text-ink-40">{dato.detalle}</p>}
+        </div>
+        <button type="button" onClick={cerrarComprobantes} aria-label="Cerrar" className="grid size-9 flex-none place-items-center rounded-lg text-ink-60 hover:bg-wash"><X className="size-5" /></button>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
+        {dato === undefined ? <Trabajando mensajes={["Buscando el comprobante…"]} />
+          : !dato ? <p className="m-auto text-ink-60">No pudimos abrir la devolución.</p>
+          : <>
+            <Archivos archivos={dato.archivos} vacio="Todavía no se adjuntó la transferencia que mandó el proveedor." />
+            {dato.puedeEscribir && <SubirRecibo proveedorId={dato.proveedorId} carpeta={carpetaDevolucion(id)} nombre="Comprobante de devolución" esperado={dato} que="la devolución" onListo={cargar} />}
+          </>}
+      </div>
+    </>
+  );
+}
+
 /** Sube el recibo, la IA lee importe y fecha y avisa si no coinciden con el pago. */
-function SubirRecibo({ proveedorId, pago, onListo }: { proveedorId: string; pago: PagoDoc; onListo: () => Promise<void> }) {
+function SubirRecibo({ proveedorId, carpeta, nombre, esperado, que, onListo }: { proveedorId: string; carpeta: string; nombre: string; esperado: { monto: number; fecha: string | null }; que: string; onListo: () => Promise<void> }) {
   const router = useRouter();
   const [ocupado, setOcupado] = useState(false);
   const [avisos, setAvisos] = useState<string[]>([]);
@@ -165,14 +192,14 @@ function SubirRecibo({ proveedorId, pago, onListo }: { proveedorId: string; pago
         const r = await fetch("/api/comprobantes/leer", { method: "POST", body: fd });
         return r.ok ? (await r.json()).datos as { total: number | null; fecha: string | null } : null;
       }).catch(() => null);
-      const prep = await prepararSubida(proveedorId, file.name, carpetaPago(pago.id));
+      const prep = await prepararSubida(proveedorId, file.name, carpeta);
       if (!prep.ok || !prep.path) throw new Error(prep.message);
       const sb = createClient();
       const { error: e } = await sb.storage.from("proveedores-docs").upload(prep.path, file, { contentType: file.type || undefined });
       if (e) throw new Error("No se pudo subir el archivo.");
-      const reg = await registrarDocumento({ proveedorId, path: prep.path, nombre: `Recibo OP ${pago.numero} · ${file.name}`, tipo: "comprobante_pago", mime: file.type, tamano: file.size, fecha: leido?.fecha ?? pago.fecha ?? "" });
+      const reg = await registrarDocumento({ proveedorId, path: prep.path, nombre: `${nombre} · ${file.name}`, tipo: "comprobante_pago", mime: file.type, tamano: file.size, fecha: leido?.fecha ?? esperado.fecha ?? "" });
       if (!reg.ok) { await sb.storage.from("proveedores-docs").remove([prep.path]); throw new Error(reg.message); }
-      setAvisos(leido ? cotejarRecibo(leido, { monto: pago.monto, fecha: pago.fecha }) : ["Se guardó, pero la IA no pudo leerlo: controlalo a ojo."]);
+      setAvisos(leido ? cotejarRecibo(leido, { monto: esperado.monto, fecha: esperado.fecha }, que) : ["Se guardó, pero la IA no pudo leerlo: controlalo a ojo."]);
       await onListo();
       router.refresh();
     } catch (e) {

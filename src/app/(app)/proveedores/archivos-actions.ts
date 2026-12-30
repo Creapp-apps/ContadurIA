@@ -169,7 +169,7 @@ export async function prepararSubida(proveedorId: string, nombre: string, carpet
   const ctx = await getContext();
   if (!ctx.puedeEscribir) return sinPermiso;
   const limpio = nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.\-]+/g, "_").slice(-80);
-  return { ok: true, path: `${ctx.orgId}/${proveedorId}/${carpeta && /^pago-[0-9a-f-]{36}$/.test(carpeta) ? carpeta + "/" : ""}${randomUUID()}-${limpio}` };
+  return { ok: true, path: `${ctx.orgId}/${proveedorId}/${carpeta && /^(pago|devolucion)-[0-9a-f-]{36}$/.test(carpeta) ? carpeta + "/" : ""}${randomUUID()}-${limpio}` };
 }
 
 export async function registrarDocumento(d: { proveedorId: string; path: string; nombre: string; tipo: string; mime: string; tamano: number; fecha: string; comprobanteId?: string }): Promise<Resultado> {

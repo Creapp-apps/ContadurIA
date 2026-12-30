@@ -14,7 +14,7 @@ async function Datos() {
   const [{ data: org }, controles, notas] = await Promise.all([
     supabase.from("organizations").select("cuit, domicilio, telefono").eq("id", orgId).maybeSingle(),
     todo((d) => supabase.from("controles_calidad")
-      .select("id, descripcion, cantidad, rechazadas, repuestas, motivo, reclamo, reclamo_nota, reposicion_por_revisar, reintegro_monto, en_fallado, controlado_at, resuelto_at, created_at, pedido_id, pedidos_compra(numero, estado, envio_proveedor, proveedores(nombre, nombre_contacto, telefono), pedido_items(cantidad, cantidad_recibida)), pedido_items(precio_unitario, color)")
+      .select("id, descripcion, cantidad, rechazadas, repuestas, motivo, reclamo, reclamo_nota, reposicion_por_revisar, reintegro_monto, en_fallado, reclamo_salidas(cantidad), controlado_at, resuelto_at, created_at, pedido_id, pedidos_compra(numero, estado, envio_proveedor, proveedores(nombre, nombre_contacto, telefono), pedido_items(cantidad, cantidad_recibida)), pedido_items(precio_unitario, color)")
       .not("reclamo", "is", null).order("id").range(d, d + 999)),
     todo((d) => supabase.from("reclamo_notas").select("id, control_id, texto, usuario_nombre, created_at").order("created_at").order("id").range(d, d + 999)),
   ]);
@@ -30,7 +30,7 @@ async function Datos() {
     fletePorUnidad: fletePorUnidad(Number(c.pedidos_compra!.envio_proveedor), c.pedidos_compra!.pedido_items), porRevisar: Number(c.reposicion_por_revisar),
     numero: c.pedidos_compra!.numero, pedidoId: c.pedido_id, proveedor: c.pedidos_compra!.proveedores?.nombre ?? "Proveedor",
     contacto: c.pedidos_compra!.proveedores?.nombre_contacto ?? "", telefono: c.pedidos_compra!.proveedores?.telefono ?? null,
-    pasos: pasos(c.id), reintegro: c.reintegro_monto == null ? null : Number(c.reintegro_monto), fallado: Number(c.en_fallado),
+    pasos: pasos(c.id), reintegro: c.reintegro_monto == null ? null : Number(c.reintegro_monto), fallado: Number(c.en_fallado) - c.reclamo_salidas.reduce((t, s) => t + Number(s.cantidad), 0),
     fecha: dia(c.controlado_at ?? c.created_at), resuelto: c.resuelto_at ? dia(c.resuelto_at) : null,
     notas: notas.filter((n) => n.control_id === c.id).map((n) => ({ id: n.id, texto: n.texto, autor: n.usuario_nombre, fecha: dia(n.created_at) })),
   })).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.numero - a.numero);

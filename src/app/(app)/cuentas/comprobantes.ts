@@ -3,7 +3,7 @@ import { getContext } from "@/lib/auth";
 import { datosOrden } from "@/app/(app)/pedidos/actions";
 import { nombreComprobante } from "@/lib/comprobantes";
 import { FACTURAS_LEGALES } from "@/lib/facturas";
-import { chipsDe, numeroOP, pagoDeRuta, type Chip } from "@/lib/orden-pago";
+import { chipsDe, devolucionDeRuta, numeroOP, pagoDeRuta, type Chip } from "@/lib/orden-pago";
 
 export type Archivo = { id: string; nombre: string; mime: string | null; url: string };
 export type PagoDoc = {
@@ -84,4 +84,21 @@ export async function comprasDelProveedor(proveedorId: string): Promise<CompraCo
     const facturas = Array.isArray(p.factura_pedido) ? p.factura_pedido.length : p.factura_pedido ? 1 : 0;
     return [{ pedidoId: p.id, numero: p.numero, fecha: p.fecha, total: Number(p.total), chips: chipsDe({ pedido: true, facturas, pagos: propios, conRecibo }) }];
   });
+}
+
+export type Devuelto = { puedeEscribir: boolean; proveedorId: string; monto: number; fecha: string | null; detalle: string; archivos: Archivo[] };
+
+/** Lo que el proveedor devolvió por un reclamo, con el comprobante que se le haya adjuntado. */
+export async function devolucionDe(controlId: string): Promise<Devuelto | null> {
+  const ctx = await getContext();
+  const db = ctx.supabase;
+  const { data: c } = await db.from("controles_calidad").select("descripcion, reintegro_monto, reintegro_fecha, pedidos_compra(numero, proveedor_id)").eq("id", controlId).maybeSingle();
+  if (!c?.pedidos_compra?.proveedor_id) return null;
+  const proveedorId = c.pedidos_compra.proveedor_id;
+  const { data: docs } = await db.from("proveedor_documentos").select("id, nombre, mime, storage_path").eq("proveedor_id", proveedorId).like("storage_path", "%/devolucion-%").order("created_at").limit(1000);
+  const archivos = await Promise.all((docs ?? []).filter((d) => devolucionDeRuta(d.storage_path) === controlId).map(async (d) => {
+    const { data } = await db.storage.from("proveedores-docs").createSignedUrl(d.storage_path, 600);
+    return data ? [{ id: d.id, nombre: d.nombre, mime: d.mime, url: data.signedUrl }] : [];
+  }));
+  return { puedeEscribir: ctx.puedeEscribir, proveedorId, monto: Number(c.reintegro_monto ?? 0), fecha: c.reintegro_fecha, detalle: `Orden #${String(c.pedidos_compra.numero).padStart(5, "0")} · ${c.descripcion}`, archivos: archivos.flat() };
 }

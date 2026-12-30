@@ -16,11 +16,11 @@ import { cn } from "@/lib/utils";
 
 export type Salida = { id: string; tipo: string; cantidad: number; monto: number; fecha: string; nota: string | null };
 export type Fallado = { id: string; clave: string; producto: string; color: string | null; numero: number; pedidoId: string; proveedor: string; motivo: string | null; unidades: number; quedan: number; enReclamo: boolean; perdido: number; salidas: Salida[] };
-const NOMBRE: Record<string, string> = { vendido: "Vendido", regalado: "Regalado", descartado: "Tirado", liquidacion: "Pasó a liquidación" };
+const NOMBRE: Record<string, string> = { vendido: "Vendido", regalado: "Regalado", descartado: "Tirado", devuelto: "Devuelto al proveedor", liquidacion: "Pasó a liquidación" };
 
 const cant = (n: number) => formatNum(n, n % 1 ? 2 : 0);
 const fecha = (f: string) => f.split("-").reverse().join("/");
-const SALIDAS = [["vendido", "Lo vendí"], ["regalado", "Lo regalé"], ["descartado", "Lo tiré"], ["liquidacion", "Pasar a liquidación"]] as const;
+const SALIDAS = [["vendido", "Lo vendí"], ["regalado", "Lo regalé"], ["descartado", "Lo tiré"], ["devuelto", "Se la devolví al proveedor"], ["liquidacion", "Pasar a liquidación"]] as const;
 const chip = "h-8 rounded-full border border-line bg-white px-3 text-xs font-medium text-ink-60 transition-colors hover:border-ink-40 aria-pressed:border-[#1c1917] aria-pressed:bg-[#1c1917] aria-pressed:text-white";
 
 /** Lo que hay en casa pero no se puede vender como bueno. No toca el stock ni los canales de venta. */

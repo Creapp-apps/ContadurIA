@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import type { TipoChip } from "./orden-pago";
 
 /** Qué comprobantes mostrar. Vive fuera de las pantallas: al pagar, la tarjeta puede desaparecer y el visor sigue abierto. */
-export type Abrir = { pedidoId?: string | null; pagoId?: string | null; tipo: TipoChip };
+export type Abrir = { pedidoId?: string | null; pagoId?: string | null; devolucionId?: string; tipo: TipoChip };
 let actual: Abrir | null = null;
 const oyentes = new Set<() => void>();
 const emitir = () => oyentes.forEach((f) => f());

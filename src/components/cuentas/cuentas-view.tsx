@@ -53,7 +53,7 @@ export function CuentasView({ chips, proveedores, movimientos, saldos: deNotas, 
                   <td className={td + " whitespace-nowrap text-ink-60"}>{m.fecha ? fecha(m.fecha) : "—"}</td>
                   <td className={td}>{m.pedidoId && <Link href={`/pedidos/${m.pedidoId}`} className="mr-1.5 font-medium underline">#{String(m.orden).padStart(5, "0")}</Link>}{m.detalle}</td>
                   <td className={td}>
-                    {!!chips[m.id]?.length && <div className="mb-1"><Chips chips={chips[m.id]} onAbrir={(tipo) => abrirComprobantes({ pedidoId: m.pedidoId, pagoId: m.tipo === "compra" ? null : m.id.slice(2), tipo })} /></div>}
+                    {!!chips[m.id]?.length && <div className="mb-1"><Chips chips={chips[m.id]} onAbrir={(tipo) => abrirComprobantes(m.tipo === "devolucion" ? { devolucionId: m.id.slice(2), tipo } : { pedidoId: m.pedidoId, pagoId: m.tipo === "compra" ? null : m.id.slice(2), tipo })} /></div>}
                     {m.factura?.nombre && <span className="block whitespace-nowrap">{m.factura.nombre}</span>}
                     {m.factura?.aviso && (m.factura.aviso.startsWith("Falta f")
                       ? <Link href="/facturas" className="inline-block rounded-full bg-[#fef08a] px-2 py-0.5 text-[11px] font-semibold text-[#713f12] hover:brightness-95">{m.factura.aviso}</Link>
