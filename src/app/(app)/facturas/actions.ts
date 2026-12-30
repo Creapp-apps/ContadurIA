@@ -6,7 +6,7 @@ import { getContext } from "@/lib/auth";
 import { nombreComprobante } from "@/lib/comprobantes";
 import { controlar, paresExactos, type Hallazgo } from "@/lib/control-cruzado";
 import { FACTURAS_LEGALES } from "@/lib/facturas";
-import { grupos } from "@/lib/facturacion";
+import { estadoFactura, grupos } from "@/lib/facturacion";
 import { emparejar } from "@/lib/gemini-cruce";
 import { formatPesos } from "@/lib/pesos";
 
@@ -105,4 +105,19 @@ export async function reabrirFactura(pedidoId: string): Promise<Res> {
   if (error) return { ok: false, error: "No pudimos reabrirla." };
   revalidatePath("/facturas"); revalidatePath("/cuentas");
   return { ok: true };
+}
+
+/** Las compras de un proveedor que todavía esperan factura, para elegir a cuál corresponde la que se está cargando. */
+export async function comprasSinFactura(proveedorId: string): Promise<{ id: string; numero: number; falta: number }[]> {
+  const { supabase: db } = await getContext();
+  const { data: pedidos } = await db.from("pedidos_compra").select("id, numero, total").eq("proveedor_id", proveedorId).in("estado", ["confirmado", "en_camino", "recibido"]).order("numero").limit(500);
+  if (!pedidos?.length) return [];
+  const { data: vinculos } = await db.from("factura_pedido").select("pedido_id, comprobante_id").in("pedido_id", pedidos.map((p) => p.id));
+  const ids = (vinculos ?? []).map((v) => v.comprobante_id);
+  const { data: facturas } = ids.length ? await db.from("comprobantes").select("id, total").in("id", ids).in("tipo", FACTURAS_LEGALES) : { data: [] };
+  const mapa = grupos(pedidos.map((p) => ({ id: p.id, total: Number(p.total) })), (facturas ?? []).map((f) => ({ id: f.id, total: Number(f.total) })), vinculos ?? []);
+  return pedidos.flatMap((p) => {
+    const g = mapa.get(p.id)!, estado = estadoFactura(g, undefined);
+    return estado === "sin" || estado === "falta" ? [{ id: p.id, numero: p.numero, falta: g.facturas.length ? g.falta : Number(p.total) }] : [];
+  });
 }

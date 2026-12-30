@@ -5,14 +5,17 @@ import { motion } from "motion/react";
 import { Camera, Check, FileUp, Plus, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { prepararSubida, registrarDocumento } from "@/app/(app)/proveedores/archivos-actions";
+import { comprasSinFactura, vincularFactura } from "@/app/(app)/facturas/actions";
 import { deudaDePedidos, guardarComprobante } from "@/app/(app)/proveedores/comprobantes-actions";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/ui/date-picker";
 import { btnGhost, btnPrimary } from "@/components/ui/page";
 import { Select } from "@/components/ui/select";
 import { categoriaDocumento, nombreComprobante, otroEmisor, TIPOS_COMPROBANTE, type ComprobanteLeido, type ControlReceptor, type TipoComprobante } from "@/lib/comprobantes";
+import { FACTURAS_LEGALES } from "@/lib/facturas";
 import { formatPesos, parsePesos } from "@/lib/pesos";
 import { CONDICIONES_IVA } from "@/lib/proveedor-schema";
+import { sugerirCompra } from "@/lib/sugerir-compra";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -113,6 +116,8 @@ export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: 
   const [aceptado, setAceptado] = useState(false);
   const [aceptadoEn, setAceptadoEn] = useState<string | null>(null); // proveedor para el que se confirmó la diferencia
   const [impagos, setImpagos] = useState<{ prov: string; lista: { pedido: string; monto: number }[] }>({ prov: "", lista: [] });
+  const [sinFactura, setSinFactura] = useState<{ prov: string; lista: { id: string; numero: number; falta: number }[] }>({ prov: "", lista: [] });
+  const [ordenElegida, setOrdenElegida] = useState<string | null>(null); // null: la sugerida
   const [otraCompraDe, setOtraCompraDe] = useState<string | null>(null); // proveedor para el que se confirmó
   const [fin, setFin] = useState<{ nuevo: boolean; aviso: string | null } | null>(null);
   const foto = useRef<HTMLInputElement>(null);
@@ -124,6 +129,7 @@ export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: 
     if (!provForm) return;
     let vivo = true;
     void deudaDePedidos(provForm).then((lista) => { if (vivo) setImpagos({ prov: provForm, lista }); }).catch(() => {});
+    void comprasSinFactura(provForm).then((lista) => { if (vivo) { setSinFactura({ prov: provForm, lista }); setOrdenElegida(null); } }).catch(() => {});
     return () => { vivo = false; };
   }, [provForm]);
   useEffect(() => { onSucio(!!archivo && !fin); }, [archivo, fin, onSucio]);
@@ -169,6 +175,10 @@ export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: 
     void porCubrir(provNota).then((lista) => vivo && setCubrir({ prov: provNota, lista }));
     return () => { vivo = false; };
   }, [provNota]);
+  // Ligada a su orden, la factura aparece sola en la compra y en sus pagos: no hay que volver a adjuntarla.
+  const esFactura = !!form && !onGuardado && FACTURAS_LEGALES.includes(form.tipo);
+  const pendientes = esFactura && sinFactura.prov === provForm ? sinFactura.lista : [];
+  const orden = pendientes.length ? (ordenElegida ?? sugerirCompra(pendientes, form?.total ? aNumero(form.total) : null)) : "";
   const cubribles = provNota && cubrir.prov === provNota ? cubrir.lista : [];
   const yaDeben = impagos.prov === provForm ? impagos.lista : [];
   const otraCompra = !!provForm && otraCompraDe === provForm;
@@ -194,7 +204,7 @@ export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: 
         codigo: i.codigo, descripcion: i.descripcion, unidad: i.unidad,
         cantidad: aNumero(i.cantidad), precio_unitario: aNumero(i.precio_unitario), alicuota_iva: aNumero(i.alicuota_iva), importe: aNumero(i.importe),
       })),
-      generar_deuda: puedeDeber && form.deuda,
+      generar_deuda: puedeDeber && form.deuda && !orden, // la deuda de una compra ya está en Pagos
       otra_compra: otraCompra,
     }).catch(() => ({ ok: false as const, error: "Falló la conexión. Antes de reintentar, fijate si el comprobante quedó cargado." }));
     if (!r.ok) { setError(r.error); setGuardando(false); return; }
@@ -203,6 +213,8 @@ export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: 
       const v = await vincularNota(r.comprobanteId, c.tipo, c.origenId).catch(() => ({ ok: false as const }));
       if (!v.ok) sinVincular = true;
     }
+    let sinOrden = false;
+    if (orden) sinOrden = !(await vincularFactura(orden, r.comprobanteId).catch(() => ({ ok: false as const }))).ok;
     await onGuardado?.({ comprobanteId: r.comprobanteId, proveedorId: r.proveedorId, tipo: form.tipo });
 
     // La foto va al legajo del proveedor. Si falla, los datos ya están guardados: se avisa.
@@ -218,6 +230,7 @@ export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: 
     } catch { aviso = "Los datos se guardaron, pero la foto no se pudo subir. Adjuntala desde la pestaña Documentos del proveedor."; }
     setGuardando(false);
     if (sinVincular) aviso = [aviso, "La nota se guardó, pero no pudimos vincularla: hacelo en Cuentas corrientes → Saldos."].filter(Boolean).join(" ");
+    if (sinOrden) aviso = [aviso, "La factura se guardó, pero no pudimos ligarla a la orden: hacelo en Facturas pendientes."].filter(Boolean).join(" ");
     setFin({ nuevo: r.proveedorNuevo, aviso });
   }
 
@@ -349,10 +362,17 @@ export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: 
                   {cubribles.map((c) => <Checkbox key={c.origenId} className="items-center gap-2" checked={marcados.includes(c.origenId)} onChange={(v) => setMarcados((m) => (v ? [...m, c.origenId] : m.filter((x) => x !== c.origenId)))} label={`Es por ${c.etiqueta} · ${formatPesos(c.monto)}`} />)}
                 </motion.div>
               )}
-              {form.tipo !== "nota_credito" && form.tipo !== "presupuesto" && (
+              {pendientes.length > 0 && (
+                  <div className="space-y-1">
+                    <span className="block text-sm font-semibold">¿De qué orden es esta factura?</span>
+                    <Select value={orden} onChange={setOrdenElegida} placeholder="De ninguna de estas" aria-label="Orden de la factura" className="h-10 w-full" options={pendientes.map((c) => [c.id, `Orden #${String(c.numero).padStart(5, "0")} · falta facturar ${formatPesos(c.falta)}`])} />
+                    <p className="text-xs text-ink-60">{orden ? "La factura va a aparecer sola en la compra y en sus pagos. La deuda ya está en Pagos." : "Sin orden, queda suelta hasta que la vincules en Facturas pendientes."}</p>
+                  </div>
+                )}
+              {form.tipo !== "nota_credito" && form.tipo !== "presupuesto" && !orden && (
                 <Checkbox checked={form.deuda} onChange={(v) => set({ deuda: v })} label="Falta pagarlo: agregar la deuda en Pagos" />
               )}
-              {form.deuda && form.tipo !== "nota_credito" && form.tipo !== "presupuesto" && yaDeben.length > 0 && (
+              {!orden && form.deuda && form.tipo !== "nota_credito" && form.tipo !== "presupuesto" && yaDeben.length > 0 && (
                 <motion.div role="alert" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="space-y-2 rounded-xl border border-[#d97706] bg-[#fef3c7] p-3 text-sm text-[#92400e]">
                   <p className="flex gap-2 font-semibold"><TriangleAlert className="mt-0.5 size-4 flex-none" /> Esa deuda puede estar ya cargada</p>
                   <ul className="list-disc pl-8">{yaDeben.map((d) => <li key={d.pedido}>{d.pedido}: {formatPesos(d.monto)} pendientes en Pagos</li>)}</ul>

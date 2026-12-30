@@ -22,8 +22,6 @@ export function CuentasView({ chips, proveedores, movimientos, saldos: deNotas, 
   const [vista, setVista] = useState<"cuenta" | "saldos">("cuenta");
   // El último saldo de cada proveedor es el de hoy (vienen ordenados por fecha).
   const saldos = new Map(movimientos.map((m) => [m.proveedorId, m.saldo]));
-  const faltan = new Map<string, Set<string>>();
-  for (const m of movimientos) if (m.factura?.aviso?.startsWith("Falta f")) faltan.set(m.proveedorId, (faltan.get(m.proveedorId) ?? new Set()).add(m.pedidoId!));
   const conMovimientos = proveedores.filter((p) => saldos.has(p.id)).sort((a, b) => saldos.get(b.id)! - saldos.get(a.id)!);
   const [elegido, setElegido] = useState(conMovimientos[0]?.id ?? "");
   const filas = movimientos.filter((m) => m.proveedorId === elegido);
@@ -39,7 +37,6 @@ export function CuentasView({ chips, proveedores, movimientos, saldos: deNotas, 
               className={cn("min-w-44 rounded-xl border bg-white p-3 text-left transition-shadow", elegido === p.id ? "border-[#1c1917] shadow-[0_8px_20px_rgba(28,25,23,.14)]" : "border-line hover:border-ink-40")}>
               <span className="block truncate font-semibold">{p.nombre}</span>
               <span className={cn("block text-sm font-semibold tabular-nums", tono(saldos.get(p.id)!))}>{saldoTexto(saldos.get(p.id)!)}</span>
-              {faltan.has(p.id) && <span className="mt-1 inline-block rounded-full bg-[#fef08a] px-2 py-0.5 text-[11px] font-semibold text-[#713f12]">Faltan {faltan.get(p.id)!.size === 1 ? "1 factura" : `${faltan.get(p.id)!.size} facturas`}</span>}
             </motion.button>
           ))}
         </div>
