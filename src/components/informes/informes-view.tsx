@@ -19,7 +19,7 @@ import { ValuacionStock, valuarTodo, type Periodo } from "./valuacion-stock";
 import type { ProductoStock } from "@/lib/capas";
 
 // Paleta validada para daltonismo; el color sigue siempre al mismo concepto.
-const SERIES = [["neto", "Mercadería", "#2a78d6"], ["envio", "Envío", "#eb6834"], ["iva", "IVA", "#1baf7a"], ["otros", "Otros cargos", "#4a3aa7"]] as const;
+const SERIES = [["neto", "Productos", "#2a78d6"], ["envio", "Envío", "#eb6834"], ["iva", "IVA", "#1baf7a"], ["otros", "Otros cargos", "#4a3aa7"]] as const;
 const cant = (n: number) => formatNum(n, n % 1 ? 2 : 0);
 const der = td + " text-right tabular-nums", cab = th + " text-right";
 
@@ -99,11 +99,13 @@ export function InformesView({ pedidos, stock, hoy, empresa }: { stock: Producto
         <ComprasPorFecha r={r} antiguasPrimero={antiguas} />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Stat i={0} tone="blue" label="Total comprado" value={formatARS(r.total)} hint={`${r.pedidos.length} pedidos · ${cant(r.unidades)} unidades · promedio ${formatARS(r.ticket)}`} />
-            <Stat i={1} label="Envíos + otros cargos" value={formatARS(r.envio + r.otros)} hint={`Envíos ${formatARS(r.envio)} · otros ${formatARS(r.otros)} · ${porciento(r.neto > 0 ? (r.envio + r.otros) / r.neto : 0)} sobre la mercadería`} />
-            <Stat i={2} tone={r.pendiente > 0 ? "red" : "green"} label="Pendiente de pago" value={formatARS(r.pendiente)} hint={`Pagado ${formatARS(r.pagado)}`} />
+          {/* Productos + Envíos + otros + IVA recuperable = Total. El IVA no recuperable ya va dentro de Productos. */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            <Stat i={0} tone="blue" label="Total de compras" value={formatARS(r.total)} hint={`${r.pedidos.length} pedidos · ${cant(r.unidades)} unidades · promedio ${formatARS(r.ticket)}`} />
+            <Stat i={1} label="Productos" value={formatARS(r.neto)} hint={`${cant(r.unidades)} unidades · sin envíos ni IVA discriminado`} />
+            <Stat i={2} label="Envíos + otros cargos" value={formatARS(r.envio + r.otros)} hint={`Envíos ${formatARS(r.envio)} · otros ${formatARS(r.otros)} · ${porciento(r.neto > 0 ? (r.envio + r.otros) / r.neto : 0)} sobre los productos`} />
             <TarjetaIva recuperable={r.iva} noRecuperable={r.ivaNoRec} />
+            <Stat i={4} tone={r.pendiente > 0 ? "red" : "green"} label="Pendiente de pago" value={formatARS(r.pendiente)} hint={`Pagado ${formatARS(r.pagado)}`} />
           </div>
 
           <Meses r={r} />
@@ -120,7 +122,7 @@ export function InformesView({ pedidos, stock, hoy, empresa }: { stock: Producto
                 ))}
               </ul>
             </Caja>
-            <Caja titulo="Calidad y reclamos" extra={<Link href="/reclamos" className="text-xs text-ink-60 underline">Ver reclamos</Link>}>
+            <Caja titulo="Reclamos" extra={<Link href="/reclamos" className="text-xs text-ink-60 underline">Ver reclamos</Link>}>
               <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
                 <p><b className="text-2xl font-semibold tabular-nums">{porciento(r.reclamos.tasa)}</b><span className="ml-2 text-sm text-ink-60">de falla</span></p>
                 <p className="text-sm text-ink-60">{cant(r.reclamos.falladas)} falladas de {cant(r.reclamos.controladas)} controladas · {r.reclamos.casos} reclamos</p>
@@ -170,7 +172,7 @@ function Tabla({ titulo, ayuda, children }: { titulo: string; ayuda?: string; ch
 /** IVA de las compras, separado entre el que se toma como crédito y el que queda en el costo. */
 function TarjetaIva({ recuperable, noRecuperable }: { recuperable: number; noRecuperable: number }) {
   const total = recuperable + noRecuperable;
-  const partes = [["IVA recuperable", "Crédito fiscal computable", recuperable, "#2a78d6"], ["IVA no recuperable", "Contenido en compras sin crédito: integra el costo", noRecuperable, "#d97706"]] as const;
+  const partes = [["IVA recuperable", "Crédito fiscal computable", recuperable, "#2a78d6"], ["IVA no recuperable", "Ya incluido en Productos (compras sin crédito)", noRecuperable, "#d97706"]] as const;
   return (
     <motion.div initial={{ opacity: 0.5, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.18, duration: 0.5 }} className="rounded-card bg-[#e5ecf6] px-5 py-[18px]">
       <div className="font-semibold">IVA de compras</div>
@@ -193,28 +195,37 @@ function TarjetaIva({ recuperable, noRecuperable }: { recuperable: number; noRec
 }
 
 function Meses({ r }: { r: Resumen }) {
-  const [sobre, setSobre] = useState<string | null>(null);
+  // El recuadro va fuera de la zona con scroll y se ubica sin pasarse de los bordes: así nunca queda cortado.
+  const [sobre, setSobre] = useState<{ mes: string; x: number } | null>(null);
   const tope = Math.max(...r.meses.map((m) => m.total), 1);
   const series = SERIES.filter(([k]) => r.meses.some((m) => m[k] > 0));
+  const elegido = r.meses.find((m) => m.mes === sobre?.mes);
+  const mostrar = (mes: string, columna: HTMLElement) => {
+    const zona = columna.parentElement!, ancho = 176;
+    const centro = columna.offsetLeft - zona.offsetLeft + columna.offsetWidth / 2 - zona.scrollLeft;
+    setSobre({ mes, x: Math.max(0, Math.min(centro - ancho / 2, zona.clientWidth - ancho)) });
+  };
   return (
-    <Caja titulo="Gasto por mes" extra={<span className="flex flex-wrap gap-3 text-xs text-ink-60">{series.map(([k, l, c]) => <span key={k} className="flex items-center gap-1.5"><i className="size-2 rounded-sm" style={{ background: c }} />{l}</span>)}</span>}>
-      <div className="flex h-80 items-end gap-3 overflow-x-auto pt-28">
-        {r.meses.map((m, i) => (
-          <div key={m.mes} tabIndex={0} onMouseEnter={() => setSobre(m.mes)} onMouseLeave={() => setSobre(null)} onFocus={() => setSobre(m.mes)} onBlur={() => setSobre(null)}
-            aria-label={`${nombreMes(m.mes)}: ${formatARS(m.total)}`} className="relative flex h-full min-w-14 max-w-24 flex-1 flex-col items-center justify-end outline-none">
-            {sobre === m.mes && (
-              <div role="tooltip" className={cn("absolute bottom-full z-10 mb-1 w-44 rounded-lg border border-line bg-white p-2 text-xs shadow-lg", i === 0 ? "left-0" : i === r.meses.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2")}>
-                <b>{nombreMes(m.mes)} · {m.pedidos} {m.pedidos === 1 ? "pedido" : "pedidos"}</b>
-                {series.map(([k, l, c]) => <span key={k} className="flex items-center gap-1.5"><i className="size-2 rounded-sm" style={{ background: c }} />{l}<span className="ml-auto tabular-nums">{formatARS(m[k])}</span></span>)}
-              </div>
-            )}
-            <span className="mb-1 text-xs font-medium tabular-nums">{formatARS(m.total)}</span>
-            <motion.div initial={{ height: 0 }} animate={{ height: `${(m.total / tope) * 100}%` }} transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }} className={cn("flex w-10 flex-col-reverse gap-0.5 overflow-hidden rounded-t", sobre === m.mes && "brightness-110")}>
-              {series.map(([k, , c]) => m[k] > 0 && <span key={k} style={{ flexGrow: m[k], background: c }} />)}
-            </motion.div>
-            <span className="mt-1 text-xs text-ink-40">{nombreMes(m.mes)}</span>
+    <Caja titulo="Compras por mes" extra={<span className="flex flex-wrap gap-3 text-xs text-ink-60">{series.map(([k, l, c]) => <span key={k} className="flex items-center gap-1.5"><i className="size-2 rounded-sm" style={{ background: c }} />{l}</span>)}</span>}>
+      <div className="relative">
+        {elegido && (
+          <div role="tooltip" style={{ left: sobre!.x }} className="pointer-events-none absolute top-0 z-10 w-44 rounded-lg border border-line bg-white p-2 text-xs shadow-lg">
+            <b>{nombreMes(elegido.mes)} · {elegido.pedidos} {elegido.pedidos === 1 ? "pedido" : "pedidos"}</b>
+            {series.map(([k, l, c]) => <span key={k} className="flex items-center gap-1.5"><i className="size-2 rounded-sm" style={{ background: c }} />{l}<span className="ml-auto tabular-nums">{formatARS(elegido[k])}</span></span>)}
           </div>
-        ))}
+        )}
+        <div onScroll={(e) => { const c = sobre && e.currentTarget.querySelector<HTMLElement>(`[data-mes="${sobre.mes}"]`); if (c) mostrar(sobre.mes, c); }} className="flex h-80 items-end gap-3 overflow-x-auto pt-32">
+          {r.meses.map((m) => (
+            <div key={m.mes} data-mes={m.mes} tabIndex={0} onMouseEnter={(e) => mostrar(m.mes, e.currentTarget)} onMouseLeave={() => setSobre(null)} onFocus={(e) => mostrar(m.mes, e.currentTarget)} onBlur={() => setSobre(null)}
+              aria-label={`${nombreMes(m.mes)}: ${formatARS(m.total)}`} className="flex h-full min-w-[4.75rem] max-w-24 flex-1 flex-col items-center justify-end outline-none">
+              <span className="mb-1 text-xs font-medium tabular-nums">{formatARS(m.total)}</span>
+              <motion.div initial={{ height: 0 }} animate={{ height: `${(m.total / tope) * 100}%` }} transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }} className={cn("flex w-10 flex-col-reverse gap-0.5 overflow-hidden rounded-t", sobre?.mes === m.mes && "brightness-110")}>
+                {series.map(([k, , c]) => m[k] > 0 && <span key={k} style={{ flexGrow: m[k], background: c }} />)}
+              </motion.div>
+              <span className="mt-1 text-xs text-ink-40">{nombreMes(m.mes)}</span>
+            </div>
+          ))}
+        </div>
       </div>
     </Caja>
   );

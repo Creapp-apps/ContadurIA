@@ -1,6 +1,9 @@
 import { Suspense } from "react";
 import { Cargando } from "@/components/shell/cargando";
 import { notFound } from "next/navigation";
+import Link from "next/link";
+import { marcasDePedidos } from "@/lib/saldo-favor";
+import { formatPesos } from "@/lib/pesos";
 import { getContext } from "@/lib/auth";
 import { cargarEditor } from "@/components/pedidos/cargar";
 import { PedidoEditor } from "@/components/pedidos/pedido-editor";
@@ -30,8 +33,16 @@ async function Datos({ params }: { params: Promise<{ id: string }> }) {
   const recorrido = p.estado === "en_camino" || p.estado === "recibido";
   const { data: controles } = recorrido ? await supabase.from("controles_calidad").select("controlado_at").eq("pedido_id", p.id).not("controlado_at", "is", null).order("controlado_at", { ascending: false }).limit(1) : { data: null };
   const control = controles?.[0]?.controlado_at;
+  const { data: reclamosAbiertos } = await supabase.from("controles_calidad").select("pedido_id").eq("pedido_id", p.id).eq("reclamo", "abierto");
+  const marcas = marcasDePedidos(d.saldos, (reclamosAbiertos ?? []).map((c) => c.pedido_id), formatPesos).get(p.id) ?? [];
   return (
     <>
+      {marcas.length > 0 && (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl border border-[#2563eb]/50 bg-[#e5ecf6] px-4 py-2 text-sm">
+          <b className="font-semibold">Pendiente en este pedido:</b>
+          {marcas.map((m) => <Link key={m} href={m.startsWith("Reclamo") ? "/reclamos" : "/cuentas"} className="underline">{m}</Link>)}
+        </div>
+      )}
       {recorrido && <FechasPedido key={`${p.fecha_despacho}|${p.fecha_recepcion}|${p.despacho_doc_id}`} envio={Number(p.envio_proveedor)} comprobante={p.despacho_comprobante as ComprobanteDespacho | null} id={p.id} pedido={p.fecha} despacho={p.fecha_despacho} llegada={p.fecha_recepcion}
         control={control ? new Date(control).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }) : null} recibido={p.estado === "recibido"} puedeEscribir={puedeEscribir} />}
       <PedidoEditor pagado={!!count} historial={historial} {...d} pedido={{ ...p, items: items ?? [], impuestos: impuestos ?? [] }} />

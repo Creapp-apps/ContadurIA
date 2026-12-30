@@ -1,4 +1,7 @@
 "use client";
+import { aplicarFavor } from "@/app/(app)/cuentas/actions";
+import { favorDe, type Lote } from "@/lib/saldo-favor";
+import { faltaMinimo } from "@/lib/reposicion-minimos";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, Ban, Check, FileText, Plus, Trash2, TriangleAlert } from "lucide-react";
 import Link from "next/link";
@@ -40,7 +43,7 @@ type Pedido = Database["public"]["Tables"]["pedidos_compra"]["Row"] & {
   items: Database["public"]["Tables"]["pedido_items"]["Row"][];
   impuestos: Database["public"]["Tables"]["impuestos_pedido"]["Row"][];
 };
-type Prov = { id: string; nombre: string; cotiza_usd: boolean; dolar_tipo: string; dolar_acordado: number | null; condicion_iva: string | null; emite: string | null; descuentos: string | null; plazo_pago_dias: number | null; regla: ReglaIva };
+type Prov = { id: string; nombre: string; cotiza_usd: boolean; dolar_tipo: string; dolar_acordado: number | null; condicion_iva: string | null; emite: string | null; descuentos: string | null; plazo_pago_dias: number | null; compra_minima: number | null; regla: ReglaIva };
 type Prod = { id: string; sku: string; nombre: string; color: string | null; costo_actual: number };
 type Item = { key: string; lista_id: string; producto_id: string; codigo_proveedor: string; descripcion: string; color: string; precio: string; cantidad: string; iva: string; bruto?: number };
 type Imp = { key: string; tipo: string; descripcion: string; monto: string; recuperable: boolean };
@@ -52,7 +55,7 @@ let seq = 0;
 const nuevaKey = () => `k${++seq}`;
 const itemVacio = (iva = "21"): Item => ({ key: nuevaKey(), lista_id: "", producto_id: "", codigo_proveedor: "", descripcion: "", color: "", precio: "", cantidad: "1", iva });
 
-export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, esAdmin, pagado = false, vende, historial }: { esAdmin: boolean; pagado?: boolean; vende: Vende[]; pedido: Pedido | null; proveedores: Prov[]; productos: Prod[]; puedeEscribir: boolean; historial?: Suceso[] }) {
+export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, esAdmin, pagado = false, vende, historial, saldos }: { saldos: Lote[]; esAdmin: boolean; pagado?: boolean; vende: Vende[]; pedido: Pedido | null; proveedores: Prov[]; productos: Prod[]; puedeEscribir: boolean; historial?: Suceso[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +65,8 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
   const [despachando, setDespachando] = useState(false);
 
   const [proveedorId, setProveedorId] = useState(pedido?.proveedor_id ?? "");
+  const [usarFavor, setUsarFavor] = useState(false);
+  const favor = pedido ? 0 : favorDe(saldos, proveedorId);
   const [fecha, setFecha] = useState(pedido?.fecha ?? "");
   const [condicion, setCondicion] = useState(pedido?.condicion_iva ?? "");
   const [envio, setEnvio] = useState(pedido ? String(Number(pedido.envio_proveedor) || "") : "");
@@ -111,6 +116,9 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
     return { filas, subtotal, bruto, e, o, impTotal, total: bruto + e + o + impTotal, ivaTotal, netoTotal: bruto - ivaTotal, porAlicuota: [...porAlicuota.entries()].sort((a, b) => a[0] - b[0]) };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- aGuardar y enPesos dependen solo de sinCredito y factor
   }, [items, envio, otros, imps, sinCredito, factor]);
+
+  const minimo = Number(proveedores.find((p) => p.id === proveedorId)?.compra_minima) || 0;
+  const falta = faltaMinimo(minimo, calc.subtotal);
 
   const setItem = (key: string, patch: Partial<Item>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
   // Lista de precios del proveedor elegido (se carga sola y se guarda para no volver a pedirla).
@@ -205,6 +213,10 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
       });
       if (!r.ok) { setError(r.error); return; }
       if (!pedido) {
+        if (usarFavor && favor > 0 && !enDolares && r.id) {
+          const usado = await aplicarFavor(proveedorId, r.id);
+          if (!usado.ok) await confirmar({ titulo: "El pedido se creó, pero no se descontó el saldo", mensaje: `${usado.error} Podés descontarlo desde Cuentas corrientes → Saldos.`, confirmar: "Entendido" });
+        }
         setEnviar(r.id ?? null);
         if (!r.id) await seguir();
       }
@@ -263,6 +275,21 @@ export function PedidoEditor({ pedido, proveedores, productos, puedeEscribir, es
             {proveedorId && !sinCredito && regla.incluidoPorDefecto != null && <p className="mt-1 text-xs text-ink-40">Su lista viene {regla.incluidoPorDefecto ? "con IVA incluido" : "sin IVA"}.</p>}
           </div>
         </section>
+
+        {editable && falta > 0 && (
+          <motion.div key={`minimo-${proveedorId}`} role="alert" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="shrink-0 rounded-2xl border border-[#d97706] bg-[#fef3c7] p-3 text-sm text-[#92400e]">
+            <p><b className="font-semibold">Faltan <span className="tabular-nums">{formatARS(falta)}</span> para el mínimo de compra</b> de este proveedor, que es de <span className="tabular-nums">{formatARS(minimo)}</span>.</p>
+            <p className="mt-1">Se compara con la mercadería{sinCredito ? "" : " sin IVA"}, sin envío ni otros cargos: <span className="tabular-nums">{formatARS(calc.subtotal)}</span>{!sinCredito && calc.bruto >= minimo && <> (con IVA son <span className="tabular-nums">{formatARS(calc.bruto)}</span>: si su mínimo es con IVA, ya llegás)</>}. Podés guardar igual.</p>
+          </motion.div>
+        )}
+
+        {favor > 0 && (
+          <motion.div key={proveedorId} role="alert" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="shrink-0 space-y-2 rounded-2xl border border-[#2563eb]/50 bg-[#e5ecf6] p-3 text-sm">
+            <p>Tenés <b className="tabular-nums">{formatARS(favor)}</b> a favor con este proveedor.</p>
+            {enDolares ? <p className="text-ink-60">No se descuenta de compras en dólares.</p>
+              : <Checkbox className="items-center gap-2" checked={usarFavor} onChange={setUsarFavor} label="Descontarlo de este pedido" />}
+          </motion.div>
+        )}
 
         {editable && proveedores.find((p) => p.id === proveedorId)?.descuentos && (
           <div role="alert" className="shrink-0 rounded-2xl border border-[#c2410c]/40 bg-snow-yellow p-3 text-sm">

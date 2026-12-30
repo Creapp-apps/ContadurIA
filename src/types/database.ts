@@ -911,6 +911,12 @@ export type Database = {
         Update: { comprobante_id?: string; created_at?: string; created_by?: string | null; org_id?: string; pedido_id?: string }
         Relationships: []
       }
+      nota_cubre: {
+        Row: { org_id: string; nota_id: string; tipo: string; origen_id: string }
+        Insert: { org_id: string; nota_id: string; tipo: string; origen_id: string }
+        Update: { org_id?: string; nota_id?: string; tipo?: string; origen_id?: string }
+        Relationships: []
+      }
       controles_calidad: {
         Row: {
           aprobadas: number | null
@@ -1021,6 +1027,8 @@ export type Database = {
           id: string
           medio: string | null
           monto: number
+          favor_origen: string | null
+          favor_tipo: string | null
           nota_credito_id: string | null
           observaciones: string | null
           org_id: string
@@ -1039,6 +1047,8 @@ export type Database = {
           id?: string
           medio?: string | null
           monto: number
+          favor_origen?: string | null
+          favor_tipo?: string | null
           nota_credito_id?: string | null
           observaciones?: string | null
           org_id: string
@@ -1056,6 +1066,8 @@ export type Database = {
           id?: string
           medio?: string | null
           monto?: number
+          favor_origen?: string | null
+          favor_tipo?: string | null
           nota_credito_id?: string | null
           observaciones?: string | null
           org_id?: string
@@ -1802,6 +1814,11 @@ export type Database = {
       }
     }
     Views: {
+      v_saldos_a_favor: {
+        Row: { org_id: string | null; proveedor_id: string | null; tipo: string | null; origen_id: string | null; pedido_id: string | null; numero: number | null; fecha: string | null; descripcion: string | null; total: number | null; usado: number | null; disponible: number | null }
+        Relationships: []
+      }
+      v_faltantes: { Row: { pedido_id: string | null; monto: number | null }; Relationships: [] }
       v_costo_receta: {
         Row: {
           costo_adicional: number | null
@@ -2043,6 +2060,8 @@ export type Database = {
         Args: { p_control: string; p_aprobadas: number; p_motivo?: string; p_fecha?: string; p_nota_fecha?: string }
         Returns: undefined
       }
+      aplicar_favor: { Args: { p_proveedor: string; p_pedido?: string }; Returns: number }
+      vincular_nota: { Args: { p_nota: string; p_tipo: string; p_origen: string }; Returns: undefined }
       aplicar_nota_credito: {
         Args: { p_nota: string }
         Returns: number

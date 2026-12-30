@@ -15,7 +15,7 @@ import { parseNum } from "@/lib/num";
 
 export type FilaPago = { id: string; proveedor: string; comprobante: string | null; monto: number; vencimiento: string; estado: string; medio: string | null; fecha_pago: string | null; dias: number; usd: { saldo: number; restoArs: number } | null; dolar: ReglaDolar; deOrden: boolean };
 const MEDIOS = [["transferencia", "Transferencia"], ["cheque", "Cheque"], ["echeq", "eCheq"], ["efectivo", "Efectivo"], ["tarjeta", "Tarjeta"], ["otro", "Otro"]] as const;
-const medioLabel: Record<string, string> = { ...Object.fromEntries(MEDIOS), nota_credito: "Nota de crédito" }; // no se elige a mano: la pone la nota al cargarse
+const medioLabel: Record<string, string> = { ...Object.fromEntries(MEDIOS), nota_credito: "Nota de crédito", saldo_favor: "Saldo a favor" }; // no se elige a mano: la pone la nota al cargarse
 
 function estadoDe(f: FilaPago): [string, Tono] {
   if (f.estado === "pagado") return ["Pagado", "green"];

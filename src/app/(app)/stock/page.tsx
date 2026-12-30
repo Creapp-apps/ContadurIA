@@ -4,12 +4,13 @@ import { getContext } from "@/lib/auth";
 import { cargarCapas, todo } from "@/lib/capas";
 import { fletePorUnidad, perdidaDe } from "@/lib/reclamos";
 import { valuar } from "@/lib/valuacion";
+import { porLlegar } from "@/lib/reposicion-minimos";
 import type { Fallado } from "@/components/stock/no-vendible";
 import { StockView, type Compra, type FilaStock } from "@/components/stock/stock-view";
 
 async function Datos() {
   const { supabase, puedeEscribir } = await getContext();
-  const [{ data: prods }, { data: stock }, { data: ingresos }, capas, pedidos, ventas, controles, liquidadas] = await Promise.all([
+  const [{ data: prods }, { data: stock }, { data: ingresos }, capas, pedidos, ventas, controles, liquidadas, abiertos, revisiones] = await Promise.all([
     supabase.from("productos").select("*").order("nombre"),
     supabase.from("v_stock_actual").select("producto_id, stock"),
     supabase.from("movimientos_stock").select("producto_id, costo_unitario, pedido_items(precio_unitario, costo_neto_unitario, pedidos_compra(numero, estado, envio_proveedor, otros_cargos, subtotal_mercaderia, pedido_items(cantidad, cantidad_recibida)))")
@@ -22,6 +23,8 @@ async function Datos() {
       .not("reclamo", "is", null).order("id").range(d, d + 999)),
     todo((d) => supabase.from("venta_items").select("cantidad, precio_unitario, ventas!inner(anulada_at), productos!inner(liquidacion)")
       .eq("productos.liquidacion", true).is("ventas.anulada_at", null).order("id").range(d, d + 999)),
+    todo((d) => supabase.from("pedidos_compra").select("estado, pedido_items(id, producto_id, descripcion, color, cantidad, cantidad_recibida, movimientos_stock(id))").neq("estado", "anulado").order("id").range(d, d + 999)),
+    todo((d) => supabase.from("controles_calidad").select("pedido_item_id, aprobadas, reposicion_por_revisar").order("id").range(d, d + 999)),
   ]);
   const ventasLiquidacion = liquidadas.reduce((t, v) => t + Number(v.cantidad) * Number(v.precio_unitario), 0);
   // Fallado: lo que está en reclamo y lo que quedó en casa. Un reclamo con reposición parcial puede estar en los dos.
@@ -65,8 +68,16 @@ async function Datos() {
     const base = Number(it.costo_neto_unitario), envio = unidades > 0 ? Number(p.envio_proveedor) / unidades : 0, otros = Number(p.otros_cargos) * peso, real = Number(m.costo_unitario);
     compras.set(m.producto_id, { numero: p.numero, base, envio, otros, impuestos: Math.max(0, Math.round((real - base - envio - otros) * 100) / 100), real });
   }
-  const filas: FilaStock[] = (prods ?? []).map((p) => ({ ...p, costo_actual: Number(p.costo_actual), precio_venta: p.precio_venta == null ? null : Number(p.precio_venta), stock_minimo: Number(p.stock_minimo), stock: mapa.get(p.id) ?? 0, vendidas: vendidas.get(p.id) ?? 0, compra: compras.get(p.id) ?? null, sinPagar: sinPagar.get(p.id) ?? null }));
-  return <StockView filas={filas} fallados={fallados} ventasLiquidacion={ventasLiquidacion} puedeEscribir={puedeEscribir} />;
+  const control = new Map(revisiones.map((c) => [c.pedido_item_id, c]));
+  const viene = porLlegar((prods ?? []).filter((p) => p.activo), abiertos.map((p) => ({
+    estado: p.estado,
+    items: p.pedido_items.map((i) => ({
+      producto_id: i.producto_id, descripcion: i.descripcion, color: i.color, cantidad: Number(i.cantidad), cantidad_recibida: i.cantidad_recibida == null ? null : Number(i.cantidad_recibida),
+      conStock: i.movimientos_stock.length > 0, controlado: control.get(i.id)?.aprobadas != null, repuestasPorControlar: Number(control.get(i.id)?.reposicion_por_revisar ?? 0),
+    })),
+  })));
+  const filas: FilaStock[] = (prods ?? []).map((p) => ({ viene: viene.porProducto.get(p.id) ?? null, ...p, costo_actual: Number(p.costo_actual), precio_venta: p.precio_venta == null ? null : Number(p.precio_venta), stock_minimo: Number(p.stock_minimo), stock: mapa.get(p.id) ?? 0, vendidas: vendidas.get(p.id) ?? 0, compra: compras.get(p.id) ?? null, sinPagar: sinPagar.get(p.id) ?? null }));
+  return <StockView nuevos={viene.nuevos} filas={filas} fallados={fallados} ventasLiquidacion={ventasLiquidacion} puedeEscribir={puedeEscribir} />;
 }
 export default function Page() {
   return <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6"><Suspense fallback={<Cargando ruta="/stock" />}><Datos /></Suspense></main>;

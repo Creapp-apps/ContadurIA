@@ -1,4 +1,5 @@
 import { estadoFactura, grupos, type Cierre } from "./facturacion";
+import { detalleLote, type Lote } from "./saldo-favor";
 
 /** Cuenta corriente de proveedores: Debe = lo que se compra, Haber = lo que se paga. Saldo positivo: les debemos. */
 export type Movimiento = {
@@ -10,7 +11,7 @@ export type Movimiento = {
   saldo: number;
 };
 type Pedido = { id: string; numero: number; fecha: string; total: number; estado: string; proveedor_id: string };
-type Pago = { id: string; proveedor_id: string; pedido_id: string | null; comprobante: string | null; monto: number; estado: string; fecha_pago: string | null; fecha_vencimiento: string | null; observaciones: string | null; nota_credito_id?: string | null };
+type Pago = { id: string; proveedor_id: string; pedido_id: string | null; comprobante: string | null; monto: number; estado: string; fecha_pago: string | null; fecha_vencimiento: string | null; observaciones: string | null; nota_credito_id?: string | null; favor_tipo?: string | null; favor_origen?: string | null };
 export type Nota = { id: string; proveedor_id: string; nombre: string; total: number; fecha: string };
 type Factura = { id: string; nombre: string; total: number };
 type Devolucion = { id: string; pedido_id: string; descripcion: string; monto: number; fecha: string; medio: string | null };
@@ -40,8 +41,8 @@ export function armarCuenta(pedidos: Pedido[], pagos: Pago[], facturas: Factura[
     const base = { proveedorId: g.proveedor_id, orden: p?.numero ?? null, pedidoId: p?.id ?? null };
     // Un gasto cargado a mano (sin orden) es deuda desde que se carga; lo pendiente de una orden ya está en la compra.
     if (!g.pedido_id && g.estado !== "anulado") filas.push({ ...base, id: `g-${g.id}`, fecha: g.fecha_vencimiento ?? g.fecha_pago ?? "", tipo: "gasto", detalle: g.comprobante || "Gasto sin orden", debe: Number(g.monto), haber: 0, factura: null });
-    // Lo descontado con una nota de crédito ya cuenta en la fila de la nota.
-    if (g.estado === "pagado" && !g.nota_credito_id) filas.push({ ...base, id: `p-${g.id}`, fecha: g.fecha_pago ?? "", tipo: "pago", detalle: `Pago${g.observaciones ? ` · ${g.observaciones}` : ""}${p?.estado === "anulado" ? " (orden anulada)" : ""}`, debe: 0, haber: Number(g.monto), factura: p ? factura(p.id) : null });
+    // Lo descontado de un saldo a favor ya cuenta en lo que lo originó (la nota, el reclamo o el pago).
+    if (g.estado === "pagado" && !g.nota_credito_id && !g.favor_origen) filas.push({ ...base, id: `p-${g.id}`, fecha: g.fecha_pago ?? "", tipo: "pago", detalle: `Pago${g.observaciones ? ` · ${g.observaciones}` : ""}${p?.estado === "anulado" ? " (orden anulada)" : ""}`, debe: 0, haber: Number(g.monto), factura: p ? factura(p.id) : null });
   }
   for (const d of devoluciones) {
     const p = porId.get(d.pedido_id);
@@ -65,16 +66,16 @@ export function armarCuenta(pedidos: Pedido[], pagos: Pago[], facturas: Factura[
     .map((f) => { const saldo = r2((saldos.get(f.proveedorId) ?? 0) + f.debe - f.haber); saldos.set(f.proveedorId, saldo); return { ...f, saldo }; });
 }
 
-export type MovimientoSaldo = { id: string; proveedorId: string; fecha: string; detalle: string; monto: number; notaId: string; disponible: number };
+export type MovimientoSaldo = { id: string; proveedorId: string; fecha: string; detalle: string; monto: number; disponible: number };
 
-/** Cada nota de crédito suma saldo y cada descuento lo usa. `disponible` es lo que queda del proveedor después de cada movimiento. */
-export function armarSaldos(notas: Nota[], pagos: Pago[], pedidos: Pedido[]): MovimientoSaldo[] {
+/** Cada origen de saldo suma y cada descuento lo usa. `disponible` es lo que queda del proveedor después de cada movimiento. */
+export function armarSaldos(lotes: Lote[], pagos: Pago[], pedidos: Pedido[]): MovimientoSaldo[] {
   const porId = new Map(pedidos.map((p) => [p.id, p]));
   const filas = [
-    ...notas.map((n) => ({ id: `n-${n.id}`, proveedorId: n.proveedor_id, fecha: n.fecha, detalle: n.nombre, monto: n.total, notaId: n.id })),
-    ...pagos.filter((g) => g.nota_credito_id && g.estado === "pagado" && porId.get(g.pedido_id ?? "")?.estado !== "anulado").map((g) => {
+    ...lotes.map((l) => ({ id: `${l.tipo}-${l.origen_id}`, proveedorId: l.proveedor_id, fecha: l.fecha, detalle: detalleLote(l), monto: Math.max(l.total, l.usado) })),
+    ...pagos.filter((g) => (g.nota_credito_id || g.favor_origen) && g.estado === "pagado" && porId.get(g.pedido_id ?? "")?.estado !== "anulado").map((g) => {
       const p = porId.get(g.pedido_id ?? "");
-      return { id: `a-${g.id}`, proveedorId: g.proveedor_id, fecha: g.fecha_pago ?? "", detalle: p ? `Descontado en la orden #${String(p.numero).padStart(5, "0")}` : `Descontado en ${g.comprobante || "un gasto"}`, monto: -g.monto, notaId: g.nota_credito_id! };
+      return { id: `a-${g.id}`, proveedorId: g.proveedor_id, fecha: g.fecha_pago ?? "", detalle: p ? `Descontado en la orden #${String(p.numero).padStart(5, "0")}` : `Descontado en ${g.comprobante || "un gasto"}`, monto: -g.monto };
     }),
   ];
   const queda = new Map<string, number>();

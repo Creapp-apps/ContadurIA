@@ -1,4 +1,5 @@
 "use client";
+import type { Viene } from "@/lib/reposicion-minimos";
 import { AnimatePresence, motion } from "motion/react";
 import { Boxes, Pencil, Plus, RotateCcw, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
@@ -14,12 +15,12 @@ import { parseNum } from "@/lib/num";
 import type { Database } from "@/types/database";
 import { cn } from "@/lib/utils";
 
-export type FilaStock = Omit<Database["public"]["Tables"]["productos"]["Row"], "costo_actual" | "precio_venta" | "stock_minimo"> & { costo_actual: number; precio_venta: number | null; stock_minimo: number; stock: number; vendidas: number; compra: Compra | null; sinPagar: { unidades: number; valor: number } | null };
+export type FilaStock = Omit<Database["public"]["Tables"]["productos"]["Row"], "costo_actual" | "precio_venta" | "stock_minimo"> & { costo_actual: number; precio_venta: number | null; stock_minimo: number; stock: number; vendidas: number; viene: Viene | null; compra: Compra | null; sinPagar: { unidades: number; valor: number } | null };
 export type Compra = { numero: number; base: number; envio: number; otros: number; impuestos: number; real: number };
 const TIPOS = [["materia_prima", "Materia prima"], ["insumo", "Insumo"], ["producto_terminado", "Producto terminado"]] as const;
 const tipoLabel = Object.fromEntries(TIPOS);
 
-export function StockView({ filas, fallados, ventasLiquidacion, puedeEscribir }: { filas: FilaStock[]; fallados: Fallado[]; ventasLiquidacion: number; puedeEscribir: boolean }) {
+export function StockView({ filas, nuevos, fallados, ventasLiquidacion, puedeEscribir }: { nuevos: (Viene & { nombre: string; color: string | null })[]; filas: FilaStock[]; fallados: Fallado[]; ventasLiquidacion: number; puedeEscribir: boolean }) {
   const malas = Math.round(fallados.reduce((s, f) => s + (f.enReclamo ? f.unidades : f.quedan), 0) * 1000) / 1000;
   const [filtro, setFiltro] = useState("todos");
   const [edit, setEdit] = useState<{ abierto: boolean; p: FilaStock | null }>({ abierto: false, p: null });
@@ -60,8 +61,8 @@ export function StockView({ filas, fallados, ventasLiquidacion, puedeEscribir }:
         </Empty>
       ) : (
         <div className="overflow-x-auto rounded-card bg-wash p-2">
-          <table className="w-full min-w-[860px]">
-            <thead><tr><th className={th}>Código</th><th className={th}>Producto</th><th className={th}>Tipo</th><th className={th + " text-right"}>Stock</th><th className={th + " text-right"}>Vendidas</th><th className={th + " text-right"}>Mínimo</th><th className={th + " text-right"}>Último precio</th><th className={th}>Estado</th><th className={th} /></tr></thead>
+          <table className="w-full min-w-[960px]">
+            <thead><tr><th className={th}>Código</th><th className={th}>Producto</th><th className={th}>Tipo</th><th className={th + " text-right"}>Stock</th><th className={th + " text-right"}>En camino</th><th className={th + " text-right"}>Vendidas</th><th className={th + " text-right"}>Mínimo</th><th className={th + " text-right"}>Último precio</th><th className={th}>Estado</th><th className={th} /></tr></thead>
             <tbody>
               <AnimatePresence initial>
                 {visibles.map((f, i) => {
@@ -78,10 +79,11 @@ export function StockView({ filas, fallados, ventasLiquidacion, puedeEscribir }:
                         {f.sinPagar && <span className="mt-1 ml-auto block w-fit rounded-full bg-[#fef08a] px-2 py-0.5 text-[11px] font-semibold text-[#713f12]" title={`Falta pagar ${formatARS(f.sinPagar.valor)} del costo`}>{formatNum(f.sinPagar.unidades, f.sinPagar.unidades % 1 ? 2 : 0)} sin pagar · {formatARS(f.sinPagar.valor)}</span>}
                         <span className="mt-1 ml-auto block h-1 w-20 overflow-hidden rounded bg-black/10"><motion.span initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} transition={{ duration: 0.9, delay: 0.2 }} className={cn("block h-full", bajo ? "bg-[#e57373]" : "bg-ink")} /></span>
                       </td>
+                      <td className={td + " text-right"}><PorLlegar v={f.viene} /></td>
                       <td className={td + " text-right tabular-nums text-ink-60"}>{f.vendidas ? formatNum(f.vendidas, f.vendidas % 1 ? 2 : 0) : "—"}</td>
                       <td className={td + " text-right tabular-nums text-ink-60"}>{formatNum(f.stock_minimo, 0)}</td>
                       <td className={td + " text-right tabular-nums"}><b className="font-semibold">{formatARS(f.costo_actual)}</b>{f.compra && <Desglose c={f.compra} />}</td>
-                      <td className={td}>{!f.activo ? <Badge>Eliminado</Badge> : bajo ? <Badge tone="red">Reponer {formatNum(falta, 0)}</Badge> : <Badge tone="green">En stock</Badge>}</td>
+                      <td className={td}>{!f.activo ? <Badge>Eliminado</Badge> : bajo ? <><Badge tone="red">Reponer {formatNum(falta, 0)}</Badge>{f.viene && f.stock + total(f.viene) >= f.stock_minimo && <span className="mt-1 block text-[11px] font-medium text-[#854d0e]">Cubierto con lo que viene</span>}</> : <Badge tone="green">En stock</Badge>}</td>
                       <td className={td + " text-right"}>
                         <span className="inline-flex gap-1">
                           {puedeEscribir && <button aria-label={`Ajustar stock de ${f.nombre}`} title="Ajustar stock" onClick={() => setAjuste(f)} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><SlidersHorizontal className="size-4" /></button>}
@@ -100,6 +102,13 @@ export function StockView({ filas, fallados, ventasLiquidacion, puedeEscribir }:
           {visibles.length === 0 && <p className="p-8 text-center text-ink-40">No hay productos en esta vista.</p>}
         </div>
       )}
+      {filtro === "todos" && nuevos.length > 0 && (
+        <section aria-label="Pedidos de productos que no están en Stock" className="rounded-card bg-wash p-4">
+          <h2 className="font-semibold">En camino y todavía sin ficha en Stock</h2>
+          <p className="text-xs text-ink-40">Aparecen en la tabla cuando pasen el control de calidad.</p>
+          <ul className="mt-2 space-y-1 text-sm">{nuevos.map((n) => <li key={`${n.nombre}|${n.color}`} className="flex gap-3 rounded-lg bg-white px-3 py-2"><span className="min-w-0 flex-1 truncate">{n.nombre}{n.color ? ` (${n.color})` : ""}</span><PorLlegar v={n} /></li>)}</ul>
+        </section>
+      )}
       <Drawer open={edit.abierto} onClose={() => setEdit((e) => ({ ...e, abierto: false }))} title={edit.p ? edit.p.nombre : "Nuevo producto"} subtitle={edit.p?.sku}>
         <ProductoForm key={edit.p?.id ?? "nuevo"} p={edit.p} puedeEscribir={puedeEscribir} onDone={() => setEdit((e) => ({ ...e, abierto: false }))} />
       </Drawer>
@@ -108,6 +117,14 @@ export function StockView({ filas, fallados, ventasLiquidacion, puedeEscribir }:
       </Drawer>
     </>
   );
+}
+
+const total = (v: Viene) => v.pedidas + v.enCamino + v.porControlar;
+/** Pedido y todavía sin entrar al stock, separado por etapa para no pedirlo dos veces. */
+function PorLlegar({ v }: { v: Viene | null }) {
+  if (!v) return <span className="text-ink-40">—</span>;
+  const partes = [["en camino", v.enCamino, "text-[#854d0e]"], ["sin despachar", v.pedidas, "text-ink-60"], ["por controlar", v.porControlar, "text-[#1d4ed8]"]] as const;
+  return <span className="block text-right text-xs tabular-nums">{partes.filter(([, n]) => n > 0).map(([l, n, c]) => <span key={l} className={cn("block whitespace-nowrap font-medium", c)}>{formatNum(n, n % 1 ? 2 : 0)} {l}</span>)}</span>;
 }
 
 /** De qué se compone el costo real por unidad en la última compra. */

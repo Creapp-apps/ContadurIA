@@ -1,4 +1,5 @@
 "use client";
+import { porCubrir, vincularNota, type PorCubrir } from "@/app/(app)/cuentas/actions";
 import { comprimir } from "@/lib/comprimir";
 import { motion } from "motion/react";
 import { Camera, Check, FileUp, Plus, Sparkles, Trash2, TriangleAlert } from "lucide-react";
@@ -158,6 +159,17 @@ export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: 
   const cruzado = !!elegido && otroEmisor(destino?.emisor.cuit ?? null, elegido.cuit);
   const bloqueado = (destino?.control === "no_coincide" && !aceptado) || (cruzado && aceptadoEn !== elegido?.id);
 
+  // Una nota de crédito puede ser el papel de algo que ya está contado a favor.
+  const [cubrir, setCubrir] = useState<{ prov: string; lista: PorCubrir[] }>({ prov: "", lista: [] });
+  const [marcados, setMarcados] = useState<string[]>([]);
+  const provNota = form?.tipo === "nota_credito" ? form.proveedorId : "";
+  useEffect(() => {
+    if (!provNota) return;
+    let vivo = true;
+    void porCubrir(provNota).then((lista) => vivo && setCubrir({ prov: provNota, lista }));
+    return () => { vivo = false; };
+  }, [provNota]);
+  const cubribles = provNota && cubrir.prov === provNota ? cubrir.lista : [];
   const yaDeben = impagos.prov === provForm ? impagos.lista : [];
   const otraCompra = !!provForm && otraCompraDe === provForm;
 
@@ -186,6 +198,11 @@ export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: 
       otra_compra: otraCompra,
     }).catch(() => ({ ok: false as const, error: "Falló la conexión. Antes de reintentar, fijate si el comprobante quedó cargado." }));
     if (!r.ok) { setError(r.error); setGuardando(false); return; }
+    let sinVincular = false;
+    for (const c of cubribles.filter((x) => marcados.includes(x.origenId))) {
+      const v = await vincularNota(r.comprobanteId, c.tipo, c.origenId).catch(() => ({ ok: false as const }));
+      if (!v.ok) sinVincular = true;
+    }
     await onGuardado?.({ comprobanteId: r.comprobanteId, proveedorId: r.proveedorId, tipo: form.tipo });
 
     // La foto va al legajo del proveedor. Si falla, los datos ya están guardados: se avisa.
@@ -200,6 +217,7 @@ export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: 
       if (!reg.ok) { await sb.storage.from("proveedores-docs").remove([prep.path]); throw new Error(); }
     } catch { aviso = "Los datos se guardaron, pero la foto no se pudo subir. Adjuntala desde la pestaña Documentos del proveedor."; }
     setGuardando(false);
+    if (sinVincular) aviso = [aviso, "La nota se guardó, pero no pudimos vincularla: hacelo en Cuentas corrientes → Saldos."].filter(Boolean).join(" ");
     setFin({ nuevo: r.proveedorNuevo, aviso });
   }
 
@@ -324,6 +342,13 @@ export function CargarComprobante({ proveedores, onDone, onSucio, onGuardado }: 
               )}
 
               {form.tipo === "nota_credito" && <p role="status" className="rounded-xl bg-wash p-3 text-sm">Al guardar, baja la deuda pendiente con este proveedor. Lo que sobre queda en <b>Cuentas corrientes → Saldos</b>.</p>}
+              {cubribles.length > 0 && (
+                <motion.div role="alert" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="space-y-2 rounded-xl border border-[#d97706] bg-[#fef3c7] p-3 text-sm text-[#92400e]">
+                  <p className="flex gap-2 font-semibold"><TriangleAlert className="mt-0.5 size-4 flex-none" /> Esta nota puede ser algo que ya está contado</p>
+                  <p>Marcá lo que corresponda para que no se descuente dos veces.</p>
+                  {cubribles.map((c) => <Checkbox key={c.origenId} className="items-center gap-2" checked={marcados.includes(c.origenId)} onChange={(v) => setMarcados((m) => (v ? [...m, c.origenId] : m.filter((x) => x !== c.origenId)))} label={`Es por ${c.etiqueta} · ${formatPesos(c.monto)}`} />)}
+                </motion.div>
+              )}
               {form.tipo !== "nota_credito" && form.tipo !== "presupuesto" && (
                 <Checkbox checked={form.deuda} onChange={(v) => set({ deuda: v })} label="Falta pagarlo: agregar la deuda en Pagos" />
               )}

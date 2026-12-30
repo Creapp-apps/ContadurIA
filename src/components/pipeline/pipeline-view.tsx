@@ -35,6 +35,7 @@ export type Tarjeta = {
   porStockear: number;
   despacho: string | null; llegada: string | null; correcciones: number;
   usd: { saldo: number; restoArs: number } | null;
+  marcas: string[];
   dolar: ReglaDolar;
 };
 const pagado = (t: Tarjeta) => t.movimientos.reduce((s, m) => s + Math.round(m.monto * 100), 0) / 100;
@@ -188,7 +189,7 @@ export function PipelineView({ tarjetas, empresa, puedeEscribir }: { tarjetas: T
         <div onPointerDown={empezarLazo} className="grid flex-1 grid-cols-[repeat(3,minmax(260px,1fr))] items-stretch gap-4">
           {COLUMNAS.map((c) => {
             // Lo que ya entró al stock y está pagado terminó su recorrido: sale del tablero.
-            const suyas = lista.filter((t) => columnaDe(t.estado) === c.id && !(t.estado === "recibido" && t.porStockear === 0 && saldoDe(t) <= 0));
+            const suyas = lista.filter((t) => columnaDe(t.estado) === c.id && !(t.estado === "recibido" && t.porStockear === 0 && saldoDe(t) <= 0 && !t.marcas.length));
             return (
               <section key={c.id} ref={(el) => { columnas.current[c.id] = el ?? undefined; }} aria-label={c.titulo}
                 className={cn("flex min-h-[420px] flex-col gap-3 rounded-card bg-wash p-3 transition-shadow duration-200", sobre === c.id && "shadow-[inset_0_0_0_2px_#c2410c]")}>
@@ -321,6 +322,7 @@ function Pieza({ t, empresa, puedeEscribir, elegida, onElegir, compacta, onCompa
           <span className={cn("flex-none rounded-full px-2 py-0.5 text-[11px] font-semibold", estado.cls)}>{estado.titulo}</span>
         </div>
         <p className="truncate text-xs text-ink-60">{t.items.join(" · ")}</p>
+        {t.marcas.length > 0 && <p className="mt-1.5 flex flex-wrap gap-1">{t.marcas.map((m) => <span key={m} className="rounded-full bg-[#e5ecf6] px-2 py-0.5 text-[11px] font-semibold text-[#1d4ed8]">{m}</span>)}</p>}
         {t.correcciones > 0 && <p className="mt-1.5 flex w-fit items-center gap-1 rounded-full bg-snow-red px-2 py-0.5 text-[11px] font-semibold text-[#c0392b]" title="El historial del pedido dice qué se cambió y por qué"><TriangleAlert className="size-3" /> Movimiento corregido</p>}
         {!compacta && columna === "camino" && t.despacho && <p className="mt-1 text-xs font-medium text-[#854d0e]">Salió el {fechaCorta(t.despacho)}{diasEntre(t.despacho, hoyAR()) > 0 && ` · hace ${enDias(diasEntre(t.despacho, hoyAR()))}`}</p>}
         {columna === "recibido" && t.llegada && (!compacta || t.llegada < t.fecha) && <p className="mt-2 flex items-center gap-1.5 rounded-lg border border-[#c0392b]/40 bg-snow-red px-2 py-1.5 text-xs font-semibold text-[#c0392b]">

@@ -4,19 +4,23 @@ import { Cargando } from "@/components/shell/cargando";
 import { getContext } from "@/lib/auth";
 import { recibidosVisibles } from "@/lib/tablero";
 import { reglaDolar } from "@/lib/regla-dolar";
+import { aLotes, marcasDePedidos } from "@/lib/saldo-favor";
+import { formatPesos } from "@/lib/pesos";
 
 async function Datos() {
   const { supabase, puedeEscribir, orgNombre } = await getContext();
   const columnas = "id, numero, fecha, fecha_despacho, fecha_recepcion, correcciones, estado, total, envio_proveedor, otros_cargos, moneda, proveedor_id, proveedores(nombre, nombre_contacto, telefono, dolar_tipo, dolar_acordado), pedido_items(id, descripcion, color, cantidad, cantidad_recibida, movimientos_stock(id)), pagos(id, monto, estado, observaciones, fecha_pago, created_at)";
   // Todo lo abierto, y solo lo último recibido para que la columna no crezca sin fin.
-  const [abiertos, recibidos, controles] = await Promise.all([
+  const [abiertos, recibidos, controles, saldos] = await Promise.all([
     supabase.from("pedidos_compra").select(columnas).in("estado", ["borrador", "confirmado", "en_camino"]).order("numero", { ascending: false }),
     supabase.from("pedidos_compra").select(columnas).eq("estado", "recibido").order("numero", { ascending: false }).limit(1000),
-    supabase.from("controles_calidad").select("pedido_item_id"),
+    supabase.from("controles_calidad").select("pedido_item_id, pedido_id, reclamo"),
+    supabase.from("v_saldos_a_favor").select("*").gt("disponible", 0),
   ]);
   const enControl = new Set((controles.data ?? []).map((c) => c.pedido_item_id));
+  const marcas = marcasDePedidos(aLotes(saldos.data ?? []), (controles.data ?? []).filter((c) => c.reclamo === "abierto").map((c) => c.pedido_id), formatPesos);
   // Un recibido viejo sigue a la vista mientras deba plata o le falte pasar por control.
-  const pendiente = (p: NonNullable<typeof recibidos.data>[number]) => p.pagos.some((g) => g.estado === "pendiente")
+  const pendiente = (p: NonNullable<typeof recibidos.data>[number]) => marcas.has(p.id) || p.pagos.some((g) => g.estado === "pendiente")
     || p.pedido_items.some((i) => Number(i.cantidad_recibida ?? i.cantidad) > 0 && i.movimientos_stock.length === 0 && !enControl.has(i.id));
   const pedidos = [...(abiertos.data ?? []), ...recibidosVisibles(recibidos.data ?? [], pendiente, 15)];
   const cuentasUsd = new Map(await Promise.all(pedidos.filter((p) => p.moneda === "USD").map(async (p) => {
@@ -25,6 +29,7 @@ async function Datos() {
   })));
   const tarjetas = pedidos.map((p) => ({
     usd: cuentasUsd.get(p.id) ?? null,
+    marcas: marcas.get(p.id) ?? [],
     dolar: reglaDolar(p.proveedores),
     despacho: p.fecha_despacho, llegada: p.fecha_recepcion, correcciones: p.correcciones,
     id: p.id, numero: p.numero, fecha: p.fecha, estado: p.estado, total: Number(p.total), envio: Number(p.envio_proveedor), otros: Number(p.otros_cargos),
