@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import type { CampoDef, FijoCfg } from "@/lib/campos";
 import type { PedidoDesempeno } from "@/lib/desempeno";
 import { formatARS } from "@/lib/format";
+import { anchoStore } from "@/components/shell/nav-store";
 import { cn } from "@/lib/utils";
 import { ProveedorForm, type Pestana } from "./proveedor-form";
 import type { Fila } from "./proveedores-view";
@@ -17,6 +18,8 @@ const TABS: Pestana[] = ["datos", "comercial", "seguimiento", "precios", "docume
 export function ProveedorPagina({ proveedor: p, campos, fijos, pedidos, tab }: { proveedor: Fila; campos: CampoDef[]; fijos: FijoCfg[]; pedidos: PedidoDesempeno[]; tab?: string }) {
   const router = useRouter();
   const [guardado, setGuardado] = useState(false);
+  // La ficha tiene mucha información: el menú se achica mientras estás acá, sin cambiar tu preferencia.
+  useEffect(() => { anchoStore.forzar("colapsado"); return () => anchoStore.forzar(null); }, []);
   useEffect(() => {
     if (!guardado) return;
     const t = setTimeout(() => setGuardado(false), 3000);

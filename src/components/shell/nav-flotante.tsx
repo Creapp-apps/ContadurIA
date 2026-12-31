@@ -72,12 +72,21 @@ function ItemDock({ it, activo, modo, colapsado, mouseX, pendientes }: { pendien
   );
 }
 
-function Boton({ onClick, label, atajo, children }: { onClick: () => void; label: string; atajo?: string; children: React.ReactNode }) {
-  return (
+function Boton({ onClick, label, atajo, llamar, children }: { onClick: () => void; label: string; atajo?: string; /** Late en naranja para que se note dónde se abre el menú. */ llamar?: boolean; children: React.ReactNode }) {
+  const quieto = !!useReducedMotion();
+  const boton = (
     <motion.button layout="position" transition={MUELLE} type="button" onClick={onClick} aria-label={label} title={atajo ? `${label} (${atajo})` : label} whileTap={{ scale: 0.9 }}
-      className="grid size-9 flex-none place-items-center rounded-xl text-ink-60 outline-none transition-colors hover:bg-[#c2410c]/[.08] hover:text-[#c2410c] focus-visible:ring-2 focus-visible:ring-ink/30">
+      className={cn("grid size-8 flex-none place-items-center rounded-xl outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ink/30",
+        llamar ? "relative bg-[#ea580c] text-white hover:bg-[#c2410c]" : "text-ink-60 hover:bg-[#c2410c]/[.08] hover:text-[#c2410c]")}>
       {children}
     </motion.button>
+  );
+  if (!llamar) return boton;
+  return (
+    <motion.span className="relative flex flex-none rounded-xl" animate={quieto ? undefined : { scale: [1, 1.12, 1] }} transition={{ duration: 1.2, repeat: Infinity, ease: "easeInOut" }}>
+      {!quieto && <motion.span aria-hidden className="pointer-events-none absolute inset-0 rounded-xl bg-[#fb923c]" animate={{ scale: [1, 1.7], opacity: [0.7, 0] }} transition={{ duration: 1.2, repeat: Infinity, ease: "easeOut" }} />}
+      {boton}
+    </motion.span>
   );
 }
 
@@ -124,6 +133,15 @@ export function NavFlotante({ empresa, email, pendientes }: { empresa: string; e
 
   const Colapsar = colapsado ? PanelLeftOpen : PanelLeftClose;
 
+  const controles = (
+    <>
+      {!inferior && <Boton onClick={alternarAncho} llamar={colapsado} label={colapsado ? "Expandir menú" : "Colapsar menú"} atajo="Ctrl/⌘ B"><Colapsar className="size-[18px]" strokeWidth={1.75} /></Boton>}
+      <Boton onClick={alternarModo} label={inferior ? "Barra lateral" : "Barra inferior"} atajo="Ctrl/⌘ J">
+        {inferior ? <PanelLeft className="size-[18px]" strokeWidth={1.75} /> : <PanelBottom className="size-[18px]" strokeWidth={1.75} />}
+      </Boton>
+    </>
+  );
+
   return (
     <div className={cn("pointer-events-none fixed inset-0 z-30 flex", inferior ? "items-end justify-center p-4" : "items-start justify-start p-3")}>
       <motion.nav layout={cambiandoModo} initial={{ opacity: 0, scale: 0.96 }}
@@ -136,9 +154,11 @@ export function NavFlotante({ empresa, email, pendientes }: { empresa: string; e
           !inferior && cn("transition-[width] duration-500 ease-[cubic-bezier(.16,1,.3,1)]", colapsado ? "w-[68px]" : "w-[232px]"))}>
        <div ref={contenido} className={cn("flex", inferior ? "flex-row flex-wrap items-center justify-center gap-1 p-2" : "flex-col gap-1 p-3")}>
 
-        <motion.div layout="position" transition={MUELLE} className={cn("flex flex-none items-center", inferior ? "px-2" : "h-10 pl-[7px]")}>
-          {inferior || colapsado ? <LogoMark size={28} /> : <Logo width={150} />}
-        </motion.div>
+        {/* En lateral, logo y controles quedan fijos arriba aunque la lista tenga scroll. */}
+        <div className={cn("flex flex-none", inferior ? "items-center px-2" : "sticky top-0 z-20 -mx-3 -mt-3 bg-white px-3 pb-1 pt-3", !inferior && (colapsado ? "flex-col items-center gap-2" : "items-center justify-between pl-[19px]"))}>
+          {inferior || colapsado ? <LogoMark size={28} /> : <Logo width={118} />}
+          {!inferior && <div className={cn("flex items-center", colapsado ? "flex-col gap-2" : "gap-0.5")}>{controles}</div>}
+        </div>
 
         {GRUPOS.map((g, gi) => (
           <div key={g.titulo} className="contents">
@@ -168,10 +188,7 @@ export function NavFlotante({ empresa, email, pendientes }: { empresa: string; e
             )}
           </AnimatePresence>
           <div className={cn("flex", inferior ? "flex-row gap-0.5" : colapsado ? "flex-col items-center gap-1" : "flex-row items-center justify-between px-1")}>
-            {!inferior && <Boton onClick={alternarAncho} label={colapsado ? "Expandir menú" : "Colapsar menú"} atajo="Ctrl/⌘ B"><Colapsar className="size-[18px]" strokeWidth={1.75} /></Boton>}
-            <Boton onClick={alternarModo} label={inferior ? "Barra lateral" : "Barra inferior"} atajo="Ctrl/⌘ J">
-              {inferior ? <PanelLeft className="size-[18px]" strokeWidth={1.75} /> : <PanelBottom className="size-[18px]" strokeWidth={1.75} />}
-            </Boton>
+            {inferior && controles}
             <motion.button layout="position" transition={MUELLE} type="button" onClick={cerrarSesion} aria-label="Cerrar sesión" title="Cerrar sesión" whileTap={{ scale: 0.9 }}
               className="group/salir grid size-9 flex-none place-items-center rounded-xl text-ink-60 outline-none transition-colors hover:bg-[#c2410c]/10 hover:text-[#c2410c] focus-visible:ring-2 focus-visible:ring-ink/30">
               <LogOut className="size-[18px] transition-transform duration-200 group-hover/salir:translate-x-0.5" strokeWidth={1.75} />

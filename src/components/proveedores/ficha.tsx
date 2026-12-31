@@ -2,6 +2,7 @@
 import { Pencil } from "lucide-react";
 import { formatPesos } from "@/lib/pesos";
 import { nombreDolar, reglaDolar } from "@/lib/regla-dolar";
+import { CLAVE_VENCIMIENTOS, leerVencimientos, resumenVencimientos } from "@/lib/vencimientos";
 import { FIJOS_PROVEEDOR, GRUPO_DEFECTO, SECCIONES_FIJAS, seccionDeGrupo, type CampoDef, type FijoCfg } from "@/lib/campos";
 import { EMITE } from "@/lib/facturas";
 import { formatARS, fechaCorta } from "@/lib/format";
@@ -75,9 +76,11 @@ export function FichaProveedor({ proveedor: p, campos, fijos, puedeEscribir, onE
   const secciones = [...SECCIONES_FIJAS, ...extras].map((titulo) => ({
     titulo,
     items: [
-      ...FIJOS_PROVEEDOR.filter((f) => f.seccion === titulo && f.clave !== "nombre" && f.clave !== "observaciones" && cfg.get(f.clave)?.oculto !== true).map((f) => (
+      ...FIJOS_PROVEEDOR.filter((f) => f.seccion === titulo && !(f.clave === "plazo_pago_dias" && leerVencimientos((p.campos_extra as Record<string, unknown> | null)?.[CLAVE_VENCIMIENTOS]).length) && f.clave !== "nombre" && f.clave !== "observaciones" && cfg.get(f.clave)?.oculto !== true).map((f) => (
         <Dato key={f.clave} etiqueta={cfg.get(f.clave)?.etiqueta || f.etiqueta} valor={valorFijo(f.clave, p)} ancho={f.clave === "direccion"} />
       )),
+      ...(titulo === "Condiciones comerciales" && leerVencimientos((p.campos_extra as Record<string, unknown> | null)?.[CLAVE_VENCIMIENTOS]).length
+        ? [<Dato key="venc" etiqueta="Vencimientos" valor={resumenVencimientos(leerVencimientos((p.campos_extra as Record<string, unknown>)[CLAVE_VENCIMIENTOS]))} ancho />] : []),
       ...campos.filter((c) => seccionDeGrupo(c.grupo) === titulo).map((c) => <Dato key={c.clave} etiqueta={c.etiqueta} valor={valorPropio(c, p)} />),
       // Mismo orden que el formulario: la condición cambiaria y, al final, las observaciones.
       ...(titulo === "Condiciones comerciales" ? [

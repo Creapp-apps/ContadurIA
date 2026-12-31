@@ -4,6 +4,7 @@ import { getContext } from "@/lib/auth";
 import { AJUSTES_POR_CONDICION, BLOQUEADOS_SIN_FACTURA, opcionesDe } from "@/lib/campos";
 import { sinFacturaLegal } from "@/lib/facturas";
 import { CAMPOS_PROVEEDOR as CAMPOS, proveedorSchema } from "@/lib/proveedor-schema";
+import { CLAVE_VENCIMIENTOS, CONTADO, CUENTA_CORRIENTE, errorVencimientos, leerVencimientos } from "@/lib/vencimientos";
 
 export type FormState = { ok?: boolean; id?: string; errors?: Record<string, string>; message?: string };
 
@@ -50,9 +51,18 @@ export async function guardarProveedor(_: FormState, fd: FormData): Promise<Form
   }
   if (Object.keys(errExtra).length) return { errors: errExtra, message: "Error al guardar. Por favor revisá la información que está mal." };
 
+  // Con cuenta corriente se valida el reparto; el primer vencimiento es el que usa la deuda de cada pedido.
+  const cuenta = parsed.data.condicion_pago === CUENTA_CORRIENTE;
+  const vencimientos = cuenta ? leerVencimientos(fd.get("vencimientos")) : [];
+  const errVenc = cuenta ? errorVencimientos(vencimientos) : null;
+  if (errVenc) return { errors: { vencimientos: errVenc }, message: errVenc };
+
   // Los campos que la empresa ocultó no vienen en el formulario: se dejan como están para no borrar datos.
   const { data: cfg } = await ctx.supabase.from("campos_fijos_config").select("clave").eq("entidad", "proveedor").eq("oculto", true);
   const datos: Record<string, unknown> = { ...parsed.data };
+  if (cuenta) datos.plazo_pago_dias = Math.min(...vencimientos.map((v) => v.dias));
+  else if (parsed.data.condicion_pago === CONTADO) datos.plazo_pago_dias = 0;
+  else delete datos.plazo_pago_dias; // Sin definir o texto cargado antes: se conserva lo que había.
   for (const c of cfg ?? []) if (c.clave !== "nombre") delete datos[c.clave];
 
   const id = String(fd.get("id") ?? "");
@@ -62,7 +72,7 @@ export async function guardarProveedor(_: FormState, fd: FormData): Promise<Form
     const { data: actual } = await ctx.supabase.from("proveedores").select("campos_extra").eq("id", id).single();
     if (actual?.campos_extra && typeof actual.campos_extra === "object" && !Array.isArray(actual.campos_extra)) previo = actual.campos_extra as typeof previo;
   }
-  const fila = { ...datos, campos_extra: { ...previo, ...extra } } as typeof parsed.data & { campos_extra: typeof extra };
+  const fila = { ...datos, campos_extra: { ...previo, ...extra, [CLAVE_VENCIMIENTOS]: vencimientos.length ? vencimientos : null } } as unknown as typeof parsed.data & { campos_extra: typeof extra };
   const { data: guardado, error } = id
     ? await ctx.supabase.from("proveedores").update(fila).eq("id", id).select("id").single()
     : await ctx.supabase.from("proveedores").insert({ ...fila, org_id: ctx.orgId }).select("id").single();

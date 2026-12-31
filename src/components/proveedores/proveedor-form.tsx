@@ -23,6 +23,8 @@ import { buscarCruces } from "@/app/(app)/proveedores/cruces-actions";
 import { avisar, confirmar } from "@/lib/confirmar";
 import { DesdeFactura } from "./desde-factura";
 import { Bloque, type TemaBloque } from "./bloque";
+import { CondicionesPago } from "./condiciones-pago";
+import { CLAVE_VENCIMIENTOS, errorVencimientos, leerVencimientos } from "@/lib/vencimientos";
 import { SelectField } from "@/components/ui/fields";
 import { reglaDolar, TIPOS_DOLAR } from "@/lib/regla-dolar";
 
@@ -61,6 +63,10 @@ function validarFormulario(fd: FormData): Record<string, string> {
     const [car = "", num = ""] = String(fd.get("telefono") ?? "").split(" ");
     const msg = validarTelefono(car, num);
     if (msg) errs.telefono = msg;
+  }
+  if (fd.get("vencimientos")) {
+    const msg = errorVencimientos(leerVencimientos(fd.get("vencimientos")));
+    if (msg) errs.vencimientos = msg;
   }
   return errs;
 }
@@ -195,7 +201,7 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel, onAb
   const cfg = new Map(fijos.map((f) => [f.clave, f]));
   const oculto = (k: string) => cfg.get(k)?.oculto === true;
   const L = (k: string) => cfg.get(k)?.etiqueta || FIJOS_PROVEEDOR.find((f) => f.clave === k)?.etiqueta || k;
-  const etiquetaDe = (name: string) => name.startsWith("x_") ? campos.find((c) => c.clave === name.slice(2))?.etiqueta ?? name : L(name).replace(/ \*$/, "");
+  const etiquetaDe = (name: string) => name === "vencimientos" ? "Vencimientos" : name.startsWith("x_") ? campos.find((c) => c.clave === name.slice(2))?.etiqueta ?? name : L(name).replace(/ \*$/, "");
   function avisarErrores(errs?: Record<string, string>, mensaje?: string) {
     const lista = Object.entries(errs ?? {}).map(([campo, texto]) => ({ campo, texto: `${etiquetaDe(campo)}: ${texto}` }));
     setMotivos(lista.length ? lista : [{ texto: mensaje ?? "No pudimos guardar el proveedor. Probá de nuevo." }]);
@@ -348,7 +354,10 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel, onAb
   const contacto: Grupo = { tema: "contacto", titulo: "Contacto", items: tomar("telefono", "email", "pagina_web") };
   const ubicacion: Grupo = { tema: "ubicacion", titulo: "Ubicación", items: tomar("direccion", "ciudad", "provincia", "codigo_postal") };
   const facturacion: Grupo = { tema: "facturacion", titulo: "Facturación e impuestos", items: tomar("emite", "condicion_iva", "discrimina_iva", "alicuota_habitual_de_iva") };
-  const pago: Grupo = { tema: "pago", titulo: "Condiciones de pago", items: tomar("condicion_pago", "plazo_pago_dias", "medio_pago") };
+  const pago: Grupo = { tema: "pago", titulo: "Condiciones de pago", items: (tomar("condicion_pago", "plazo_pago_dias", "medio_pago"), oculto("condicion_pago") && oculto("medio_pago") ? [] : [
+    <CondicionesPago key="pago" condicion={d?.condicion_pago} plazo={d?.plazo_pago_dias} medio={d?.medio_pago} guardados={(d?.campos_extra as Record<string, unknown> | null)?.[CLAVE_VENCIMIENTOS]}
+      etiquetaCondicion={L("condicion_pago")} etiquetaMedio={L("medio_pago")} error={e.vencimientos} conCondicion={!oculto("condicion_pago")} conMedio={!oculto("medio_pago")} />,
+  ]) };
   const precio: Grupo = { tema: "precios", titulo: "Precios y moneda", unaColumna: true, items: [
     ...tomar("entrega_lista_de_precios", "modalidad_habitual_de_precios"),
     <label key="cotiza_usd" className="flex items-start gap-2 rounded-xl bg-white p-3 text-sm">
@@ -385,6 +394,7 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel, onAb
         const n = (ev.target as HTMLInputElement).name;
         const clave = n === "" ? (ev.target as HTMLElement).id.replace(/_(car|num)$/, "") : n;
         if (clave) setTocados((t) => new Set(t).add(clave));
+        if ((ev.target as HTMLElement).closest("#vencimientos")) setTocados((t) => new Set(t).add("vencimientos"));
       }}
       onSubmit={(ev) => {
         // Sin action={}: React 19 vaciaría el formulario tras un envío con errores.

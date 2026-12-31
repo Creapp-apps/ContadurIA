@@ -4,11 +4,14 @@ import { useSyncExternalStore } from "react";
 // Preferencias de navegación guardadas en el navegador, sin estado de React.
 function crearStore<T extends string>(clave: string, porDefecto: T, validos: readonly T[]) {
   const oyentes = new Set<() => void>();
-  const leer = (): T => { try { const v = localStorage.getItem(clave) as T | null; return v && validos.includes(v) ? v : porDefecto; } catch { return porDefecto; } };
-  const set = (v: T) => { try { localStorage.setItem(clave, v); } catch {} oyentes.forEach((f) => f()); };
+  // Valor que pide la pantalla actual: no se guarda, y elegir a mano lo anula.
+  let forzado: T | null = null;
+  const leer = (): T => { if (forzado) return forzado; try { const v = localStorage.getItem(clave) as T | null; return v && validos.includes(v) ? v : porDefecto; } catch { return porDefecto; } };
+  const forzar = (v: T | null) => { forzado = v; oyentes.forEach((f) => f()); };
+  const set = (v: T) => { forzado = null; try { localStorage.setItem(clave, v); } catch {} oyentes.forEach((f) => f()); };
   const suscribir = (f: () => void) => { oyentes.add(f); return () => void oyentes.delete(f); };
   function useValor() { return useSyncExternalStore(suscribir, leer, () => porDefecto); }
-  return { leer, set, useValor };
+  return { leer, set, forzar, useValor };
 }
 
 export type Modo = "lateral" | "inferior";
