@@ -22,14 +22,15 @@ import type { ComprobanteLeido } from "@/lib/comprobantes";
 import { buscarCruces } from "@/app/(app)/proveedores/cruces-actions";
 import { avisar, confirmar } from "@/lib/confirmar";
 import { DesdeFactura } from "./desde-factura";
+import { Bloque, type TemaBloque } from "./bloque";
 import { SelectField } from "@/components/ui/fields";
 import { reglaDolar, TIPOS_DOLAR } from "@/lib/regla-dolar";
 
 const ROJO = " border-[#c0392b] bg-[#c0392b]/[.04] ring-2 ring-[#c0392b]/25";
 const baseSinAncho = "h-10 rounded-lg border border-line bg-white px-3 outline-none transition-shadow placeholder:text-ink-40 focus:ring-2 focus:ring-ink/20";
 
-type Pestana = "datos" | "comercial" | "precios" | "documentos";
-const PESTANAS: { id: Pestana; titulo: string }[] = [{ id: "datos", titulo: "Datos generales" }, { id: "comercial", titulo: "Datos comerciales" }, { id: "precios", titulo: "Lista de precios" }, { id: "documentos", titulo: "Documentos" }];
+export type Pestana = "datos" | "comercial" | "seguimiento" | "precios" | "documentos";
+const PESTANAS: { id: Pestana; titulo: string }[] = [{ id: "datos", titulo: "Datos generales" }, { id: "comercial", titulo: "Datos comerciales" }, { id: "seguimiento", titulo: "Seguimiento y desempeño" }, { id: "precios", titulo: "Lista de precios" }, { id: "documentos", titulo: "Documentos" }];
 
 function MensajeError({ id, children }: { id?: string; children: React.ReactNode }) {
   return (
@@ -154,19 +155,19 @@ function Selector({ name, label, opciones, defaultValue, errors, requerido, onCh
 function DolarDelProveedor({ tipo, acordado, errors }: { tipo?: string | null; acordado?: number | null; errors?: Record<string, string> }) {
   const [elegido, setElegido] = useState<string>(reglaDolar({ dolar_tipo: tipo }).tipo);
   return (
-    <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="col-span-2 grid grid-cols-2 gap-3 rounded-xl bg-wash p-3">
+    <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="grid grid-cols-2 gap-3 rounded-xl bg-white p-3">
       <SelectField name="dolar_tipo" label="Qué dólar usa" options={TIPOS_DOLAR} placeholder={null} value={elegido} onChange={setElegido} className={elegido === "acordado" ? undefined : "col-span-2"} />
       {elegido === "acordado" && <Campo name="dolar_acordado" label="Valor del dólar acordado *" errors={errors} defaultValue={pesosDefecto(acordado)} mascara="pesos" />}
     </motion.div>
   );
 }
 
-export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel, onAbrir }: { onAbrir?: (id: string) => void; proveedor: Fila | null; campos: CampoDef[]; fijos: FijoCfg[]; onDone: () => void; onCancel: () => void }) {
+export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel, onAbrir, seguimiento, inicial = "datos" }: { /** Solo en la página del proveedor: en el alta no hay historial. */ seguimiento?: React.ReactNode; inicial?: Pestana; onAbrir?: (id: string) => void; proveedor: Fila | null; campos: CampoDef[]; fijos: FijoCfg[]; onDone: () => void; onCancel: () => void }) {
   // Errores del cliente (previos al envío) + del servidor. Un error desaparece cuando se edita ese campo.
   const [cliente, setCliente] = useState<Record<string, string>>({});
   const [tocados, setTocados] = useState<Set<string>>(new Set());
   const [condIva, setCondIva] = useState(proveedor?.condicion_iva ?? "");
-  const [pestana, setPestana] = useState<Pestana>("datos");
+  const [pestana, setPestana] = useState<Pestana>(inicial);
   const [emite, setEmite] = useState(proveedor?.emite ?? "");
   // Para un proveedor nuevo, la lista se revisa con lo que se va eligiendo en el formulario.
   const [elegidos, setElegidos] = useState<Record<string, string>>({});
@@ -287,7 +288,7 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel, onAb
   // Cada campo del sistema, con su control. Los ocultos no se dibujan.
   const fijo = (k: string): React.ReactNode => {
     switch (k) {
-      case "nombre": return <Campo key={k} name={k} label={L(k) + " *"} errors={e} defaultValue={d?.nombre} required autoFocus className="col-span-2" />;
+      case "nombre": return <Campo key={k} name={k} label={L(k) + " *"} errors={e} defaultValue={d?.nombre} required autoFocus className="sm:col-span-2" />;
       case "cuit": return <Campo key={k} name={k} label={L(k)} errors={e} defaultValue={d?.cuit} mascara="cuit" />;
       case "tipo": return <Selector key={k} name={k} label={L(k)} opciones={TIPOS} defaultValue={d?.tipo} />;
       case "emite": return <Selector key={k} name={k} label={L(k)} opciones={EMITE} defaultValue={d?.emite} onChange={elegirEmite}
@@ -335,24 +336,45 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel, onAb
       type={c.tipo_dato === "fecha" ? "date" : "text"} mascara={c.tipo_dato === "entero" ? "entero" : c.tipo_dato === "decimal" ? "cantidad" : undefined} required={c.obligatorio} />;
   };
 
+  // La ficha se dibuja en bloques temáticos. Lo que no está asignado a ninguno cae en «Otros datos».
+  const nodos = new Map<string, React.ReactNode>();
+  for (const f of FIJOS_PROVEEDOR) if (!oculto(f.clave)) nodos.set(f.clave, fijo(f.clave));
+  for (const c of campos) if (seccionDeGrupo(c.grupo) === "Condiciones comerciales" || seccionDeGrupo(c.grupo) === "Datos generales") nodos.set(c.clave, propio(c));
+  const tomar = (...claves: string[]) => claves.flatMap((k) => { const n = nodos.get(k); nodos.delete(k); return n ? [n] : []; });
+  const observaciones = tomar("observaciones");
+
+  type Grupo = { tema: TemaBloque; titulo: string; items: React.ReactNode[]; ancho?: boolean; unaColumna?: boolean };
+  const identidad: Grupo = { tema: "identidad", titulo: "Identificación", items: tomar("nombre", "cuit", "tipo", "rubro", "nombre_contacto"), ancho: true };
+  const contacto: Grupo = { tema: "contacto", titulo: "Contacto", items: tomar("telefono", "email", "pagina_web") };
+  const ubicacion: Grupo = { tema: "ubicacion", titulo: "Ubicación", items: tomar("direccion", "ciudad", "provincia", "codigo_postal") };
+  const facturacion: Grupo = { tema: "facturacion", titulo: "Facturación e impuestos", items: tomar("emite", "condicion_iva", "discrimina_iva", "alicuota_habitual_de_iva") };
+  const pago: Grupo = { tema: "pago", titulo: "Condiciones de pago", items: tomar("condicion_pago", "plazo_pago_dias", "medio_pago") };
+  const precio: Grupo = { tema: "precios", titulo: "Precios y moneda", unaColumna: true, items: [
+    ...tomar("entrega_lista_de_precios", "modalidad_habitual_de_precios"),
+    <label key="cotiza_usd" className="flex items-start gap-2 rounded-xl bg-white p-3 text-sm">
+      <input type="checkbox" name="cotiza_usd" defaultChecked={d?.cotiza_usd} onChange={(ev) => setUsd(ev.target.checked)} className="mt-0.5 size-4 accent-ink" />
+      <span>Cotiza en dólares<span className="block text-xs text-ink-40">Su lista de precios está en US$. Se le paga en pesos, al dólar que elijas, el día de cada pago.</span></span>
+    </label>,
+    ...(usd ? [<DolarDelProveedor key="dolar" tipo={d?.dolar_tipo} acordado={d?.dolar_acordado} errors={e} />] : []),
+  ] };
+  const minimos: Grupo = { tema: "minimos", titulo: "Mínimos de compra", items: tomar("compra_minima") };
+  const envio: Grupo = { tema: "envio", titulo: "Entrega y envío", items: tomar("plazo_entrega_dias", "condiciones_envio") };
+  // Lo que queda son campos propios de la empresa (de las dos secciones fijas) y las secciones que haya creado.
+  const otrosGenerales = tomar(...campos.filter((c) => seccionDeGrupo(c.grupo) === "Datos generales").map((c) => c.clave));
+  const otrosComerciales = tomar(...campos.filter((c) => seccionDeGrupo(c.grupo) === "Condiciones comerciales").map((c) => c.clave));
   const extras = [...new Set(campos.map((c) => seccionDeGrupo(c.grupo)))].filter((g) => !(SECCIONES_FIJAS as readonly string[]).includes(g));
   extras.sort((a, b) => (a === GRUPO_DEFECTO ? 1 : 0) - (b === GRUPO_DEFECTO ? 1 : 0));
-  const secciones = [...SECCIONES_FIJAS, ...extras].map((titulo) => ({
-    titulo,
-    items: [
-      ...FIJOS_PROVEEDOR.filter((f) => f.seccion === titulo && f.clave !== "observaciones" && !oculto(f.clave)).map((f) => fijo(f.clave)),
-      ...campos.filter((c) => seccionDeGrupo(c.grupo) === titulo).map(propio),
-      ...(titulo === "Condiciones comerciales" ? [
-        <label key="cotiza_usd" className="col-span-2 flex items-start gap-2 rounded-xl bg-wash p-3 text-sm">
-          <input type="checkbox" name="cotiza_usd" defaultChecked={d?.cotiza_usd} onChange={(ev) => setUsd(ev.target.checked)} className="mt-0.5 size-4 accent-ink" />
-          <span>Cotiza en dólares<span className="block text-xs text-ink-40">Su lista de precios está en US$. Se le paga en pesos, al dólar que elijas, el día de cada pago.</span></span>
-        </label>,
-        ...(usd ? [<DolarDelProveedor key="dolar" tipo={d?.dolar_tipo} acordado={d?.dolar_acordado} errors={e} />] : []),
-      ] : []),
-      // Observaciones va siempre al final de su sección, después de los campos propios.
-      ...(titulo === "Condiciones comerciales" && !oculto("observaciones") ? [fijo("observaciones")] : []),
+  const columnas: Record<"datos" | "comercial", Grupo[][]> = {
+    datos: [[identidad], [contacto], [ubicacion], [{ tema: "otros", titulo: "Otros datos", items: otrosGenerales, ancho: true }]],
+    comercial: [
+      [facturacion, pago, precio],
+      [minimos, envio, { tema: "otros", titulo: "Otros datos comerciales", items: otrosComerciales },
+        ...extras.map((titulo): Grupo => ({ tema: "otros", titulo, items: campos.filter((c) => seccionDeGrupo(c.grupo) === titulo).map(propio) }))],
     ],
-  })).filter((s) => s.items.length > 0);
+  };
+  const bloque = (g: Grupo) => g.items.length > 0 && (
+    <Bloque key={g.titulo} tema={g.tema} titulo={g.titulo} className={cn(g.ancho && "lg:col-span-2", g.unaColumna && "[&>div]:sm:grid-cols-1")}>{g.items}</Bloque>
+  );
 
   return (
     <form
@@ -403,7 +425,7 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel, onAb
     >
       {p && <input type="hidden" name="id" value={p.id} />}
       <div role="tablist" aria-label="Secciones del proveedor" className="flex gap-1 border-b border-line px-6">
-        {PESTANAS.map((t) => {
+        {PESTANAS.filter((t) => t.id !== "seguimiento" || seguimiento).map((t) => {
           return (
             <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} aria-selected={pestana === t.id} aria-controls={`panel-${t.id}`}
               onClick={() => setPestana(t.id)}
@@ -414,6 +436,11 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel, onAb
           );
         })}
       </div>
+      {seguimiento && (
+        <div role="tabpanel" id="panel-seguimiento" aria-labelledby="tab-seguimiento" hidden={pestana !== "seguimiento"} className="min-h-0 flex-1 overflow-auto px-6 py-5">
+          {pestana === "seguimiento" && seguimiento}
+        </div>
+      )}
       <div role="tabpanel" id="panel-precios" aria-labelledby="tab-precios" hidden={pestana !== "precios"} className="flex-1 overflow-auto px-6 py-6">
         {p ? <PestanaPrecios proveedorId={p.id} puedeEscribir usd={p.cotiza_usd} />
           : <PestanaPrecios ref={precios} puedeEscribir usd={usd} reglaNueva={reglaIva({ condicion_iva: condIva || null, emite: emite || null, campos_extra: elegidos })} />}
@@ -434,13 +461,13 @@ export function ProveedorForm({ proveedor, campos, fijos, onDone, onCancel, onAb
               </> : <p>Se completaron todos los datos. Revisalos antes de crear.</p>}
             </motion.div>
           )}
-          <div key={relleno.version} className="space-y-6">
-          {secciones.filter((s) => (s.titulo === "Datos generales") === (id === "datos")).map((s) => (
-            <section key={s.titulo} className="space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-40">{s.titulo}</h3>
-              <div className="grid grid-cols-2 gap-3">{s.items}</div>
-            </section>
-          ))}
+          <div key={relleno.version} className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+            {id === "datos" ? columnas.datos.flat().map(bloque) : (
+              <>
+                {columnas.comercial.map((col, i) => <div key={i} className="min-w-0 space-y-4">{col.map(bloque)}</div>)}
+                {observaciones.length > 0 && <div className="grid grid-cols-2 lg:col-span-2">{observaciones}</div>}
+              </>
+            )}
           </div>
         </div>
       ))}

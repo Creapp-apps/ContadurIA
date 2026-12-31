@@ -2,6 +2,7 @@
 import type { Plazo } from "@/lib/plazos";
 import { AnimatePresence, motion } from "motion/react";
 import { Download, Eye, FileSpreadsheet, FileText, Pencil, Plus, Power, ScanLine, Search, Trash2, Truck, Upload } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { cambiarEstado, eliminarProveedor } from "@/app/(app)/proveedores/actions";
 import { formatARS } from "@/lib/format";
@@ -26,9 +27,11 @@ const fechaCorta = (iso: string) => new Date(iso + "T00:00:00").toLocaleDateStri
 export type CampoExtra = CampoDef;
 
 export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas: Fila[]; campos: CampoExtra[]; fijos: FijoCfg[]; puedeEscribir: boolean }) {
+  const router = useRouter();
   const [q, setQ] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todos");
-  const [panel, setPanel] = useState<{ abierto: boolean; proveedor: Fila | null }>({ abierto: false, proveedor: null });
+  // El modal queda para el alta; un proveedor ya creado tiene su propia página.
+  const [panel, setPanel] = useState({ abierto: false });
   const [importando, setImportando] = useState(false);
   const [ver, setVer] = useState<Fila | null>(null);
   const [menuExp, setMenuExp] = useState(false);
@@ -50,7 +53,7 @@ export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas
       (!t || [f.nombre, f.nombre_contacto, f.cuit, f.rubro, String(f.codigo)].some((v) => v?.toLowerCase().includes(t))));
   }, [filas, q, filtro]);
 
-  const cerrar = () => setPanel((p) => ({ ...p, abierto: false }));
+  const cerrar = () => setPanel({ abierto: false });
   useEffect(() => {
     if (!panel.abierto) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && cerrar();
@@ -122,7 +125,7 @@ export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas
             <button onClick={() => setCargando(true)} className="flex h-10 items-center gap-2 rounded-lg bg-wash px-4 text-ink-60 transition-colors hover:text-ink">
               <ScanLine className="size-4" /> Cargar comprobante
             </button>
-            <motion.button whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }} onClick={() => setPanel({ abierto: true, proveedor: null })}
+            <motion.button whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }} onClick={() => setPanel({ abierto: true })}
               className="flex h-10 items-center gap-2 rounded-lg bg-ink px-4 font-medium text-white">
               <Plus className="size-4" /> Nuevo proveedor
             </motion.button>
@@ -152,7 +155,7 @@ export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas
             <Truck className="mx-auto mb-3 size-8 text-ink-40" strokeWidth={1.5} />
             <p className="font-semibold">Todavía no cargaste proveedores</p>
             <p className="mb-4 text-ink-40">Empezá por el primero: el CUIT se valida solo.</p>
-            {puedeEscribir && <button onClick={() => setPanel({ abierto: true, proveedor: null })} className="h-10 rounded-lg bg-ink px-4 font-medium text-white">Cargar proveedor</button>}
+            {puedeEscribir && <button onClick={() => setPanel({ abierto: true })} className="h-10 rounded-lg bg-ink px-4 font-medium text-white">Cargar proveedor</button>}
           </div>
         </motion.div>
       ) : (
@@ -168,7 +171,7 @@ export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas
                 {visibles.map((f, i) => (
                   <motion.tr key={f.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
                     transition={{ delay: Math.min(i, 12) * 0.03 }}
-                    onClick={() => setPanel({ abierto: true, proveedor: f })}
+                    onClick={() => router.push(`/proveedores/${f.id}`)}
                     className={cn("cursor-pointer border-t border-line transition-colors hover:bg-black/[.03]", f.estado === "inactivo" && "opacity-55")}>
                     <td className="px-3 py-3 text-ink-40 tabular-nums">{String(f.codigo).padStart(5, "0")}</td>
                     <td className="px-3 py-3">
@@ -190,7 +193,7 @@ export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas
                           <button aria-label={`Ver ficha de ${f.nombre}`} onClick={() => setVer(f)} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><Eye className="size-4" /></button>
                         </Tooltip>
                         <Tooltip texto="Editar proveedor">
-                          <button aria-label={`Editar ${f.nombre}`} onClick={() => setPanel({ abierto: true, proveedor: f })} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><Pencil className="size-4" /></button>
+                          <button aria-label={`Editar ${f.nombre}`} onClick={() => router.push(`/proveedores/${f.id}?tab=datos`)} className="grid size-8 place-items-center rounded-lg text-ink-60 hover:bg-black/5"><Pencil className="size-4" /></button>
                         </Tooltip>
                         {puedeEscribir && (
                           <>
@@ -215,12 +218,12 @@ export function ProveedoresView({ filas, campos, fijos, puedeEscribir }: { filas
         </div>
       )}
 
-      <Drawer open={panel.abierto} onClose={cerrar} title={panel.proveedor ? panel.proveedor.nombre : "Nuevo proveedor"} subtitle={panel.proveedor ? `#${String(panel.proveedor.codigo).padStart(5, "0")}` : undefined} width={620}>
-        {panel.abierto && <ProveedorForm key={panel.proveedor?.id ?? "nuevo"} proveedor={panel.proveedor} campos={campos} fijos={fijos} onDone={cerrar} onCancel={cerrar}
-          onAbrir={(id) => { const f = filas.find((x) => x.id === id); if (f) { sucio.current = false; setPanel({ abierto: true, proveedor: f }); } }} />}
+      <Drawer open={panel.abierto} onClose={cerrar} title="Nuevo proveedor" width={900}>
+        {panel.abierto && <ProveedorForm proveedor={null} campos={campos} fijos={fijos} onDone={cerrar} onCancel={cerrar}
+          onAbrir={(id) => router.push(`/proveedores/${id}`)} />}
       </Drawer>
       <Drawer open={!!ver} onClose={() => setVer(null)} title={ver?.nombre ?? ""} subtitle={ver ? `#${String(ver.codigo).padStart(5, "0")}${ver.rubro ? ` · ${ver.rubro}` : ""}` : undefined} width={560}>
-        {ver && <FichaProveedor proveedor={filas.find((x) => x.id === ver.id) ?? ver} campos={campos} fijos={fijos} puedeEscribir={puedeEscribir} onEditar={() => { const f = ver; setVer(null); setPanel({ abierto: true, proveedor: f }); }} />}
+        {ver && <FichaProveedor proveedor={filas.find((x) => x.id === ver.id) ?? ver} campos={campos} fijos={fijos} puedeEscribir={puedeEscribir} onEditar={() => router.push(`/proveedores/${ver.id}?tab=datos`)} />}
       </Drawer>
       <Drawer open={cargando} onClose={cerrarCarga} title="Cargar comprobante" width={1040}>
         {cargando && <CargarComprobante proveedores={filas} onSucio={marcarSucio} onDone={() => { sucio.current = false; setCargando(false); }} />}

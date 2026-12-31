@@ -1210,6 +1210,8 @@ export type Database = {
           despacho_doc_id: string | null
           despacho_comprobante: Json | null
           fecha_recepcion: string | null
+          fecha_comprometida?: string | null
+          plazo_comprometido?: number | null
           id: string
           impuestos_adicionales: number
           motivo_saldo: string | null
